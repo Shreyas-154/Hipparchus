@@ -1,0 +1,9 @@
+# Copyright (C) 2026 Shreyas 
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Pins the compiler for local builds and CI. Change it in one commit with
+# any fixes the new version's lints ask for.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

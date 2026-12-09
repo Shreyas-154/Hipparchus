@@ -1,0 +1,36 @@
+# Copyright (C) 2026 Shreyas 
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Fuzz targets for every file parser. Needs a nightly compiler:
+#   cargo +nightly fuzz run star_file -- -max_total_time=60
+
+[package]
+name = "hipparchus-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+authors = ["Shreyas "]
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+sky-catalog = { path = "../crates/sky-catalog" }
+
+[[bin]]
+name = "star_file"
+path = "fuzz_targets/star_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_files"
+path = "fuzz_targets/text_files.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

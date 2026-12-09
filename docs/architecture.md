@@ -1,0 +1,89 @@
+<!--
+Copyright (C) 2026 Shreyas 
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Architecture
+
+How Hipparchus is put together, and the rules that keep it that way.
+
+## Parts
+
+| Crate | Job | May use | Status |
+|---|---|---|---|
+| `sky-core` | time scales and calendars, Earth orientation, coordinate frames, vector maths, star colours | nothing | part built |
+| `sky-ephem` | Sun, Moon and planets from JPL DE440; small bodies later | sky-core | placeholder |
+| `sky-catalog` | star and deep-sky file formats, tiles, validation | sky-core | part built |
+| `sky-render` | GPU drawing: stars, figures, grids, ground, labels; later planets, atmosphere, 3D | sky-core, sky-catalog | part built |
+| `sky-ui` | interface: panels, keys, timeline, settings, themes, red mode | sky-core | placeholder |
+| `sky-plan` | tonight ranking, horizon, weather scoring, equipment, log | sky-core, sky-ephem, sky-catalog | placeholder |
+| `sky-net` | opt-in downloads with verification | nothing in the workspace | placeholder |
+| `sky-app` | the `hipparchus` program: window, input, settings, command line | everything | part built |
+
+Rules:
+
+1. Lower parts never use higher ones. The maths never depends on drawing;
+   drawing never depends on the interface; the app composes them.
+2. Only `sky-net` may open a network connection, and only when the user
+   asks. Nothing else links an HTTP client.
+3. `sky-render` receives a `Scene` each frame (data, observer frame,
+   camera, toggles, selection). It never reads app state directly.
+4. Library crates return typed errors (`thiserror`); only `sky-app` uses
+   `anyhow`. No `unwrap` or `expect` outside tests (clippy enforces it).
+5. Every file the app reads is untrusted input and is validated in
+   `sky-catalog` (or the crate that owns its format).
+
+## Data flow
+
+```
+public catalogues --(tools/pipeline, developer machine)--> data packs
+data packs --(installer, or sky-net on request, checksum and signature)--> data folder
+data folder --(sky-catalog, validated)--> sky-render, sky-plan
+```
+
+The pipeline downloads raw catalogues into `raw/`, checks row counts and
+values, converts positions to J2000.0 unit vectors with proper motion,
+and writes versioned binary files (format in `skydata-format.md`). From
+v0.1 it also tiles stars by HEALPix cell and magnitude slice so the
+renderer can load only what is on screen.
+
+## One frame
+
+1. The clock gives a Julian date (real time, faster, reversed or paused).
+2. `sky-core` computes sidereal time and the precession matrix, and from
+   them one rotation from catalogue directions to the observer's horizon.
+3. The app builds a `Scene`; `sky-render` turns it into uniforms.
+4. Passes: sky background, constellation figures, stars (one instanced
+   draw; proper motion, horizon cut, extinction and brightness on the
+   GPU), overlay (grids, ground, horizon, selection, per pixel), labels
+   (placed on the CPU with collision culling).
+5. Present. At real-time speed with no input, the app redraws twice a
+   second.
+
+## Files at run time
+
+| What | Where (Windows) |
+|---|---|
+| program | `%LOCALAPPDATA%\Programs\Hipparchus` (installer) or the unzipped folder |
+| settings, themes, profiles, log | `%APPDATA%\Hipparchus` |
+| data packs | `%LOCALAPPDATA%\Hipparchus\skydata`, or `skydata` beside the program, or a folder the user picks |
+
+Environment variables `HIPPARCHUS_DATA_DIR`, `HIPPARCHUS_CONFIG_DIR` and
+`HIPPARCHUS_RAW_DIR` override these, which is handy during development.
+
+## Repository layout
+
+```
+crates/            the Rust workspace (above)
+tools/pipeline/    Python data pipeline, never shipped
+assets/brand/      logo and wordmark
+docs/              this file, data formats
+tests/golden/      reference values for accuracy tests
+fuzz/              cargo-fuzz targets for every parser
+packaging/windows/ installer script and notes
+.github/           CI, release and Dependabot configuration
+```
+
+Shaders live inside `crates/sky-render/src/shaders/` rather than a
+top-level folder, so the renderer crate is self-contained and its
+`include_str!` paths stay local.

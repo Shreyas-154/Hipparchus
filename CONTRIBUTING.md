@@ -1,0 +1,64 @@
+<!--
+Copyright (C) 2026 Shreyas 
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Contributing to Hipparchus
+
+Thank you for helping. Bug reports, accuracy checks against other
+references, translations and code are all welcome.
+
+## Before you start
+
+- For anything larger than a small fix, open an issue first so the
+  approach can be agreed.
+- Read [DESIGN.md](DESIGN.md) before changing anything visible.
+- Read [docs/architecture.md](docs/architecture.md) for where code goes.
+
+## Setting up
+
+See "Build from source" in the [README](README.md). Run the checks
+before sending a change:
+
+```
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+## Rules
+
+- **Accuracy**: astronomy code comes with tests against a published
+  reference (JPL Horizons, ERFA, or a worked example from a textbook),
+  with the tolerance stated.
+- **Layering**: sky-core uses no other crate; drawing never depends on
+  the interface; only sky-net touches the network.
+- **No `unwrap` or `expect`** outside tests unless the reason it cannot
+  fail is written next to it. No `unsafe` without a `SAFETY` comment.
+- **Errors**: `thiserror` in library crates, `anyhow` only in the app.
+- **New dependencies** need a reason in the commit message, a
+  licence that `cargo deny` accepts, and as few transitive crates as
+  possible.
+- **Data and artwork**: never copy code, constellation figures, textures
+  or sky-culture data from Stellarium or any other project. Studying how
+  others solved a problem is fine; copying is not. Every new dataset
+  needs a licence compatible with GPL-3.0 and an entry in
+  [THIRD_PARTY.md](THIRD_PARTY.md).
+- **Copy**: short, plain and specific, as in DESIGN.md section 9.
+- **Comments** explain why, not what.
+- **File header**: every source file starts with
+
+  ```
+  // Copyright (C) 2026 Shreyas 
+  // SPDX-License-Identifier: GPL-3.0-or-later
+  ```
+
+- **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/)
+  (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`), and update
+  [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
+
+## Licence of contributions
+
+By contributing you agree that your contribution is licensed under the
+GNU General Public License, version 3 or later, like the rest of
+Hipparchus.

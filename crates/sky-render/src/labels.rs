@@ -1,0 +1,422 @@
+// Copyright (C) 2026 Shreyas 
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Text labels: star names, constellation names and compass points.
+//!
+//! Glyphs are rasterised once from a system font into an atlas and every
+//! label is laid out once. Each frame the anchors are projected on the
+//! CPU (a few hundred at most), labels are taken in priority order, and
+//! any that would overlap one already placed is dropped.
+
+use crate::scene::Scene;
+use bytemuck::{Pod, Zeroable};
+use sky_catalog::SkyData;
+use sky_core::Vec3;
+use sky_core::frames::enu_from_altaz;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::PathBuf;
+
+/// Logical pixel size of label text.
+const TEXT_PX: f32 = 13.0;
+/// Empty space kept around each label, logical pixels.
+const LABEL_MARGIN: f32 = 2.0;
+
+const STAR_COLOR: [u8; 4] = [205, 212, 230, 215];
+const SELECTED_COLOR: [u8; 4] = [242, 200, 110, 255];
+const CONSTELLATION_COLOR: [u8; 4] = [95, 135, 215, 200];
+
+/// Fonts tried in order; `HIPPARCHUS_FONT` overrides them.
+fn font_candidates() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::env::var_os("HIPPARCHUS_FONT").into_iter().map(PathBuf::from).collect();
+    if cfg!(windows) {
+        let fonts = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
+        v.extend(["segoeui.ttf", "arial.ttf", "bahnschrift.ttf"].map(|f| fonts.join(f)));
+    } else if cfg!(target_os = "macos") {
+        v.extend(
+            [
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/Library/Fonts/Arial.ttf",
+                "/System/Library/Fonts/Geneva.ttf",
+            ]
+            .map(PathBuf::from),
+        );
+    } else {
+        v.extend(
+            [
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+            ]
+            .map(PathBuf::from),
+        );
+    }
+    v
+}
+
+fn load_font() -> Result<fontdue::Font, String> {
+    for path in font_candidates() {
+        if let Ok(bytes) = std::fs::read(&path)
+            && let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
+        {
+            return Ok(font);
+        }
+    }
+    Err("no usable font found, so labels are off (set HIPPARCHUS_FONT to a .ttf file)".into())
+}
+
+#[derive(Clone, Copy)]
+struct Glyph {
+    /// u0, v0, u1, v1 in the atlas.
+    uv: [f32; 4],
+    size: [f32; 2],
+    /// Bitmap top-left relative to the pen on the baseline, y down.
+    offset: [f32; 2],
+    advance: f32,
+}
+
+pub struct Atlas {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+    glyphs: HashMap<char, Glyph>,
+    ascent: f32,
+    descent: f32,
+}
+
+impl Atlas {
+    /// Rasterises `chars` at `px` and packs them into rows ("shelves").
+    fn build(font: &fontdue::Font, px: f32, chars: &BTreeSet<char>) -> Self {
+        let width = 512u32;
+        let rasters: Vec<(char, fontdue::Metrics, Vec<u8>)> = chars
+            .iter()
+            .map(|&c| {
+                let (m, bmp) = font.rasterize(c, px);
+                (c, m, bmp)
+            })
+            .collect();
+
+        let (mut x, mut y, mut row_h) = (1u32, 1u32, 0u32);
+        let mut places = Vec::with_capacity(rasters.len());
+        for (_, m, _) in &rasters {
+            let (w, h) = (m.width as u32, m.height as u32);
+            if x + w + 1 > width {
+                x = 1;
+                y += row_h + 1;
+                row_h = 0;
+            }
+            places.push((x, y));
+            x += w + 1;
+            row_h = row_h.max(h);
+        }
+        let height = (y + row_h + 1).next_power_of_two().max(16);
+
+        let mut pixels = vec![0u8; (width * height) as usize];
+        let mut glyphs = HashMap::new();
+        for ((c, m, bmp), (gx, gy)) in rasters.iter().zip(places) {
+            for row in 0..m.height {
+                let dst = ((gy as usize + row) * width as usize) + gx as usize;
+                pixels[dst..dst + m.width].copy_from_slice(&bmp[row * m.width..(row + 1) * m.width]);
+            }
+            let (w, h) = (m.width as f32, m.height as f32);
+            glyphs.insert(
+                *c,
+                Glyph {
+                    uv: [
+                        gx as f32 / width as f32,
+                        gy as f32 / height as f32,
+                        (gx as f32 + w) / width as f32,
+                        (gy as f32 + h) / height as f32,
+                    ],
+                    size: [w, h],
+                    offset: [m.xmin as f32, -(m.ymin as f32 + h)],
+                    advance: m.advance_width,
+                },
+            );
+        }
+        let line = font.horizontal_line_metrics(px);
+        Self {
+            width,
+            height,
+            pixels,
+            glyphs,
+            ascent: line.map_or(px * 0.8, |l| l.ascent),
+            descent: line.map_or(-px * 0.2, |l| l.descent),
+        }
+    }
+}
+
+/// One glyph on screen. Mirrors `GlyphIn` in labels.wgsl.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct GlyphInstance {
+    /// Top-left, pixels, y down.
+    pos: [f32; 2],
+    size: [f32; 2],
+    uv: [f32; 4],
+    color: u32,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Align {
+    /// Text starts at the offset point, centred vertically on it.
+    Left,
+    /// Text is centred on the offset point.
+    Centre,
+}
+
+#[derive(Clone, Copy)]
+struct PlacedGlyph {
+    offset: [f32; 2],
+    size: [f32; 2],
+    uv: [f32; 4],
+}
+
+/// Laid-out text relative to its anchor point.
+struct TextRun {
+    glyphs: Vec<PlacedGlyph>,
+    /// x0, y0, x1, y1 relative to the anchor, pixels, y down.
+    bbox: [f32; 4],
+}
+
+enum Anchor {
+    Sky { dir: Vec3, vel: Vec3 },
+    Horizon(Vec3),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Star { hip: u32, mag: f32 },
+    Constellation,
+    Compass,
+}
+
+struct Label {
+    anchor: Anchor,
+    kind: Kind,
+    run: TextRun,
+    color: u32,
+}
+
+pub struct LabelSet {
+    font: fontdue::Font,
+    px: f32,
+    pixel_ratio: f32,
+    pub atlas: Atlas,
+    labels: Vec<Label>,
+}
+
+/// Most glyphs one frame can need: every label plus a selected-star label.
+const SELECTED_GLYPHS: usize = 48;
+
+impl LabelSet {
+    pub fn new(data: &SkyData, pixel_ratio: f64) -> Result<Self, String> {
+        let font = load_font()?;
+        let pr = pixel_ratio as f32;
+        let px = (TEXT_PX * pr).round();
+        let specs = label_specs(data);
+        // Printable ASCII too, for labels made at run time ("HIP 12345").
+        let chars: BTreeSet<char> =
+            specs.iter().flat_map(|s| s.text.chars()).chain((32u8..127).map(char::from)).collect();
+        let atlas = Atlas::build(&font, px, &chars);
+        let mut set = Self { font, px, pixel_ratio: pr, atlas, labels: Vec::new() };
+        set.labels = specs
+            .into_iter()
+            .map(|s| Label {
+                run: set.layout(&s.text, s.align, s.offset),
+                anchor: s.anchor,
+                kind: s.kind,
+                color: u32::from_le_bytes(s.color),
+            })
+            .collect();
+        Ok(set)
+    }
+
+    pub fn max_glyphs(&self) -> usize {
+        self.labels.iter().map(|l| l.run.glyphs.len()).sum::<usize>() + SELECTED_GLYPHS
+    }
+
+    /// Lays out `text`; `offset` is in logical pixels from the anchor.
+    fn layout(&self, text: &str, align: Align, offset: (f32, f32)) -> TextRun {
+        let chars: Vec<char> = text.chars().filter(|c| self.atlas.glyphs.contains_key(c)).collect();
+        let kern = |i: usize| match chars.get(i + 1) {
+            Some(next) => self.font.horizontal_kern(chars[i], *next, self.px).unwrap_or(0.0),
+            None => 0.0,
+        };
+        let width: f32 = (0..chars.len()).map(|i| self.atlas.glyphs[&chars[i]].advance + kern(i)).sum();
+        let (ascent, descent) = (self.atlas.ascent, self.atlas.descent);
+        let (ox, oy) = (offset.0 * self.pixel_ratio, offset.1 * self.pixel_ratio);
+        let left = match align {
+            Align::Left => ox,
+            Align::Centre => ox - width / 2.0,
+        };
+        let top = oy - (ascent - descent) / 2.0;
+        let baseline = top + ascent;
+
+        let mut glyphs = Vec::with_capacity(chars.len());
+        let mut pen = left;
+        for (i, c) in chars.iter().enumerate() {
+            let g = self.atlas.glyphs[c];
+            if g.size[0] > 0.0 && g.size[1] > 0.0 {
+                glyphs.push(PlacedGlyph {
+                    // Whole pixels keep the text sharp.
+                    offset: [(pen + g.offset[0]).round(), (baseline + g.offset[1]).round()],
+                    size: g.size,
+                    uv: g.uv,
+                });
+            }
+            pen += g.advance + kern(i);
+        }
+        TextRun { glyphs, bbox: [left, top, left + width, top + ascent - descent] }
+    }
+
+    /// The glyphs to draw this frame.
+    pub fn frame_glyphs(&self, scene: &Scene, size: (u32, u32)) -> Vec<GlyphInstance> {
+        let (data, frame, view) = (scene.data, scene.frame, scene);
+        let proj = scene.projector(size);
+        let years = proj.years();
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let star_limit = scene.camera.star_label_limit() as f32;
+        let ground = scene.toggles.ground;
+        let above_ground = |icrs: Vec3| !ground || (frame.icrs_to_enu * icrs).z >= 0.0;
+
+        // (priority, anchor in pixels, run, colour); lower priority wins.
+        let mut candidates: Vec<(f32, (f32, f32), &TextRun, u32)> = Vec::new();
+
+        let selected = view.selected.and_then(|i| data.catalog.stars.get(i));
+        let selected_run = selected.map(|s| {
+            let text = data.names.get(&s.hip).cloned().unwrap_or_else(|| format!("HIP {}", s.hip));
+            self.layout(&text, Align::Left, (17.0, -12.0))
+        });
+        if let (Some(star), Some(run)) = (selected, &selected_run) {
+            let dir = star.direction_at(years);
+            if above_ground(dir)
+                && let Some(p) = proj.to_pixels(dir)
+            {
+                candidates.push((-100.0, (p.0 as f32, p.1 as f32), run, u32::from_le_bytes(SELECTED_COLOR)));
+            }
+        }
+
+        for label in &self.labels {
+            let priority = match label.kind {
+                Kind::Compass if !ground => continue,
+                Kind::Compass => -50.0,
+                Kind::Constellation if !view.toggles.figures => continue,
+                Kind::Constellation => 20.0,
+                Kind::Star { hip, .. } if selected.is_some_and(|s| s.hip == hip) => continue,
+                Kind::Star { mag, .. } if mag > star_limit => continue,
+                Kind::Star { mag, .. } => mag,
+            };
+            let px = match &label.anchor {
+                Anchor::Sky { dir, vel } => {
+                    let icrs = (*dir + *vel * years).normalize();
+                    if !above_ground(icrs) {
+                        continue;
+                    }
+                    proj.to_pixels(icrs)
+                }
+                Anchor::Horizon(enu) => proj.enu_to_pixels(*enu),
+            };
+            let Some(p) = px else { continue };
+            let p = (p.0 as f32, p.1 as f32);
+            let b = label.run.bbox;
+            if p.0 + b[2] < 0.0 || p.0 + b[0] > w || p.1 + b[3] < 0.0 || p.1 + b[1] > h {
+                continue;
+            }
+            candidates.push((priority, p, &label.run, label.color));
+        }
+        candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let margin = LABEL_MARGIN * self.pixel_ratio;
+        let mut placed: Vec<[f32; 4]> = Vec::new();
+        let mut out = Vec::new();
+        for (_, p, run, color) in candidates {
+            let (ax, ay) = (p.0.round(), p.1.round());
+            let b = run.bbox;
+            let rect = [ax + b[0] - margin, ay + b[1] - margin, ax + b[2] + margin, ay + b[3] + margin];
+            if placed.iter().any(|r| rect[0] < r[2] && r[0] < rect[2] && rect[1] < r[3] && r[1] < rect[3]) {
+                continue;
+            }
+            placed.push(rect);
+            out.extend(run.glyphs.iter().map(|g| GlyphInstance {
+                pos: [ax + g.offset[0], ay + g.offset[1]],
+                size: g.size,
+                uv: g.uv,
+                color,
+            }));
+        }
+        out.truncate(self.max_glyphs());
+        out
+    }
+}
+
+struct LabelSpec {
+    text: String,
+    anchor: Anchor,
+    kind: Kind,
+    align: Align,
+    offset: (f32, f32),
+    color: [u8; 4],
+}
+
+fn label_specs(data: &SkyData) -> Vec<LabelSpec> {
+    let mut specs = Vec::new();
+    let index = data.hip_index();
+
+    for (hip, name) in &data.names {
+        let Some(&i) = index.get(hip) else { continue };
+        let s = &data.catalog.stars[i];
+        specs.push(LabelSpec {
+            text: name.clone(),
+            anchor: Anchor::Sky { dir: Vec3::from_f32(s.dir), vel: Vec3::from_f32(s.vel) },
+            kind: Kind::Star { hip: *hip, mag: s.vmag },
+            align: Align::Left,
+            offset: (7.0, -6.0),
+            color: STAR_COLOR,
+        });
+    }
+
+    // Constellation names at the mean direction of each figure's stars.
+    let mut members: HashMap<&str, (&str, HashSet<u32>)> = HashMap::new();
+    for f in &data.figures {
+        members.entry(&f.abbr).or_insert((&f.name, HashSet::new())).1.extend(&f.hips);
+    }
+    for (name, hips) in members.values() {
+        let stars: Vec<_> = hips.iter().filter_map(|h| index.get(h)).map(|&i| &data.catalog.stars[i]).collect();
+        if stars.is_empty() {
+            continue;
+        }
+        let sum = stars.iter().fold(Vec3::default(), |a, s| a + Vec3::from_f32(s.dir));
+        let vel = stars.iter().fold(Vec3::default(), |a, s| a + Vec3::from_f32(s.vel)) * (1.0 / stars.len() as f64);
+        specs.push(LabelSpec {
+            text: name.to_string(),
+            anchor: Anchor::Sky { dir: sum.normalize(), vel },
+            kind: Kind::Constellation,
+            align: Align::Centre,
+            offset: (0.0, 0.0),
+            color: CONSTELLATION_COLOR,
+        });
+    }
+
+    // Compass points, standing just above the horizon ticks.
+    for (i, text) in ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].iter().enumerate() {
+        let color = match i {
+            0 => [235, 95, 80, 255],
+            _ if i % 2 == 0 => [205, 210, 222, 255],
+            _ => [130, 137, 150, 220],
+        };
+        specs.push(LabelSpec {
+            text: text.to_string(),
+            anchor: Anchor::Horizon(enu_from_altaz(0.0, (i as f64 * 45.0).to_radians())),
+            kind: Kind::Compass,
+            align: Align::Centre,
+            offset: (0.0, -30.0),
+            color,
+        });
+    }
+    specs
+}

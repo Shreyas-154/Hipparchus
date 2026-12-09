@@ -1,0 +1,20 @@
+# Copyright (C) 2026 Shreyas 
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "sky-catalog"
+description = "Star and deep-sky data formats for Hipparchus, with strict validation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+sky-core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

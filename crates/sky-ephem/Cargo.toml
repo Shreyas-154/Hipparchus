@@ -1,0 +1,18 @@
+# Copyright (C) 2026 Shreyas 
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "sky-ephem"
+description = "Sun, Moon and planet positions for Hipparchus from the JPL DE440 ephemeris."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,368 @@
+<!--
+Copyright (C) 2026 Shreyas 
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Hipparchus design system
+
+This file fixes how Hipparchus looks, moves and reads. Every screen
+follows it. A change to the app's look starts as a change here.
+
+Author: Shreyas .
+
+## 1. Principles
+
+1. **An instrument, not a dashboard.** Values sit on scales, controls
+   are keys and nameplates, and nothing is decorative. If a mark does
+   not help someone read or point at the sky, it goes.
+2. **Dark adaptation comes first.** Default luminance is low, no screen
+   ever flashes white, and red night mode is one key away.
+3. **The night is the main axis.** Time is shown as a span from sunset
+   to sunrise, not only as a clock.
+4. **Strong defaults, deep customisation.** A new user gets a finished
+   instrument. Anyone can change almost everything (section 11), but
+   the default never needs changing.
+5. **Plain words.** Copy reads like a good field guide (section 9).
+
+## 2. Themes
+
+A theme changes how things look: colours, typefaces, the style of
+panels and keys, and how names are set on the sky. It never changes
+where things are or how they behave. Three themes ship:
+
+| Theme | Character | Default |
+|---|---|---|
+| **Alidade** | Observatory instrument: engraved scales, nameplates, chamfered keys | yes |
+| **Plate** | Printed star atlas: hairline rules, marginalia, italic names | |
+| **Console** | Mission control: square modules, fixed-width readouts | |
+
+Each theme has a dark scheme. Alidade also has a light scheme for
+daytime planning and printed lists; the sky view itself is always dark.
+Light schemes for Plate and Console are added when needed, by the same
+rules.
+
+### 2.1 Colour tokens
+
+Tokens are semantic roles. Code uses roles, never raw colours.
+
+| Token | Role | Alidade | Plate | Console |
+|---|---|---|---|---|
+| `sky.ground` | sky background at the zenith | `#07090F` | `#0A0B0D` | `#090A09` |
+| `sky.glow` | sky background at the horizon | `#121626` | `#14161C` | `#121513` |
+| `terrain` | ground below the horizon | `#0E0F12` | `#14130F` | `#0F110F` |
+| `horizon` | horizon line | `#7A6648` | `#5A554B` | `#3E5552` |
+| `surface` | panels, plates, modules | `#15120E` | `#121316` | `#101210` |
+| `surface.inset` | tracks, wells, input fields | `#100E0B` | `#0E0F11` | `#0C0D0C` |
+| `rule` | borders, dividers | `#5A4C38` | `#3B3832` | `#2A2E29` |
+| `scale` | ticks and graduations | `#8A7350` | `#5A554B` | `#3E5552` |
+| `text` | primary text and values | `#C2A472` | `#CBBE9E` | `#E3A548` |
+| `text.dim` | labels, units, secondary text | `#977F59` | `#8A826F` | `#9C8A66` |
+| `now` | displayed-time index, current-time marks | `#E8C27A` | `#B89A5A` | `#E3A548` |
+| `select` | selected object, active key edge | `#CB5E42` | `#C95C40` | `#E3A548` |
+| `set` | celestial equator, values set by the user | `#5E9A88` | `#4A5866` | `#638A84` |
+| `state.go` | go (always with a filled square) | `#5E9A88` | `#7E9A6E` | `#8FB07A` |
+| `state.caution` | marginal (always with a half square) | `#D9A441` | `#B89A5A` | `#E3A548` |
+| `state.nogo` | no-go, faults (always with a crossed square) | `#CB5E42` | `#C95C40` | `#D45A42` |
+| `sky.figure` | constellation figures | `#5C5240` | `#4A5866` | `#3F5754` |
+| `sky.grid.altaz` | altitude-azimuth grid | `#6B5A40` | `#4A4740` | `#3E5552` |
+| `sky.grid.eq` | equatorial grid | `#3F6B60` | `#3E4C5A` | `#3F5754` |
+| `sky.label.star` | star names | `#977F59` | `#ADA187` | `#9C8A66` |
+| `sky.label.con` | constellation names | `#8C7856` | `#8A99A8` | `#638A84` |
+
+Alidade light scheme: `surface` `#F3F2EE` (the logo's light ground),
+`surface.inset` `#E9E6DE`, `rule` `#CFC8B8`, `scale` `#9C8F76`,
+`text` `#10131C`, `text.dim` `#5A5547`, `now` `#B7791F`,
+`select` `#B5452D`, `set` `#2F6F60`, state colours as `set`,
+`now` and `select`.
+
+`now`, `select`, `set` and the state colours are for marks: indexes,
+rings, edges, squares, curves. Text in one of them must still pass the
+contrast rule in section 7; where it does not (the light scheme's
+`now`), the text uses `text` and the colour stays on the mark.
+
+Star colours are not tokens. They come from each star's measured colour
+(B−V now, Gaia BP−RP later) through the black-body curve, scaled by the
+user's colour-strength setting.
+
+### 2.2 Type
+
+All fonts are under the SIL Open Font License and ship inside the app
+with their licence files (`assets/fonts/`).
+
+| Role | Alidade | Plate | Console |
+|---|---|---|---|
+| `display` (nameplates, titles, constellation names) | Marcellus SC | Alegreya | B612 Bold |
+| `ui` (keys, labels, scale numerals) | Archivo, width 80% | Alegreya Sans SC | B612 |
+| `body` (descriptions, notes, help) | Archivo, width 100% | Alegreya | B612 |
+| `data` (every number) | Archivo, width 80%, tabular figures | Alegreya Sans, tabular figures | B612 Mono |
+
+Rules:
+- Every number uses the `data` role. Digits never change width while
+  time runs.
+- `display` is for nameplates, panel titles and constellation names
+  only. Never for paragraphs or buttons.
+- Capitals in `ui` get +0.08em letter spacing; `display` capitals
+  +0.12em; constellation names on the sky +0.30em.
+- Banned everywhere: Inter, Roboto, Poppins, Space Grotesk, Montserrat.
+
+Type scale, in logical pixels at 100% interface scale:
+
+| Step | Size | Line height | Use |
+|---|---|---|---|
+| `xs` | 11 | 14 | scale numerals, units |
+| `sm` | 12 | 16 | labels, secondary values |
+| `md` | 13 | 18 | body text, readouts |
+| `lg` | 15 | 20 | panel titles, key values |
+| `xl` | 18 | 24 | object names |
+| `2xl` | 24 | 30 | settings section titles |
+| `display` | 32 | 38 | about screen and first run only |
+
+Paragraphs use a line height of 1.5 times the size.
+
+### 2.3 Space, lines and corners
+
+- Spacing steps (logical px): 2, 4, 8, 12, 16, 24, 32, 48. Nothing
+  else.
+- Lines: hairline = 1 physical pixel; rule = 1 logical px; emphasis =
+  2 logical px; index marks = 2 logical px.
+- Corners: Alidade chamfers panels by 8 px and keys by 5 px. Plate and
+  Console use square corners. Nothing is rounded except stars, dots and
+  the selection ring.
+- No shadows, blur, glow, gradients on panels, or translucent panels.
+  Panels are opaque. Labels on the sky have no background.
+
+## 3. Layout
+
+One layout for every theme. Sizes are logical px at 100% scale.
+
+```
++--------------------------------------------------------------------------+
+| [mark] Sky  Tonight  Solar system  Satellites   [ search /  ]   net  red  * |  top strip, 36
++--------------------------------------------------------------------------+
+| +-------------------+                              [ pause ][1x][min][h] |
+| | site nameplate    |                                                 |  |
+| +-------------------+                                                 |a |
+|                                                                       |l |
+|                         sky view (full window)                       |t |
+|                                                                       |  |
+| +-------------------------------------------+   +--------------------+|  |
+| | night timeline: sunset to sunrise         |   | object nameplate   ||  |
+| +-------------------------------------------+   +--------------------+|  |
++--------------------------------------------------------------------------+
+|  azimuth circle with fixed index                                         |  44
++--------------------------------------------------------------------------+
+```
+
+- **Sky view**: fills the whole window, under everything.
+- **Top strip** (36): mark, mode keys, search (opens with `/`),
+  network state, red mode, settings.
+- **Site nameplate**: top left, 12 in from the edges. Place,
+  coordinates, local date and time; UTC and sidereal time on hover.
+- **Time keys**: top right. Pause, then the current rate and its
+  neighbours.
+- **Edge scales**: an overlay chosen in settings. Alidade's default is
+  the azimuth circle (bottom, 44) and altitude scale (right, 34). Plate's
+  default is the graduated frame on all four edges. Console's default
+  is the centre reticle only.
+- **Night timeline**: bottom left, above the edge scale. Minimum 480
+  wide.
+- **Object nameplate**: bottom right, 280 wide. Appears when something
+  is selected.
+- **Side docks**: left and right, collapsed by default, 320 wide
+  (resizable 260 to 480). Panels dock there: search results, Tonight
+  list, observing log, equipment, data packs, settings.
+- **Minimum window**: 1024 × 640. Interface scale 75% to 200%, starting
+  from the system's scale.
+- **Fullscreen**: the top strip and docks hide after 3 seconds without
+  input and return on mouse movement.
+
+## 4. Components
+
+Every component exists once and takes its look from the theme.
+
+| Component | Alidade | Plate | Console |
+|---|---|---|---|
+| Panel | chamfered plate, 1 px `rule` edge | text on `surface`, hairline rules, no box | square module, 1 px `rule`, header strip |
+| Key | chamfered, `rule` edge, `ui` caps | a word in small capitals | square, `rule` edge, `ui` caps |
+| Key, hover | edge turns `scale` | hairline underline | edge turns `text.dim` |
+| Key, active | `select` edge plus index mark ▸ | `select` text plus square bullet | filled status square |
+| Key, disabled | `text.dim` at 50% | `text.dim` at 50% | `text.dim` at 50% |
+| Focus | 1 px `text` outline, 2 px offset | `select` underline | 1 px `text` outline |
+| Toggle | index mark on or off | square bullet on or off | filled or hollow square |
+| Readout | label, value, and its own small scale | label, dotted leader, value | label above, value, unit |
+| Field | `surface.inset`, chamfered | hairline underline only | `surface.inset`, square |
+| Slider | graduated scale with an index | graduated hairline | graduated track, square handle |
+| List row | `rule` divider below | dotted leader | `rule` divider, fixed columns |
+| Tooltip | small plate, `body` `sm` | marginal note in italic | module with header |
+| Dialog | centred plate, one primary key | centred text block, one ruled key | module, one primary key |
+
+States are shown by shape as well as colour: on is filled, off is
+hollow, go is a filled square, caution a half-filled square, no-go a
+crossed square. Colour alone never carries meaning.
+
+### 4.1 Night timeline
+
+- Spans sunset to sunrise for the displayed night and site.
+- Twilight stages are tone steps: civil, nautical, astronomical, night.
+- Shows the Moon's hours above the horizon as a bar with its phase.
+- Draws the selected object's altitude curve. The horizon (and the
+  real terrain horizon from v0.2) is a dashed line.
+- A `now` index marks the displayed time. Dragging along the timeline
+  scrubs time; the index snaps to rise, transit and set when within
+  6 px.
+- In the Tonight screen the same component repeats, one row per target.
+
+### 4.2 Object nameplate
+
+Name (`display` `xl`), designation line (`ui` `sm`), then readouts:
+altitude and azimuth with their scales; right ascension and declination
+(of date, with J2000 on hover); magnitude; distance; rise, transit, set.
+One plain-language note. Keys: Centre, Track, Log.
+
+### 4.3 Sky marks
+
+| Mark | Alidade | Plate | Console |
+|---|---|---|---|
+| Selection | `select` ring, index line down to the azimuth circle | `select` ring, hairline leader to the nameplate | `text` corner brackets |
+| Star names | `ui`, `sky.label.star` | `display` italic | `ui` |
+| Constellation names | `display` caps, +0.30em | `display` caps, +0.30em | `ui` caps, +0.30em |
+| Centre reticle | off | off | on |
+
+Label placement: names sit up and right of the star, offset by the
+star's drawn radius plus 4 px. Labels that would overlap are dropped,
+in this order of priority: compass points, the selected object, planets,
+stars by brightness, deep-sky objects, constellation names.
+
+## 5. Motion
+
+- Interface changes: 120 ms (keys, toggles, tooltips), 180 ms (panels
+  opening and closing). Ease-out cubic. Nothing bounces.
+- Camera moves are never instant. Direction moves along the great
+  circle; field of view changes in log space. A critically damped spring
+  settles the move in `t = clamp(0.4 + 0.25 · log2(1 + angle/10°),
+  0.4 s, 2.0 s)`. Moves that change both direction and zoom zoom out
+  first, travel, then zoom in.
+- Time scrubbing and dragging follow the pointer exactly, with no
+  smoothing.
+- Reduced motion (setting, and the system preference): interface
+  changes are instant and camera moves take at most 250 ms.
+- Twinkling (scintillation) is off by default in planning views and
+  can be turned off everywhere.
+
+## 6. Red night mode
+
+- One key (`R`) and one switch in the top strip.
+- Every colour on screen, sky included, is mapped to red by its
+  luminance: `Y = 0.2126 R + 0.7152 G + 0.0722 B` (linear light), then
+  `out = (min(1, Y) ^ (1/2.2) · M, 0, 0)` where `M` is the red
+  brightness setting (default 0.6).
+- Red mode overrides custom colours and themes. Only `M` can be
+  changed.
+- Images (logos, planet textures) are mapped the same way.
+
+## 7. Accessibility
+
+- Text contrast against its background: at least 4.5:1; large text
+  (18 px and up) and essential marks at least 3:1. A test checks every
+  token pair in every theme.
+- Colour is never the only signal (section 4).
+- Everything works from the keyboard; every shortcut can be remapped.
+- Screen readers get names and values through AccessKit.
+- Minimum pointer target 28 × 28 logical px.
+
+## 8. Logo
+
+- Files are in `assets/brand/`. Use the dark files on dark grounds, the
+  light files on light grounds; `transparent/` copies wherever the page
+  colour differs from the logo's own background.
+- Never recolour, stretch, rotate or outline the logo, and never put it
+  on the sky without the top strip or a plate behind it.
+- Clear space around it: at least a quarter of the mark's height.
+- Minimum size: the mark at 32 px. Below that a simplified small mark
+  is needed (heavier ring and H, the Sun kept, meridians and stars
+  dropped); until it exists, 16 and 24 px icons use the full mark.
+- In the app: the mark at 20 px in the top strip and on the site
+  nameplate; the full wordmark on the about screen and first run.
+
+## 9. Copy
+
+- Short, plain and specific. Say what something is and what to do.
+- Real astronomy terms, with a tooltip for beginners:
+  "Transit 01:21 at 77°", tooltip "Highest point tonight".
+- No em dashes in interface text. No exclamation marks. No emoji.
+- No marketing lines ("Unlock the universe" and the like).
+- Errors say what happened and what to do next:
+  "Star data not found in D:\skydata. Choose the data folder or
+  download the star pack."
+- Formats, by default (each can be changed in settings):
+  - angles `46.6°`; right ascension `05h 56m 36s`; declination
+    `+07° 24′ 25″`
+  - times 24-hour `22:30`, with seconds only where they matter
+  - dates `8 Dec 2026`
+  - magnitudes to two decimals, `0.42`; distances `about 550 ly`
+- Network actions name what they contact:
+  "Fetch forecast (contacts api.open-meteo.com)".
+
+## 10. Icons
+
+Drawn for Hipparchus, on a 20 px grid, 1.5 px strokes, square caps, no
+fills except state squares. No icon fonts, no emoji, no third-party
+icon sets.
+
+## 11. Customisation
+
+Users can change almost everything. Four layers, each building on the
+one before:
+
+1. **Presets**: a theme and a workspace, one click each.
+2. **Settings**: every option, searchable, with live preview, "reset
+   this" and "reset to theme".
+3. **Files**: everything in settings is stored as readable TOML that
+   can be edited, copied and shared: themes, workspaces, key bindings,
+   profiles, observing lists, constellation figures.
+4. **Plugins**: not before v1.0, and then only sandboxed.
+
+Order of application: theme → user overrides → scheme (dark or light)
+→ red night mode.
+
+Rules:
+- Every setting is declared once with its key, type, default, range,
+  label and help text. The settings screen, its search, the saved file
+  and the documentation are generated from that declaration.
+- The interface never uses a raw colour or size; it reads tokens.
+- Settings and theme files are untrusted input: validated, versioned,
+  migrated on upgrade, and never able to crash the app.
+- Panels dock to the left, right or bottom zones or hide. There are no
+  free-floating windows.
+- Red night mode overrides custom colours.
+- Poor contrast in a custom theme gives a warning, not a block.
+  `hipparchus --reset-ui` restores the defaults.
+- Options that change accuracy (for example, turning refraction off)
+  stay labelled on screen while they are active.
+
+Theme file format (`themes/<name>.toml`):
+
+```toml
+[theme]
+format = 1
+name = "Alidade"
+corners = "chamfer"      # chamfer | square
+panel = "plate"          # plate | ruled | module
+edge_scales = "circle"   # circle | frame | reticle | none
+
+[fonts]
+display = { family = "Marcellus SC" }
+ui      = { family = "Archivo", width = 80 }
+body    = { family = "Archivo" }
+data    = { family = "Archivo", width = 80, tabular = true }
+
+[color]
+"sky.ground" = "#07090F"
+"surface"    = "#15120E"
+"text"       = "#C2A472"
+# ... every token in section 2.1
+
+[color.light]
+"surface" = "#F3F2EE"
+# ... light scheme overrides
+```

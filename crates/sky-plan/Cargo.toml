@@ -1,0 +1,18 @@
+# Copyright (C) 2026 Shreyas 
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "sky-plan"
+description = "Observation planning for Hipparchus: tonight's targets, horizon, weather scoring."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

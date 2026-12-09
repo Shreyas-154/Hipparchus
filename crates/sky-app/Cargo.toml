@@ -1,0 +1,32 @@
+# Copyright (C) 2026 Shreyas 
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "sky-app"
+description = "Hipparchus, a planetarium and sky-planning app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hipparchus"
+path = "src/main.rs"
+
+[dependencies]
+sky-core.workspace = true
+sky-catalog.workspace = true
+sky-render.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+pollster.workspace = true
+png.workspace = true
+serde.workspace = true
+toml.workspace = true
+anyhow.workspace = true
+
+[lints]
+workspace = true

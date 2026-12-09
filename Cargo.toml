@@ -1,0 +1,71 @@
+# Copyright (C) 2026 Shreyas 
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[workspace]
+resolver = "3"
+members = [
+    "crates/sky-core",
+    "crates/sky-ephem",
+    "crates/sky-catalog",
+    "crates/sky-render",
+    "crates/sky-ui",
+    "crates/sky-plan",
+    "crates/sky-net",
+    "crates/sky-app",
+]
+# So `cargo run` at the root starts the app. Use --workspace for tests.
+default-members = ["crates/sky-app"]
+# cargo-fuzz keeps its own workspace and needs a nightly compiler.
+exclude = ["fuzz"]
+
+[workspace.package]
+version = "0.1.0-dev"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+authors = ["Shreyas "]
+repository = "https://github.com/Shreyas-154/Hipparchus"
+publish = false
+
+[workspace.dependencies]
+sky-core = { path = "crates/sky-core" }
+sky-catalog = { path = "crates/sky-catalog" }
+sky-render = { path = "crates/sky-render" }
+# sky-ephem, sky-ui, sky-plan and sky-net join this list when they have code.
+
+# Every dependency is listed here with the reason it is needed.
+# GPU access on Vulkan, Direct3D 12 and Metal.
+wgpu = "31.0.1"
+# Windows, input and the event loop on every desktop platform.
+winit = "0.30.13"
+# Waits on wgpu's async setup calls; tiny, no runtime.
+pollster = "1.0.3"
+# Safe casts of GPU structs to bytes.
+bytemuck = { version = "1.25.2", features = ["derive"] }
+# Writes screenshots.
+png = "0.18.1"
+# Settings files.
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"
+# Rasterises label glyphs from a font file; pure Rust.
+fontdue = "0.9.5"
+# Error types in libraries, and error reporting in the binary.
+thiserror = "2.0.21"
+anyhow = "1.0"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+# No unwrap or expect outside tests (clippy.toml allows them in tests).
+unwrap_used = "warn"
+expect_used = "warn"
+
+# wgpu and shader compilation are slow without optimisation; this keeps
+# debug builds of the app usable while our own code stays debuggable.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

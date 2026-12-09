@@ -1,0 +1,59 @@
+# Copyright (C) 2026 Shreyas 
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Pushing a version tag (for example v0.1.0) builds the Windows installer
+# and portable zip and attaches them to a draft GitHub release. Nothing is
+# published until the draft is reviewed and released by hand.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the toolchain pinned in rust-toolchain.toml
+        run: rustup install
+      - name: Tests
+        run: cargo test --workspace
+      - name: Build
+        run: cargo build --release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the base star data
+        env:
+          HIPPARCHUS_RAW_DIR: build/raw
+          HIPPARCHUS_DATA_DIR: build/skydata
+        run: python tools/pipeline/skydata.py all
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}"
+          New-Item -ItemType Directory -Force dist/Hipparchus | Out-Null
+          Copy-Item target/release/hipparchus.exe dist/Hipparchus/
+          Copy-Item -Recurse build/skydata dist/Hipparchus/skydata
+          Copy-Item LICENSE, README.md, THIRD_PARTY.md dist/Hipparchus/
+          Compress-Archive -Path dist/Hipparchus -DestinationPath "dist/Hipparchus-$v-windows-x64-portable.zip"
+      - name: Installer
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\dist\Hipparchus" "/DOutputDir=$PWD\dist" packaging\windows\hipparchus.iss
+      # Code signing through the SignPath Foundation goes here once the
+      # project is accepted; see packaging/windows/README.md.
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: |
+            dist/*.zip
+            dist/*.exe

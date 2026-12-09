@@ -1,0 +1,351 @@
+// Copyright (C) 2026 Shreyas 
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Star and deep-sky data formats (docs/skydata-format.md), loaded with
+//! strict validation.
+//!
+//! Every file is untrusted input: sizes are checked before anything is
+//! allocated, every read is in bounds, impossible values are refused, and
+//! nothing here panics on a bad file.
+
+use sky_core::Vec3;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+pub const STARS_FILE: &str = "stars.bin";
+pub const NAMES_FILE: &str = "star_names.tsv";
+pub const FIGURES_FILE: &str = "constellations.tsv";
+
+const STAR_MAGIC: &[u8; 8] = b"HIPSTARS";
+const STAR_VERSION: u32 = 1;
+const HEADER_SIZE: usize = 64;
+const RECORD_SIZE: usize = 40;
+/// Version 1 files hold at most a few million stars; anything larger is
+/// refused before it is read into memory.
+const MAX_STAR_FILE_BYTES: u64 = 512 * 1024 * 1024;
+/// Text files (names, figures) are small; cap them the same way.
+const MAX_TEXT_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+#[derive(Debug, thiserror::Error)]
+pub enum DataError {
+    #[error("{}: {source}", path.display())]
+    Io { path: PathBuf, source: std::io::Error },
+    #[error("{}: {message}", path.display())]
+    Format { path: PathBuf, message: String },
+}
+
+/// Why a star file's bytes were refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StarFileError {
+    #[error("not a Hipparchus star file")]
+    NotAStarFile,
+    #[error("format version {0}; this build reads {STAR_VERSION}. Rebuild the data")]
+    Version(u32),
+    #[error("record size {0}, expected {RECORD_SIZE}")]
+    RecordSize(usize),
+    #[error("{len} bytes for {count} stars; the file is truncated or corrupt")]
+    Length { len: usize, count: usize },
+    #[error("star {index} has an impossible value ({what})")]
+    BadRecord { index: usize, what: &'static str },
+}
+
+fn read_capped(path: &Path, cap: u64) -> Result<Vec<u8>, DataError> {
+    let io = |source| DataError::Io { path: path.into(), source };
+    let len = std::fs::metadata(path).map_err(io)?.len();
+    if len > cap {
+        return Err(DataError::Format {
+            path: path.into(),
+            message: format!("{len} bytes is larger than the limit of {cap}"),
+        });
+    }
+    std::fs::read(path).map_err(io)
+}
+
+/// Little-endian reads from a slice whose length the caller has checked.
+fn u32_at(b: &[u8], o: usize) -> u32 {
+    u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
+}
+
+fn f32_at(b: &[u8], o: usize) -> f32 {
+    f32::from_bits(u32_at(b, o))
+}
+
+fn f64_at(b: &[u8], o: usize) -> f64 {
+    f64::from_bits(u64::from(u32_at(b, o)) | (u64::from(u32_at(b, o + 4)) << 32))
+}
+
+/// One star, as stored in `stars.bin`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Star {
+    /// ICRS unit vector at the catalogue epoch.
+    pub dir: [f32; 3],
+    /// Johnson V magnitude.
+    pub vmag: f32,
+    /// Proper motion as a tangent vector, radians per Julian year.
+    pub vel: [f32; 3],
+    /// B−V colour index (estimated from spectral type where missing).
+    pub bv: f32,
+    pub hip: u32,
+    /// Parallax in milliarcseconds; NaN if unknown.
+    pub parallax_mas: f32,
+}
+
+impl Star {
+    /// ICRS direction `years` Julian years after the catalogue epoch.
+    pub fn direction_at(&self, years: f64) -> Vec3 {
+        (Vec3::from_f32(self.dir) + Vec3::from_f32(self.vel) * years).normalize()
+    }
+}
+
+pub struct StarCatalog {
+    /// Julian year of the stored positions.
+    pub epoch: f64,
+    pub source: String,
+    /// Sorted brightest first.
+    pub stars: Vec<Star>,
+}
+
+impl StarCatalog {
+    pub fn load(path: &Path) -> Result<Self, DataError> {
+        let bytes = read_capped(path, MAX_STAR_FILE_BYTES)?;
+        Self::parse(&bytes).map_err(|e| DataError::Format { path: path.into(), message: e.to_string() })
+    }
+
+    pub fn parse(b: &[u8]) -> Result<Self, StarFileError> {
+        if b.len() < HEADER_SIZE || &b[..8] != STAR_MAGIC {
+            return Err(StarFileError::NotAStarFile);
+        }
+        let (version, record_size, count) = (u32_at(b, 8), u32_at(b, 12) as usize, u32_at(b, 16) as usize);
+        if version != STAR_VERSION {
+            return Err(StarFileError::Version(version));
+        }
+        if record_size != RECORD_SIZE {
+            return Err(StarFileError::RecordSize(record_size));
+        }
+        // checked_mul: a crafted count must not wrap around into a match.
+        let expected = count.checked_mul(RECORD_SIZE).and_then(|n| n.checked_add(HEADER_SIZE));
+        if expected != Some(b.len()) {
+            return Err(StarFileError::Length { len: b.len(), count });
+        }
+        let epoch = f64_at(b, 24);
+        let source = String::from_utf8_lossy(&b[32..64]).trim_end_matches('\0').to_string();
+        let mut stars = Vec::with_capacity(count);
+        for index in 0..count {
+            let o = HEADER_SIZE + index * RECORD_SIZE;
+            let star = Star {
+                dir: [f32_at(b, o), f32_at(b, o + 4), f32_at(b, o + 8)],
+                vmag: f32_at(b, o + 12),
+                vel: [f32_at(b, o + 16), f32_at(b, o + 20), f32_at(b, o + 24)],
+                bv: f32_at(b, o + 28),
+                hip: u32_at(b, o + 32),
+                parallax_mas: f32_at(b, o + 36),
+            };
+            if let Some(what) = star.problem() {
+                return Err(StarFileError::BadRecord { index, what });
+            }
+            stars.push(star);
+        }
+        Ok(Self { epoch, source, stars })
+    }
+}
+
+impl Star {
+    /// The first impossible value in this record, if any. Parallax may be
+    /// NaN (unknown) or negative (a real catalogue value for noisy stars).
+    fn problem(&self) -> Option<&'static str> {
+        let len2: f32 = self.dir.iter().map(|c| c * c).sum();
+        if !self.dir.iter().all(|c| c.is_finite()) || !(0.99..=1.01).contains(&len2) {
+            return Some("direction");
+        }
+        if !self.vmag.is_finite() || !(-30.0..=30.0).contains(&self.vmag) {
+            return Some("magnitude");
+        }
+        if !self.vel.iter().all(|c| c.is_finite() && c.abs() < 1e-3) {
+            return Some("proper motion");
+        }
+        if !self.bv.is_finite() || !(-2.0..=6.0).contains(&self.bv) {
+            return Some("colour");
+        }
+        None
+    }
+}
+
+/// One connected run of a constellation figure.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FigureLine {
+    pub abbr: String,
+    pub name: String,
+    pub hips: Vec<u32>,
+}
+
+/// All sky data the app uses. Names and figures are optional.
+pub struct SkyData {
+    pub catalog: StarCatalog,
+    pub names: HashMap<u32, String>,
+    pub figures: Vec<FigureLine>,
+    /// Problems with the optional files, worth telling the user about.
+    pub warnings: Vec<String>,
+}
+
+impl SkyData {
+    pub fn load(dir: &Path) -> Result<Self, DataError> {
+        let catalog = StarCatalog::load(&dir.join(STARS_FILE))?;
+        let mut warnings = Vec::new();
+        let names = match read_optional(&dir.join(NAMES_FILE)) {
+            Ok(Some(text)) => parse_names(&text),
+            Ok(None) => HashMap::new(),
+            Err(e) => {
+                warnings.push(e.to_string());
+                HashMap::new()
+            }
+        };
+        let figures = match read_optional(&dir.join(FIGURES_FILE)) {
+            Ok(Some(text)) => parse_figures(&text),
+            Ok(None) => Vec::new(),
+            Err(e) => {
+                warnings.push(e.to_string());
+                Vec::new()
+            }
+        };
+        Ok(Self { catalog, names, figures, warnings })
+    }
+
+    /// Map from HIP number to index in `catalog.stars`.
+    pub fn hip_index(&self) -> HashMap<u32, usize> {
+        self.catalog.stars.iter().enumerate().map(|(i, s)| (s.hip, i)).collect()
+    }
+}
+
+fn read_optional(path: &Path) -> Result<Option<String>, DataError> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let bytes = read_capped(path, MAX_TEXT_FILE_BYTES)?;
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| DataError::Format { path: path.into(), message: "not valid UTF-8 text".into() })
+}
+
+fn data_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+}
+
+pub fn parse_names(text: &str) -> HashMap<u32, String> {
+    data_lines(text)
+        .filter_map(|l| {
+            let (hip, name) = l.split_once('\t')?;
+            Some((hip.trim().parse().ok()?, name.trim().to_string()))
+        })
+        .collect()
+}
+
+pub fn parse_figures(text: &str) -> Vec<FigureLine> {
+    data_lines(text)
+        .filter_map(|l| {
+            let mut cols = l.split('\t');
+            let abbr = cols.next()?.trim().to_string();
+            let name = cols.next()?.trim().to_string();
+            let hips: Vec<u32> = cols.next()?.split_whitespace().filter_map(|h| h.parse().ok()).collect();
+            (hips.len() >= 2).then_some(FigureLine { abbr, name, hips })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_file(records: &[Star]) -> Vec<u8> {
+        let mut b = Vec::new();
+        b.extend_from_slice(STAR_MAGIC);
+        for v in [STAR_VERSION, RECORD_SIZE as u32, records.len() as u32, 0] {
+            b.extend_from_slice(&v.to_le_bytes());
+        }
+        b.extend_from_slice(&2000.0f64.to_le_bytes());
+        b.extend_from_slice(b"Test");
+        b.extend_from_slice(&[0; 28]);
+        for s in records {
+            for f in s.dir.iter().chain([s.vmag].iter()).chain(s.vel.iter()).chain([s.bv].iter()) {
+                b.extend_from_slice(&f.to_le_bytes());
+            }
+            b.extend_from_slice(&s.hip.to_le_bytes());
+            b.extend_from_slice(&s.parallax_mas.to_le_bytes());
+        }
+        b
+    }
+
+    #[test]
+    fn parses_what_the_pipeline_writes() {
+        let star = Star { dir: [0.0, 0.0, 1.0], vmag: 1.5, vel: [1e-6, 0.0, 0.0], bv: 0.6, hip: 42, parallax_mas: 3.0 };
+        let cat = StarCatalog::parse(&sample_file(&[star])).unwrap();
+        assert_eq!(cat.epoch, 2000.0);
+        assert_eq!(cat.source, "Test");
+        assert_eq!(cat.stars, vec![star]);
+    }
+
+    #[test]
+    fn rejects_truncated_files() {
+        let star = Star { dir: [1.0, 0.0, 0.0], vmag: 0.0, vel: [0.0; 3], bv: 0.0, hip: 1, parallax_mas: 0.0 };
+        let mut b = sample_file(&[star]);
+        b.pop();
+        assert!(matches!(StarCatalog::parse(&b), Err(StarFileError::Length { .. })));
+        assert!(matches!(StarCatalog::parse(b"nonsense"), Err(StarFileError::NotAStarFile)));
+    }
+
+    #[test]
+    fn rejects_impossible_values() {
+        let good = Star { dir: [1.0, 0.0, 0.0], vmag: 0.0, vel: [0.0; 3], bv: 0.0, hip: 1, parallax_mas: f32::NAN };
+        assert!(StarCatalog::parse(&sample_file(&[good])).is_ok(), "unknown parallax is allowed");
+        for (bad, what) in [
+            (Star { dir: [f32::NAN, 0.0, 0.0], ..good }, "direction"),
+            (Star { dir: [3.0, 0.0, 0.0], ..good }, "direction"),
+            (Star { vmag: f32::INFINITY, ..good }, "magnitude"),
+            (Star { vel: [1.0, 0.0, 0.0], ..good }, "proper motion"),
+            (Star { bv: 99.0, ..good }, "colour"),
+        ] {
+            assert_eq!(
+                StarCatalog::parse(&sample_file(&[bad])).err(),
+                Some(StarFileError::BadRecord { index: 0, what })
+            );
+        }
+    }
+
+    #[test]
+    fn a_huge_count_cannot_wrap_the_length_check() {
+        let mut b = sample_file(&[]);
+        b[16..20].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(matches!(StarCatalog::parse(&b), Err(StarFileError::Length { .. })));
+    }
+
+    #[test]
+    fn proper_motion_moves_the_star() {
+        let star = Star { dir: [1.0, 0.0, 0.0], vmag: 0.0, vel: [0.0, 1e-3, 0.0], bv: 0.0, hip: 1, parallax_mas: 0.0 };
+        let later = star.direction_at(100.0);
+        assert!((later.y - 0.1f64.sin()).abs() < 0.01 && (later.length() - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn text_files() {
+        let names = parse_names("# hip\tname\n32349\tSirius\n\n71683\tRigil Kentaurus\n");
+        assert_eq!(names[&71683], "Rigil Kentaurus");
+        let figs = parse_figures("# x\nOri\tOrion\t1 2 3\nOri\tOrion\t4\n");
+        assert_eq!(figs.len(), 1);
+        assert_eq!(figs[0].hips, vec![1, 2, 3]);
+    }
+
+    /// Checks the real data when the pipeline has been run.
+    #[test]
+    fn real_data_if_present() {
+        let dir = std::env::var_os("HIPPARCHUS_DATA_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skydata"));
+        let Ok(data) = SkyData::load(&dir) else { return };
+        let stars = &data.catalog.stars;
+        assert!(stars.len() > 100_000);
+        assert_eq!(stars[0].hip, 32349, "Sirius should be first");
+        assert!(stars.windows(2).all(|w| w[0].vmag <= w[1].vmag));
+        assert_eq!(data.names.get(&32349).map(String::as_str), Some("Sirius"));
+        let index = data.hip_index();
+        assert!(data.figures.iter().all(|f| f.hips.iter().all(|h| index.contains_key(h))));
+    }
+}

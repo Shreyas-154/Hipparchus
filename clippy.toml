@@ -1,0 +1,5 @@
+# Copyright (C) 2026 Shreyas 
+# SPDX-License-Identifier: GPL-3.0-or-later
+# unwrap and expect are warnings (errors in CI) everywhere except tests.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
