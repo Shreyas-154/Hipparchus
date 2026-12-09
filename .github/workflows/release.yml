@@ -18,14 +18,14 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the toolchain pinned in rust-toolchain.toml
         run: rustup install
       - name: Tests
         run: cargo test --workspace
       - name: Build
         run: cargo build --release
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build the base star data
@@ -51,7 +51,7 @@ jobs:
           & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\dist\Hipparchus" "/DOutputDir=$PWD\dist" packaging\windows\hipparchus.iss
       # Code signing through the SignPath Foundation goes here once the
       # project is accepted; see packaging/windows/README.md.
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           draft: true
           files: |

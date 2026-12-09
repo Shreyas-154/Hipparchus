@@ -25,7 +25,7 @@ jobs:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the toolchain pinned in rust-toolchain.toml
         run: rustup install
       - uses: Swatinem/rust-cache@v2
@@ -40,24 +40,30 @@ jobs:
     name: cargo deny
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
 
   audit:
     name: cargo audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: cargo install --locked cargo-audit
+      - uses: actions/checkout@v7
+      # Prebuilt binary: saves compiling cargo-audit on every run.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
       - run: cargo audit
 
   fuzz:
     name: Fuzz the file parsers (short run)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install nightly --profile minimal
-      - run: cargo install --locked cargo-fuzz
+      # Prebuilt binary: saves compiling cargo-fuzz on every run.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
       - run: cargo +nightly fuzz run star_file -- -max_total_time=60
       - run: cargo +nightly fuzz run text_files -- -max_total_time=60
       - name: Fuzz the ephemeris reader, seeded with the DE440 excerpt
@@ -70,8 +76,8 @@ jobs:
     name: Data pipeline compiles
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m py_compile tools/pipeline/skydata.py tools/pipeline/golden.py
