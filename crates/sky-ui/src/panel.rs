@@ -374,7 +374,9 @@ fn number(ui: &mut Ui, spec: &Spec, n: &NumberSpec, x: &mut f64, units: Units) {
     ui.horizontal(|ui| {
         if graduated {
             let major = major_step(n.max - n.min);
-            widgets::scale(ui, x, n.min, n.max, n.step, major).on_hover_text(spec.help);
+            // Room for the field, and for the Clear key if there is one.
+            let beside = if n.optional.is_some() { 160.0 } else { 90.0 };
+            widgets::scale(ui, x, n.min, n.max, n.step, major, beside).on_hover_text(spec.help);
         }
         let mut shown = *x * factor;
         let decimals = if factor == 100.0 { n.decimals.saturating_sub(2) } else { n.decimals };

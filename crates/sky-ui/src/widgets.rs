@@ -132,10 +132,10 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
 /// A graduated scale with an index: drag or click along it to set a value
 /// between `min` and `max`, which snaps to `step`. Ticks are drawn at
 /// `major` and between them at a fifth of it, or at every step if that is
-/// coarser.
-pub fn scale(ui: &mut Ui, value: &mut f64, min: f64, max: f64, step: f64, major: f64) -> Response {
+/// coarser. `beside` is the width to leave for what follows on the row.
+pub fn scale(ui: &mut Ui, value: &mut f64, min: f64, max: f64, step: f64, major: f64, beside: f32) -> Response {
     let p = ALIDADE;
-    let width = ui.available_width().clamp(80.0, 240.0);
+    let width = (ui.available_width() - beside).clamp(80.0, 240.0);
     let (rect, mut response) = ui.allocate_exact_size(vec2(width, MIN_TARGET), Sense::click_and_drag());
     let track = rect.shrink2(vec2(6.0, 0.0));
     let x_of = |v: f64| track.left() + ((v - min) / (max - min)).clamp(0.0, 1.0) as f32 * track.width();
