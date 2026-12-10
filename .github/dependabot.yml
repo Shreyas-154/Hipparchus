@@ -1,13 +1,23 @@
 # Copyright (C) 2026 Shreyas 
 # SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Dependabot's pull requests are notices of new versions, not changes to
+# merge: their commits carry the bot's name. Make the update in a commit of
+# your own, then close the bot's pull request. Updates are grouped, so each
+# week brings at most one pull request for Rust crates and one for Actions.
 version: 2
 updates:
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    groups:
+      crates:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

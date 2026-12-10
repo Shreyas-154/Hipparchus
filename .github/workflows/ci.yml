@@ -60,17 +60,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install nightly --profile minimal
-      # Prebuilt binary: saves compiling cargo-fuzz on every run.
+      # Prebuilt binary: saves compiling cargo-fuzz on every run. It is a
+      # musl build, and cargo-fuzz builds for its own target unless told
+      # otherwise, so every run names the runner's target.
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
-      - run: cargo +nightly fuzz run star_file -- -max_total_time=60
-      - run: cargo +nightly fuzz run text_files -- -max_total_time=60
+      - run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu star_file -- -max_total_time=60
+      - run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu text_files -- -max_total_time=60
       - name: Fuzz the ephemeris reader, seeded with the DE440 excerpt
         run: |
           mkdir -p fuzz/corpus/spk_file
           cp tests/golden/de440_excerpt.bsp fuzz/corpus/spk_file/
-          cargo +nightly fuzz run spk_file -- -max_total_time=60
+          cargo +nightly fuzz run --target x86_64-unknown-linux-gnu spk_file -- -max_total_time=60
 
   pipeline:
     name: Data pipeline compiles

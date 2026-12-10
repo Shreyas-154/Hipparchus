@@ -39,6 +39,9 @@ cargo test --workspace
 - **New dependencies** need a reason in the commit message, a
   licence that `cargo deny` accepts, and as few transitive crates as
   possible.
+- **Dependency updates**: Dependabot's weekly pull requests are notices,
+  not merges, since their commits carry the bot's name. Make the update
+  in a commit of your own and close the bot's pull request.
 - **Data and artwork**: never copy code, constellation figures, textures
   or sky-culture data from Stellarium or any other project. Studying how
   others solved a problem is fine; copying is not. Every new dataset
