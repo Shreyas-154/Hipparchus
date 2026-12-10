@@ -9,6 +9,7 @@
 use crate::camera::{Camera, Projector};
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
+use sky_core::sky_quality::SkyQuality;
 use sky_core::{Body, SkyFrame, Vec3};
 use sky_ephem::BodyView;
 
@@ -68,6 +69,12 @@ pub struct Scene<'a> {
     pub star_brightness: f32,
     pub star_saturation: f32,
     pub selected: Option<Selection>,
+    /// The observer's night sky (light pollution) and eyes. Used only
+    /// while the atmosphere is drawn.
+    pub sky_quality: SkyQuality,
+    /// Magnitudes added to the faintest star given a name: negative names
+    /// fewer stars, positive more.
+    pub name_depth: f64,
 }
 
 impl Scene<'_> {
@@ -78,6 +85,12 @@ impl Scene<'_> {
     /// Julian years since the catalogue's epoch, for proper motion.
     pub fn years(&self) -> f64 {
         self.frame.years_since_j2000 + (2000.0 - self.data.catalog.epoch)
+    }
+
+    /// The night sky and eyes in effect: the observer's while the
+    /// atmosphere is drawn, else a natural sky and standard eyes.
+    pub fn effective_sky(&self) -> SkyQuality {
+        if self.toggles.atmosphere { self.sky_quality } else { SkyQuality::NATURAL }
     }
 
     pub fn projector(&self, size: (u32, u32)) -> Projector {
@@ -119,6 +132,9 @@ pub struct FrameUniforms {
     /// exposure, observer's distance from the Earth's centre (km), ground
     /// luminance (cd/m²), 1 if the atmosphere is drawn
     pub sky: [f32; 4],
+    /// light pollution at the zenith (cd/m²), magnitudes added to the
+    /// eye's limit, unused, unused
+    pub night: [f32; 4],
     pub flags: [u32; 4],
 }
 
@@ -199,6 +215,10 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
             light.ground as f32,
             if scene.toggles.atmosphere { 1.0 } else { 0.0 },
         ],
+        night: {
+            let q = scene.effective_sky();
+            [q.artificial() as f32, q.eye as f32, 0.0, 0.0]
+        },
         flags: [flags, 0, 0, 0],
     }
 }
@@ -256,8 +276,8 @@ mod tests {
 
     #[test]
     fn uniforms_have_the_layout_wgsl_expects() {
-        // Four matrices and thirteen vectors, with nothing between them.
-        assert_eq!(size_of::<FrameUniforms>(), 4 * 64 + 13 * 16);
+        // Four matrices and fourteen vectors, with nothing between them.
+        assert_eq!(size_of::<FrameUniforms>(), 4 * 64 + 14 * 16);
     }
 
     #[test]

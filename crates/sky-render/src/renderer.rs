@@ -130,13 +130,15 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    /// `pixel_ratio` sets the size labels are rasterised at.
+    /// `pixel_ratio` sets the size labels are rasterised at, and
+    /// `label_font` (a TrueType or OpenType file) their typeface.
     pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         format: wgpu::TextureFormat,
         data: &SkyData,
         pixel_ratio: f64,
+        label_font: &[u8],
     ) -> Self {
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("frame uniforms"),
@@ -349,7 +351,7 @@ impl Renderer {
         let stars = buffer_with(device, "stars", &star_data);
         let segments = buffer_with(device, "constellation figures and boundaries", &segment_data);
 
-        let (labels, labels_problem) = match LabelSet::new(data, pixel_ratio) {
+        let (labels, labels_problem) = match LabelSet::new(data, pixel_ratio, label_font) {
             Ok(set) => (Some(Self::create_labels(device, queue, format, &layout, set)), None),
             Err(e) => (None, Some(e)),
         };

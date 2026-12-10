@@ -4,8 +4,8 @@
 //! Text labels: the Sun, Moon and planets, star names, constellation names
 //! and compass points.
 //!
-//! Glyphs are rasterised once from a system font into an atlas and every
-//! label is laid out once. Each frame the anchors are projected on the
+//! Glyphs are rasterised once, from the font the app passes in, into an
+//! atlas, and every label is laid out once. Each frame the anchors are projected on the
 //! CPU (a few hundred at most), labels are taken in priority order, and
 //! any that would overlap one already placed is dropped.
 
@@ -16,7 +16,6 @@ use sky_catalog::SkyData;
 use sky_core::frames::enu_from_altaz;
 use sky_core::{Body, Vec3};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::PathBuf;
 
 /// Logical pixel size of label text.
 const TEXT_PX: f32 = 13.0;
@@ -31,50 +30,6 @@ const STAR_COLOR: [u8; 4] = [205, 212, 230, 215];
 const SELECTED_COLOR: [u8; 4] = [242, 200, 110, 255];
 const CONSTELLATION_COLOR: [u8; 4] = [95, 135, 215, 200];
 const BODY_COLOR: [u8; 4] = [232, 214, 176, 235];
-
-/// Fonts tried in order; `HIPPARCHUS_FONT` overrides them.
-fn font_candidates() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::env::var_os("HIPPARCHUS_FONT").into_iter().map(PathBuf::from).collect();
-    if cfg!(windows) {
-        let fonts = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
-        v.extend(["segoeui.ttf", "arial.ttf", "bahnschrift.ttf"].map(|f| fonts.join(f)));
-    } else if cfg!(target_os = "macos") {
-        v.extend(
-            [
-                "/System/Library/Fonts/Supplemental/Arial.ttf",
-                "/Library/Fonts/Arial.ttf",
-                "/System/Library/Fonts/Geneva.ttf",
-            ]
-            .map(PathBuf::from),
-        );
-    } else {
-        v.extend(
-            [
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                "/usr/share/fonts/TTF/DejaVuSans.ttf",
-                "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-                "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
-                "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-                "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-                "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
-            ]
-            .map(PathBuf::from),
-        );
-    }
-    v
-}
-
-fn load_font() -> Result<fontdue::Font, String> {
-    for path in font_candidates() {
-        if let Ok(bytes) = std::fs::read(&path)
-            && let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
-        {
-            return Ok(font);
-        }
-    }
-    Err("no usable font found, so labels are off (set HIPPARCHUS_FONT to a .ttf file)".into())
-}
 
 #[derive(Clone, Copy)]
 struct Glyph {
@@ -227,8 +182,10 @@ pub struct LabelSet {
 const SELECTED_GLYPHS: usize = 48;
 
 impl LabelSet {
-    pub fn new(data: &SkyData, pixel_ratio: f64) -> Result<Self, String> {
-        let font = load_font()?;
+    /// `font` is a TrueType or OpenType file.
+    pub fn new(data: &SkyData, pixel_ratio: f64, font: &[u8]) -> Result<Self, String> {
+        let font = fontdue::Font::from_bytes(font, fontdue::FontSettings::default())
+            .map_err(|e| format!("the label font cannot be read ({e}), so labels are off"))?;
         let pr = pixel_ratio as f32;
         let px = (TEXT_PX * pr).round();
         let specs = label_specs(data);
@@ -294,7 +251,8 @@ impl LabelSet {
         let proj = scene.projector(size);
         let years = proj.years();
         let (w, h) = (size.0 as f32, size.1 as f32);
-        let star_limit = scene.camera.star_label_limit() as f32;
+        let star_limit = (scene.camera.star_label_limit() + scene.name_depth) as f32;
+        let eye = scene.effective_sky().eye;
         let ground = scene.toggles.ground;
         // Pixel position of something seen at `enu`, unless the ground hides it.
         let place = |enu: Vec3| if ground && enu.z < 0.0 { None } else { proj.enu_to_pixels(enu) };
@@ -305,7 +263,7 @@ impl LabelSet {
         let field_limit = scene.camera.magnitude_limit();
         let body_anchor = |b: Body| {
             let v = scene.body(b)?;
-            if v.magnitude > visible_limit(field_limit, sky(v.observed)) - LABEL_HEADROOM {
+            if v.magnitude > visible_limit(field_limit, sky(v.observed), eye) - LABEL_HEADROOM {
                 return None;
             }
             let p = place(v.observed)?;
@@ -356,7 +314,7 @@ impl LabelSet {
                     // against a bright sky, only the brightest.
                     let hidden = match label.kind {
                         Kind::Star { mag, .. } => {
-                            f64::from(mag) > visible_limit(field_limit, sky(enu)) - LABEL_HEADROOM
+                            f64::from(mag) > visible_limit(field_limit, sky(enu), eye) - LABEL_HEADROOM
                         }
                         _ => false,
                     };

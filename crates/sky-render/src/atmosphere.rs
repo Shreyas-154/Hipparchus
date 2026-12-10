@@ -15,20 +15,21 @@ use crate::scene::{Scene, SkyLight};
 use sky_core::frames::enu_from_altaz;
 use sky_core::scattering::{
     GROUND_KM, Light, NIGHT_SKY_ILLUMINANCE, NIGHT_SKY_ZENITH, Rgb, Scattering, Table, illuminance_of_magnitude,
-    luminance, naked_eye_limit, night_sky,
+    luminance, naked_eye_limit, night_glow, night_sky,
 };
 use sky_core::{Body, Vec3};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::f64::consts::PI;
 
 /// Faintest magnitude drawn in a field whose own limit is `field_limit`,
-/// against a sky of `sky` cd/m²: the eye's limit there, deepened by zoom
-/// (a narrow field gathers more light per star than per square degree of
+/// against a sky of `sky` cd/m², for eyes `eye` magnitudes keener than
+/// the standard observer's: the eye's limit there, deepened by zoom (a
+/// narrow field gathers more light per star than per square degree of
 /// sky), but never cut by a wide field. Mirrors `visible_limit` in
 /// air.wgsl.
-pub fn visible_limit(field_limit: f64, sky: f64) -> f64 {
+pub fn visible_limit(field_limit: f64, sky: f64, eye: f64) -> f64 {
     let dark = naked_eye_limit(NIGHT_SKY_ZENITH);
-    field_limit.min(naked_eye_limit(sky) + (field_limit - dark).max(0.0))
+    field_limit.min(naked_eye_limit(sky) + eye + (field_limit - dark).max(0.0))
 }
 
 /// Display value per cd/m² for an eye adapted to `luminance`: k L^−p. The
@@ -66,18 +67,21 @@ pub(crate) struct SkyLighting {
     pub scattering: Scattering,
     /// Recomputed only when the lights move or the atmosphere is toggled.
     cache: RefCell<Option<Lit>>,
+    /// Light pollution at the zenith, cd/m², as of the last call to `light`.
+    artificial: Cell<f64>,
 }
 
 impl SkyLighting {
     pub fn new() -> Self {
-        Self { scattering: Scattering::new(), cache: RefCell::new(None) }
+        Self { scattering: Scattering::new(), cache: RefCell::new(None), artificial: Cell::new(0.0) }
     }
 
     /// The sky's luminance in direction `enu`, cd/m², as of the last call
-    /// to `light`: scattered light and the natural night sky.
+    /// to `light`: scattered light, the natural night sky and light
+    /// pollution.
     pub fn sky_luminance(&self, enu: Vec3) -> f64 {
         let elevation = enu.z.clamp(-1.0, 1.0).asin();
-        let night = night_sky(elevation);
+        let night = night_sky(elevation) + self.artificial.get() * night_glow(elevation);
         let cache = self.cache.borrow();
         let Some(lit) = cache.as_ref().filter(|l| l.atmosphere) else { return night };
         let (w, h) = GRID;
@@ -111,12 +115,18 @@ impl SkyLighting {
         let cam = scene.camera;
         let elevation = cam.altitude.max(2f64.to_radians());
         let toward = enu_from_altaz(elevation, cam.azimuth);
-        let illuminance = self.update(radius_km, &lights, scene.toggles.atmosphere);
-        let adaptation = if scene.toggles.atmosphere {
-            luminance(self.scattering.background(radius_km, toward, &lights))
-        } else {
-            night_sky(elevation)
-        };
+        // Light pollution lights the sky like a second night sky, and the
+        // ground as the natural night sky does, in proportion.
+        let artificial = scene.effective_sky().artificial();
+        self.artificial.set(artificial);
+        let illuminance = self.update(radius_km, &lights, scene.toggles.atmosphere)
+            + NIGHT_SKY_ILLUMINANCE * artificial / NIGHT_SKY_ZENITH;
+        let adaptation = artificial * night_glow(elevation)
+            + if scene.toggles.atmosphere {
+                luminance(self.scattering.background(radius_km, toward, &lights))
+            } else {
+                night_sky(elevation)
+            };
         SkyLight { sun, moon, radius_km, exposure: exposure(adaptation), ground: GROUND_REFLECTANCE / PI * illuminance }
     }
 
@@ -407,13 +417,19 @@ mod tests {
 
     #[test]
     fn the_sky_limits_what_is_seen() {
+        use sky_core::sky_quality::SkyQuality;
         // A dark sky leaves a wide field's own limit alone, and zooming in
         // still goes deeper; a twilight sky sets the limit.
-        assert_eq!(visible_limit(5.8, NIGHT_SKY_ZENITH), 5.8);
-        assert!((visible_limit(9.0, NIGHT_SKY_ZENITH) - 9.0).abs() < 1e-9);
-        let dusk = visible_limit(5.8, 0.05);
+        assert_eq!(visible_limit(5.8, NIGHT_SKY_ZENITH, 0.0), 5.8);
+        assert!((visible_limit(9.0, NIGHT_SKY_ZENITH, 0.0) - 9.0).abs() < 1e-9);
+        let dusk = visible_limit(5.8, 0.05, 0.0);
         assert!((1.5..2.5).contains(&dusk), "{dusk}");
-        assert!(visible_limit(5.8, 5000.0) < -8.0);
+        assert!(visible_limit(5.8, 5000.0, 0.0) < -8.0);
+        // Older eyes see less against the same sky; light pollution does
+        // what twilight does.
+        assert!((visible_limit(5.8, 0.05, -0.4) - (dusk - 0.4)).abs() < 1e-9);
+        let city = SkyQuality::from_bortle(8, None).zenith;
+        assert!(visible_limit(5.8, city, 0.0) < 4.5);
     }
 
     #[test]

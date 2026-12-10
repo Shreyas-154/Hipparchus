@@ -1,0 +1,813 @@
+// Copyright (C) 2026 Shreyas
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Every setting, declared once (DESIGN.md section 11).
+//!
+//! Each declaration gives a setting's file, section, key, label, help,
+//! kind and range, and how to read and write it in [`Settings`]. The
+//! settings panel, its search, the two files and docs/settings.md are all
+//! made from these declarations, so they cannot disagree.
+//!
+//! The settings live in two files in the settings folder. `profile.toml`
+//! is the user's profile: who they are, where they observe from, their sky
+//! and eyes, and how they like numbers written. `config.toml` holds what
+//! the sky shows and how the interface behaves. Keeping them apart means
+//! the second can be shared without the first's name, place and age.
+
+use sky_core::sky_quality::SkyQuality;
+
+/// Declares a choice: an enum, the keys written in the files, the labels
+/// shown in the panel, and the default.
+macro_rules! choice {
+    ($(#[$doc:meta])* $name:ident { $($variant:ident = $key:literal : $label:literal),+ $(,)? } default $default:ident) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum $name { $($variant),+ }
+
+        impl $name {
+            /// (file key, label) for each option, in the order shown.
+            pub const OPTIONS: &'static [(&'static str, &'static str)] = &[$(($key, $label)),+];
+
+            pub fn key(self) -> &'static str {
+                match self { $(Self::$variant => $key),+ }
+            }
+
+            pub fn from_key(key: &str) -> Option<Self> {
+                match key { $($key => Some(Self::$variant),)+ _ => None }
+            }
+        }
+
+        impl Default for $name {
+            fn default() -> Self { Self::$default }
+        }
+    };
+}
+
+choice!(
+    /// How much help and detail the interface gives.
+    Experience {
+        Beginner = "beginner": "Beginner",
+        Observer = "observer": "Observer",
+        Expert = "expert": "Expert",
+    } default Observer
+);
+
+choice!(
+    ClockStyle {
+        H24 = "24h": "24-hour, 22:30",
+        H12 = "12h": "12-hour, 10:30 pm",
+    } default H24
+);
+
+choice!(
+    DateStyle {
+        DayMonth = "day-month": "8 Dec 2026",
+        MonthDay = "month-day": "Dec 8, 2026",
+        Iso = "iso": "2026-12-08",
+    } default DayMonth
+);
+
+choice!(
+    AngleStyle {
+        Decimal = "decimal": "Decimal, 46.6°",
+        Dms = "dms": "Degrees and minutes, 46° 36′",
+    } default Decimal
+);
+
+choice!(
+    CoordinateStyle {
+        Sexagesimal = "sexagesimal": "Hours and degrees, 05h 55m 10s",
+        Decimal = "decimal": "Decimal degrees, 88.79°",
+    } default Sexagesimal
+);
+
+choice!(
+    Units {
+        Metric = "metric": "Metric, m and km",
+        Imperial = "imperial": "Imperial, ft and mi",
+    } default Metric
+);
+
+choice!(
+    /// Size of text and controls.
+    InterfaceScale {
+        System = "system": "System",
+        P75 = "75": "75%",
+        P90 = "90": "90%",
+        P100 = "100": "100%",
+        P110 = "110": "110%",
+        P125 = "125": "125%",
+        P150 = "150": "150%",
+        P175 = "175": "175%",
+        P200 = "200": "200%",
+    } default System
+);
+
+impl InterfaceScale {
+    /// The zoom on top of the system's scale; None to follow the system.
+    pub fn factor(self) -> Option<f32> {
+        self.key().parse::<f32>().ok().map(|p| p / 100.0)
+    }
+}
+
+impl Experience {
+    /// Magnitudes added to the faintest star given a name on the sky.
+    pub fn name_depth(self) -> f64 {
+        match self {
+            Experience::Beginner => -1.0,
+            Experience::Observer => 0.0,
+            Experience::Expert => 1.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Settings {
+    pub profile: Profile,
+    pub display: Display,
+    pub view: StartView,
+    pub interface: Interface,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Profile {
+    pub you: You,
+    pub home: Home,
+    pub sky: SkyAndEyes,
+    pub formats: Formats,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct You {
+    pub name: String,
+    pub experience: Experience,
+    /// Years; 0 when not given.
+    pub age: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Home {
+    pub name: String,
+    /// Degrees, north positive.
+    pub latitude: f64,
+    /// Degrees, east positive.
+    pub longitude: f64,
+    /// Metres above sea level.
+    pub elevation: f64,
+    /// "system", or a name from the time zone database.
+    pub time_zone: String,
+}
+
+impl Default for Home {
+    fn default() -> Self {
+        Self {
+            name: "Royal Observatory, Greenwich".into(),
+            latitude: 51.4769,
+            longitude: -0.0005,
+            elevation: 46.0,
+            time_zone: SYSTEM_ZONE.into(),
+        }
+    }
+}
+
+/// The time zone setting that follows the computer's own.
+pub const SYSTEM_ZONE: &str = "system";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SkyAndEyes {
+    /// Bortle class, 1 to 9.
+    pub bortle: u8,
+    /// Faintest star seen overhead, if measured; 0 when not given.
+    pub limit: f64,
+}
+
+impl Default for SkyAndEyes {
+    fn default() -> Self {
+        Self { bortle: 4, limit: 0.0 }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Formats {
+    pub clock: ClockStyle,
+    pub date: DateStyle,
+    pub angles: AngleStyle,
+    pub coordinates: CoordinateStyle,
+    pub units: Units,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Display {
+    pub ground: bool,
+    pub constellations: bool,
+    pub boundaries: bool,
+    pub altaz_grid: bool,
+    pub equatorial_grid: bool,
+    pub star_brightness: f32,
+    pub star_saturation: f32,
+    pub refraction: bool,
+    pub atmosphere: bool,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Self {
+            ground: true,
+            constellations: true,
+            boundaries: false,
+            altaz_grid: false,
+            equatorial_grid: false,
+            star_brightness: 1.0,
+            star_saturation: 0.6,
+            refraction: true,
+            atmosphere: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StartView {
+    pub azimuth: f64,
+    pub altitude: f64,
+    pub fov: f64,
+}
+
+impl Default for StartView {
+    fn default() -> Self {
+        Self { azimuth: 180.0, altitude: 25.0, fov: 100.0 }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Interface {
+    pub scale: InterfaceScale,
+    pub reduced_motion: bool,
+}
+
+impl Settings {
+    /// The observer's night sky and eyes, from the profile: the measured
+    /// limit if given, else the Bortle class and age.
+    pub fn sky_quality(&self) -> SkyQuality {
+        let sky = &self.profile.sky;
+        if sky.limit > 0.0 {
+            SkyQuality::from_limit(sky.limit)
+        } else {
+            let age = self.profile.you.age;
+            SkyQuality::from_bortle(sky.bortle, (age > 0).then_some(f64::from(age)))
+        }
+    }
+}
+
+/// Which file a setting is kept in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    Profile,
+    Config,
+}
+
+impl FileKind {
+    pub const ALL: [FileKind; 2] = [FileKind::Profile, FileKind::Config];
+
+    pub fn file_name(self) -> &'static str {
+        match self {
+            FileKind::Profile => "profile.toml",
+            FileKind::Config => "config.toml",
+        }
+    }
+
+    /// The comment at the top of a new file.
+    pub fn header(self) -> &'static str {
+        match self {
+            FileKind::Profile => {
+                "# Your Hipparchus profile: who you are, where you observe from, your sky\n\
+                 # and eyes, and how you like numbers written. It stays on this computer.\n\
+                 # Edit it here (with Hipparchus closed) or in Settings. Delete it to\n\
+                 # start again. Every setting is described in docs/settings.md.\n"
+            }
+            FileKind::Config => {
+                "# Hipparchus settings: what the sky shows and how the interface behaves.\n\
+                 # Edit them here (with Hipparchus closed) or in Settings. Delete this\n\
+                 # file to get the defaults back. Every setting is described in\n\
+                 # docs/settings.md.\n"
+            }
+        }
+    }
+}
+
+/// The sections of the settings panel, each a table in one file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    You,
+    Home,
+    Sky,
+    Formats,
+    Display,
+    View,
+    Interface,
+}
+
+impl Section {
+    /// In the order the panel shows them.
+    pub const ALL: [Section; 7] = [
+        Section::You,
+        Section::Home,
+        Section::Sky,
+        Section::Formats,
+        Section::Display,
+        Section::View,
+        Section::Interface,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Section::You => "you",
+            Section::Home => "home",
+            Section::Sky => "sky",
+            Section::Formats => "formats",
+            Section::Display => "display",
+            Section::View => "view",
+            Section::Interface => "interface",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Section::You => "You",
+            Section::Home => "Home site",
+            Section::Sky => "Sky and eyes",
+            Section::Formats => "Formats",
+            Section::Display => "On the sky",
+            Section::View => "Starting view",
+            Section::Interface => "Interface",
+        }
+    }
+
+    pub fn file(self) -> FileKind {
+        match self {
+            Section::You | Section::Home | Section::Sky | Section::Formats => FileKind::Profile,
+            Section::Display | Section::View | Section::Interface => FileKind::Config,
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.key() == key)
+    }
+}
+
+/// A setting's value, as read from a file or a widget.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+}
+
+/// How a number is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    None,
+    /// An angle in degrees.
+    Degrees,
+    Latitude,
+    Longitude,
+    /// A height in metres, shown in feet with imperial units.
+    Height,
+    /// A multiple, written 1.25×.
+    Times,
+    /// A fraction 0 to 1, shown as a percentage.
+    Percent,
+    Years,
+    Magnitude,
+}
+
+/// A number that may be left out. The files write 0 for "not given".
+#[derive(Clone, Copy, Debug)]
+pub struct Optional {
+    /// Shown when the number is not given.
+    pub unset: &'static str,
+    /// The value to start from when the user gives one.
+    pub initial: f64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct NumberSpec {
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    pub decimals: usize,
+    pub unit: Unit,
+    pub optional: Option<Optional>,
+    /// Words for a value, shown beside it (the Bortle classes).
+    pub describe: Option<fn(f64) -> &'static str>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Kind {
+    Toggle,
+    Number(NumberSpec),
+    Text {
+        max_chars: usize,
+        hint: &'static str,
+    },
+    Choice(&'static [(&'static str, &'static str)]),
+    /// "system" or a time zone database name.
+    TimeZone,
+}
+
+/// One setting's declaration.
+pub struct Spec {
+    pub section: Section,
+    pub key: &'static str,
+    pub label: &'static str,
+    pub help: &'static str,
+    pub kind: Kind,
+    pub get: fn(&Settings) -> Value,
+    pub set: fn(&mut Settings, Value),
+}
+
+impl std::fmt::Debug for Spec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Spec({})", self.path())
+    }
+}
+
+impl Spec {
+    /// "section.key", as in docs/settings.md and in problem reports.
+    pub fn path(&self) -> String {
+        format!("{}.{}", self.section.key(), self.key)
+    }
+
+    pub fn file(&self) -> FileKind {
+        self.section.file()
+    }
+
+    pub fn default_value(&self) -> Value {
+        (self.get)(&Settings::default())
+    }
+
+    pub fn is_default(&self, s: &Settings) -> bool {
+        (self.get)(s) == self.default_value()
+    }
+
+    pub fn reset(&self, s: &mut Settings) {
+        (self.set)(s, self.default_value());
+    }
+
+    /// True if `query` (any case) appears in the label, help, section or
+    /// key. An empty query matches everything.
+    pub fn matches(&self, query: &str) -> bool {
+        let q = query.trim().to_lowercase();
+        q.is_empty()
+            || [self.label, self.help, self.section.title(), self.key].iter().any(|t| t.to_lowercase().contains(&q))
+            || match self.kind {
+                Kind::Choice(options) => options.iter().any(|(_, label)| label.to_lowercase().contains(&q)),
+                _ => false,
+            }
+    }
+
+    /// Checks a value read from a file. Returns the value to use and, if
+    /// it had to be changed, a note saying how; or an error if it cannot
+    /// be used at all (the default is used then).
+    pub fn validate(&self, value: Value) -> Result<(Value, Option<String>), String> {
+        let path = self.path();
+        match (&self.kind, value) {
+            (Kind::Toggle, Value::Bool(b)) => Ok((Value::Bool(b), None)),
+            (Kind::Toggle, other) => Err(format!("{path} should be true or false, not {}", describe(&other))),
+            (Kind::Number(n), Value::Number(x)) => {
+                if !x.is_finite() {
+                    return Err(format!("{path} should be a number, not {x}"));
+                }
+                if n.optional.is_some() && x == 0.0 {
+                    return Ok((Value::Number(0.0), None));
+                }
+                let rounded = round_to(x, n.decimals);
+                let clamped = rounded.clamp(n.min, n.max);
+                let note = (clamped != rounded)
+                    .then(|| format!("{path} = {x} is outside {} to {}; using {clamped}", n.min, n.max));
+                Ok((Value::Number(clamped), note))
+            }
+            (Kind::Number(_), other) => Err(format!("{path} should be a number, not {}", describe(&other))),
+            (Kind::Text { max_chars, .. }, Value::Text(t)) => {
+                let clean: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+                let clean = clean.trim().to_string();
+                if clean.chars().count() > *max_chars {
+                    let cut: String = clean.chars().take(*max_chars).collect();
+                    Ok((Value::Text(cut), Some(format!("{path} is longer than {max_chars} characters; cut short"))))
+                } else {
+                    Ok((Value::Text(clean), None))
+                }
+            }
+            (Kind::Text { .. }, other) => Err(format!("{path} should be text in quotes, not {}", describe(&other))),
+            (Kind::Choice(options), Value::Text(t)) => match options.iter().find(|(k, _)| *k == t.trim()) {
+                Some((k, _)) => Ok((Value::Text((*k).to_string()), None)),
+                None => {
+                    let keys: Vec<String> = options.iter().map(|(k, _)| format!("\"{k}\"")).collect();
+                    Err(format!("{path} = \"{t}\" is not one of {}", keys.join(", ")))
+                }
+            },
+            (Kind::Choice(_), other) => Err(format!("{path} should be text in quotes, not {}", describe(&other))),
+            (Kind::TimeZone, Value::Text(t)) => {
+                let t = t.trim();
+                if t == SYSTEM_ZONE || crate::format::zone_exists(t) {
+                    Ok((Value::Text(t.to_string()), None))
+                } else {
+                    Err(format!("{path} = \"{t}\" is not a time zone this computer knows (try \"system\")"))
+                }
+            }
+            (Kind::TimeZone, other) => Err(format!("{path} should be text in quotes, not {}", describe(&other))),
+        }
+    }
+}
+
+fn describe(v: &Value) -> String {
+    match v {
+        Value::Bool(b) => b.to_string(),
+        Value::Number(x) => x.to_string(),
+        Value::Text(t) => format!("\"{t}\""),
+    }
+}
+
+/// Rounds to `decimals` places, so values carried in single precision
+/// (0.6000000238) are written as typed (0.6).
+pub fn round_to(x: f64, decimals: usize) -> f64 {
+    let scale = 10f64.powi(decimals.min(9) as i32);
+    (x * scale).round() / scale
+}
+
+fn bortle_words(class: f64) -> &'static str {
+    let i = (class.round().clamp(1.0, 9.0) as usize).saturating_sub(1);
+    sky_core::sky_quality::BORTLE_NAMES.get(i).copied().unwrap_or("")
+}
+
+macro_rules! spec {
+    ($section:ident . $key:literal, $label:literal, $help:literal, $kind:expr, bool $($f:ident).+) => {
+        Spec { section: Section::$section, key: $key, label: $label, help: $help, kind: $kind,
+            get: |s| Value::Bool(s.$($f).+),
+            set: |s, v| if let Value::Bool(b) = v { s.$($f).+ = b; } }
+    };
+    ($section:ident . $key:literal, $label:literal, $help:literal, $kind:expr, f64 $($f:ident).+) => {
+        Spec { section: Section::$section, key: $key, label: $label, help: $help, kind: $kind,
+            get: |s| Value::Number(s.$($f).+),
+            set: |s, v| if let Value::Number(x) = v { s.$($f).+ = x; } }
+    };
+    ($section:ident . $key:literal, $label:literal, $help:literal, $kind:expr, f32 $($f:ident).+) => {
+        Spec { section: Section::$section, key: $key, label: $label, help: $help, kind: $kind,
+            get: |s| Value::Number(round_to(f64::from(s.$($f).+), 6)),
+            set: |s, v| if let Value::Number(x) = v { s.$($f).+ = x as f32; } }
+    };
+    ($section:ident . $key:literal, $label:literal, $help:literal, $kind:expr, int $($f:ident).+) => {
+        Spec { section: Section::$section, key: $key, label: $label, help: $help, kind: $kind,
+            get: |s| Value::Number(f64::from(s.$($f).+)),
+            set: |s, v| if let Value::Number(x) = v { s.$($f).+ = x.round() as _; } }
+    };
+    ($section:ident . $key:literal, $label:literal, $help:literal, $kind:expr, text $($f:ident).+) => {
+        Spec { section: Section::$section, key: $key, label: $label, help: $help, kind: $kind,
+            get: |s| Value::Text(s.$($f).+.clone()),
+            set: |s, v| if let Value::Text(t) = v { s.$($f).+ = t; } }
+    };
+    ($section:ident . $key:literal, $label:literal, $help:literal, choice $ty:ident, $($f:ident).+) => {
+        Spec { section: Section::$section, key: $key, label: $label, help: $help, kind: Kind::Choice($ty::OPTIONS),
+            get: |s| Value::Text(s.$($f).+.key().to_string()),
+            set: |s, v| if let Value::Text(t) = v && let Some(c) = $ty::from_key(&t) { s.$($f).+ = c; } }
+    };
+}
+
+const fn number(min: f64, max: f64, step: f64, decimals: usize, unit: Unit) -> Kind {
+    Kind::Number(NumberSpec { min, max, step, decimals, unit, optional: None, describe: None })
+}
+
+/// Every setting, in the order the panel shows them.
+pub static SPECS: &[Spec] = &[
+    // profile.toml
+    spec!(You."name", "Name",
+        "Optional. Written into your screenshots as their author, and later onto observing logs. \
+         Leave it empty to keep screenshots anonymous.",
+        Kind::Text { max_chars: 80, hint: "Optional" }, text profile.you.name),
+    spec!(You."experience", "Experience",
+        "Beginner names fewer stars, keeps readouts plain and shows help under each setting. \
+         Expert names more stars and adds catalogue numbers and J2000 coordinates to readouts.",
+        choice Experience, profile.you.experience),
+    spec!(You."age", "Age",
+        "Optional. Eyes gather less light with age, so this sets how faint a star you can see \
+         with your Bortle class. Not given means the eyes of a typical 30-year-old. \
+         The file writes 0 for not given.",
+        Kind::Number(NumberSpec { min: 5.0, max: 100.0, step: 1.0, decimals: 0, unit: Unit::Years,
+            optional: Some(Optional { unset: "Not given", initial: 30.0 }), describe: None }),
+        int profile.you.age),
+    spec!(Home."name", "Place",
+        "What to call your home site on the site nameplate.",
+        Kind::Text { max_chars: 60, hint: "Place name" }, text profile.home.name),
+    spec!(Home."latitude", "Latitude",
+        "Degrees, north positive. Four decimals place you to about 10 m.",
+        number(-90.0, 90.0, 0.0001, 4, Unit::Latitude), f64 profile.home.latitude),
+    spec!(Home."longitude", "Longitude",
+        "Degrees, east positive.",
+        number(-180.0, 180.0, 0.0001, 4, Unit::Longitude), f64 profile.home.longitude),
+    spec!(Home."elevation", "Height above sea level",
+        "Sets the air pressure used for refraction and the depth of air above you. \
+         Metres in the file.",
+        number(-450.0, 8850.0, 1.0, 0, Unit::Height), f64 profile.home.elevation),
+    spec!(Home."time_zone", "Time zone",
+        "Local times are shown in this zone, with its daylight-saving rules. System follows \
+         this computer's own setting.",
+        Kind::TimeZone, text profile.home.time_zone),
+    spec!(Sky."bortle", "Bortle class",
+        "How dark your sky is on a clear, moonless night, from 1 (a remote desert) to 9 \
+         (a city centre). The sky view adds that much light pollution, which hides faint \
+         stars as it does outdoors. Applies while daylight is drawn (key D).",
+        Kind::Number(NumberSpec { min: 1.0, max: 9.0, step: 1.0, decimals: 0, unit: Unit::None,
+            optional: None, describe: Some(bortle_words) }),
+        int profile.sky.bortle),
+    spec!(Sky."limit", "Faintest star you see",
+        "Optional. The faintest star you can see overhead on a moonless night, if you have \
+         measured it, for example by counting the stars inside a known triangle. When given, \
+         it replaces the Bortle class and your age. The file writes 0 for not given.",
+        Kind::Number(NumberSpec { min: 2.0, max: 8.0, step: 0.1, decimals: 1, unit: Unit::Magnitude,
+            optional: Some(Optional { unset: "Use the Bortle class", initial: 6.0 }), describe: None }),
+        f64 profile.sky.limit),
+    spec!(Formats."clock", "Clock",
+        "How times of day are written.",
+        choice ClockStyle, profile.formats.clock),
+    spec!(Formats."date", "Dates",
+        "How dates are written.",
+        choice DateStyle, profile.formats.date),
+    spec!(Formats."angles", "Angles",
+        "Altitude, azimuth, latitude and longitude.",
+        choice AngleStyle, profile.formats.angles),
+    spec!(Formats."coordinates", "Right ascension and declination",
+        "Hours, minutes and seconds with degrees, minutes and seconds, as catalogues print \
+         them; or both in decimal degrees.",
+        choice CoordinateStyle, profile.formats.coordinates),
+    spec!(Formats."units", "Units",
+        "Heights and distances.",
+        choice Units, profile.formats.units),
+    // config.toml
+    spec!(Display."ground", "Ground",
+        "Draw the ground below the horizon. Off shows the sky beneath it too. Key G.",
+        Kind::Toggle, bool display.ground),
+    spec!(Display."constellations", "Constellation figures",
+        "Lines joining the stars of each constellation, drawn for Hipparchus. Key C.",
+        Kind::Toggle, bool display.constellations),
+    spec!(Display."boundaries", "Constellation boundaries",
+        "The IAU borders between the constellations, dashed. Key B.",
+        Kind::Toggle, bool display.boundaries),
+    spec!(Display."altaz_grid", "Altitude-azimuth grid",
+        "Lines of equal altitude and azimuth. Key A.",
+        Kind::Toggle, bool display.altaz_grid),
+    spec!(Display."equatorial_grid", "Equatorial grid",
+        "Lines of right ascension and declination of date. Key E.",
+        Kind::Toggle, bool display.equatorial_grid),
+    spec!(Display."star_brightness", "Star brightness",
+        "Multiplies the brightness of every star.",
+        number(0.25, 4.0, 0.05, 2, Unit::Times), f32 display.star_brightness),
+    spec!(Display."star_saturation", "Star colour",
+        "0 draws every star white; 100% gives each the full colour of its temperature. \
+         A fraction from 0 to 1 in the file.",
+        number(0.0, 1.0, 0.05, 2, Unit::Percent), f32 display.star_saturation),
+    spec!(Display."refraction", "Refraction",
+        "Bend starlight through the air as it really is, which lifts stars near the horizon \
+         by up to half a degree. Off shows the airless, geometric sky. Key R.",
+        Kind::Toggle, bool display.refraction),
+    spec!(Display."atmosphere", "Daylight and twilight",
+        "Draw the lit sky of day and twilight, and your light pollution, which hide the stars \
+         as the real sky does. Off shows the stars at any hour. Key D.",
+        Kind::Toggle, bool display.atmosphere),
+    spec!(View."azimuth", "Azimuth",
+        "Where the view points when Hipparchus starts, from north through east. \
+         The Home key returns here.",
+        number(0.0, 360.0, 1.0, 1, Unit::Degrees), f64 view.azimuth),
+    spec!(View."altitude", "Altitude",
+        "How high the starting view points.",
+        number(-90.0, 90.0, 1.0, 1, Unit::Degrees), f64 view.altitude),
+    spec!(View."fov", "Field of view",
+        "How much sky the starting view shows, top to bottom.",
+        number(1.0, 200.0, 1.0, 1, Unit::Degrees), f64 view.fov),
+    spec!(Interface."scale", "Interface size",
+        "Size of text and controls. System follows this computer's display scaling.",
+        choice InterfaceScale, interface.scale),
+    spec!(Interface."reduced_motion", "Reduced motion",
+        "Interface changes happen at once instead of easing in.",
+        Kind::Toggle, bool interface.reduced_motion),
+];
+
+/// Copies into `saved` each setting that differs between `before` and
+/// `after`. The app keeps the settings in effect (which may hold changes
+/// given on the command line) apart from what the files should hold; only
+/// what the user changes is carried across. Returns true if anything was.
+pub fn carry_changes(saved: &mut Settings, before: &Settings, after: &Settings) -> bool {
+    if before == after {
+        return false;
+    }
+    for spec in SPECS {
+        let now = (spec.get)(after);
+        if now != (spec.get)(before) {
+            (spec.set)(saved, now);
+        }
+    }
+    true
+}
+
+/// The declaration of the setting at "section.key".
+pub fn spec(path: &str) -> Option<&'static Spec> {
+    SPECS.iter().find(|s| s.path() == path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_setting_reads_back_what_was_written() {
+        let mut s = Settings::default();
+        for spec in SPECS {
+            let v = (spec.get)(&s);
+            (spec.set)(&mut s, v.clone());
+            assert_eq!((spec.get)(&s), v, "{}", spec.path());
+            assert!(spec.validate(v).is_ok(), "default of {} fails its own check", spec.path());
+        }
+        assert_eq!(s, Settings::default());
+    }
+
+    #[test]
+    fn paths_are_unique_and_sections_ordered() {
+        let mut seen = std::collections::HashSet::new();
+        let mut last = 0;
+        for spec in SPECS {
+            assert!(seen.insert(spec.path()), "{} declared twice", spec.path());
+            let index = Section::ALL.iter().position(|s| *s == spec.section).unwrap();
+            assert!(index >= last, "{} is out of section order", spec.path());
+            last = index;
+            assert!(!spec.help.contains('\u{2014}'), "no em dashes: {}", spec.path());
+            assert!(!spec.label.ends_with('.'), "{}", spec.path());
+        }
+    }
+
+    #[test]
+    fn values_are_checked() {
+        let lat = spec("home.latitude").unwrap();
+        assert_eq!(lat.validate(Value::Number(12.345_678)).unwrap().0, Value::Number(12.3457));
+        let (v, note) = lat.validate(Value::Number(95.0)).unwrap();
+        assert_eq!(v, Value::Number(90.0));
+        assert!(note.unwrap().contains("outside"));
+        assert!(lat.validate(Value::Text("north".into())).is_err());
+        assert!(lat.validate(Value::Number(f64::NAN)).is_err());
+
+        let age = spec("you.age").unwrap();
+        assert_eq!(age.validate(Value::Number(0.0)).unwrap().0, Value::Number(0.0), "0 means not given");
+        assert_eq!(age.validate(Value::Number(2.0)).unwrap().0, Value::Number(5.0));
+
+        let clock = spec("formats.clock").unwrap();
+        assert!(clock.validate(Value::Text("12h".into())).is_ok());
+        assert!(clock.validate(Value::Text("25h".into())).unwrap_err().contains("\"24h\""));
+
+        let name = spec("you.name").unwrap();
+        let (v, note) = name.validate(Value::Text("A\nB".into())).unwrap();
+        assert_eq!(v, Value::Text("A B".into()));
+        assert!(note.is_none());
+        assert!(name.validate(Value::Text("x".repeat(200))).unwrap().1.is_some());
+
+        let zone = spec("home.time_zone").unwrap();
+        assert!(zone.validate(Value::Text("system".into())).is_ok());
+        assert!(zone.validate(Value::Text("Europe/London".into())).is_ok());
+        assert!(zone.validate(Value::Text("Mars/Olympus".into())).is_err());
+    }
+
+    #[test]
+    fn search_finds_settings_by_any_word() {
+        let hits = |q: &str| SPECS.iter().filter(|s| s.matches(q)).map(Spec::path).collect::<Vec<_>>();
+        assert_eq!(hits("").len(), SPECS.len());
+        assert!(hits("bortle").contains(&"sky.bortle".to_string()));
+        assert!(hits("LIGHT POLLUTION").contains(&"sky.bortle".to_string()));
+        assert!(hits("12-hour").contains(&"formats.clock".to_string()));
+        assert!(hits("zzzz").is_empty());
+    }
+
+    #[test]
+    fn only_what_changed_is_carried_to_the_files() {
+        // The command line moved the observer for this run only.
+        let saved = Settings::default();
+        let mut live = saved.clone();
+        live.profile.home.latitude = -24.6;
+        live.profile.home.name = "Custom location".into();
+        let before = live.clone();
+        live.display.ground = false;
+        live.profile.you.experience = Experience::Expert;
+        let mut files = saved.clone();
+        assert!(carry_changes(&mut files, &before, &live));
+        assert!(!files.display.ground && files.profile.you.experience == Experience::Expert);
+        assert_eq!(files.profile.home, Settings::default().profile.home, "the command line is not saved");
+        assert!(!carry_changes(&mut files, &live, &live));
+    }
+
+    #[test]
+    fn the_profile_sets_the_sky() {
+        let mut s = Settings::default();
+        assert_eq!(s.sky_quality(), SkyQuality::from_bortle(4, None));
+        s.profile.you.age = 70;
+        assert!(s.sky_quality().eye < 0.0);
+        s.profile.sky.limit = 5.0;
+        assert!((s.sky_quality().limit() - 5.0).abs() < 1e-6, "a measured limit wins");
+        assert_eq!(InterfaceScale::P125.factor(), Some(1.25));
+        assert_eq!(InterfaceScale::System.factor(), None);
+    }
+}

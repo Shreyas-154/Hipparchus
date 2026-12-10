@@ -4,14 +4,16 @@
 //! Hipparchus: a planetarium and sky-planning app.
 
 mod headless;
+mod interface;
+mod painter;
 mod settings;
 mod state;
 mod window;
 
 use anyhow::{Context, Result, anyhow, bail};
-use sky_core::Observer;
 use sky_core::time::DateTime;
 use sky_render::Camera;
+use sky_ui::store;
 use state::{Clock, Sky, ViewState};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -35,18 +37,26 @@ usage: hipparchus [options]
   --show <list>         comma-separated: ground, figures, boundaries,
                         altaz, eq, refraction, atmosphere; prefix an item
                         with no- to turn it off
+  --open settings       start with the settings panel open
   --screenshot <file>   render one frame to a PNG and exit
+  --ui                  include the interface in the screenshot
   --size <W>x<H>        screenshot size (default 1600x1000)
   --data-dir <dir>      folder with stars.bin (default: HIPPARCHUS_DATA_DIR)
-  --reset-ui            put the settings file back to its defaults
-                        (the old one is kept as config.toml.bak)
+  --reset-ui            put config.toml back to its defaults (the old one
+                        is kept as config.toml.bak; the profile is kept)
   -h, --help            this text
+
+Changes made with these options last for this run only; the settings
+files keep what they hold. Settings, including your profile, are in
+profile.toml and config.toml in the settings folder (HIPPARCHUS_CONFIG_DIR,
+else %APPDATA%\\Hipparchus on Windows); docs/settings.md lists them all.
 
 In the window: drag to look around, scroll to zoom, click a star to
 identify it. Keys: space pause, [ ] slower/faster, N now, - = step a day,
 G ground, C constellations, B constellation boundaries, A alt-az grid,
 E equatorial grid, R refraction, D daylight (the lit sky), arrows look
-around, PgUp/PgDn zoom, F11 fullscreen, F12 screenshot.
+around, PgUp/PgDn zoom, Home starting view, Ctrl+, settings, F11
+fullscreen, F12 screenshot.
 ";
 
 #[derive(Default)]
@@ -61,6 +71,8 @@ struct Args {
     look: Option<String>,
     show: Vec<(String, bool)>,
     screenshot: Option<PathBuf>,
+    ui: bool,
+    open_settings: bool,
     size: Option<(u32, u32)>,
     data_dir: Option<PathBuf>,
     reset_ui: bool,
@@ -97,6 +109,11 @@ fn parse_args() -> Result<Option<Args>> {
                 }
             }
             "--screenshot" => args.screenshot = Some(value()?.into()),
+            "--ui" => args.ui = true,
+            "--open" => match value()?.as_str() {
+                "settings" => args.open_settings = true,
+                other => bail!("--open: unknown panel '{other}' (try settings)"),
+            },
             "--size" => {
                 let v = value()?;
                 let (w, h) = v
@@ -114,18 +131,20 @@ fn parse_args() -> Result<Option<Args>> {
     Ok(Some(args))
 }
 
+/// Applies the command line to the view: to the settings in effect for
+/// this run (never to the files) and to the camera and clock.
 fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
     if let Some(jd) = args.time {
         view.clock = Clock::starting_at(jd);
     }
+    let home = &mut view.settings.profile.home;
     if args.lat.is_some() || args.lon.is_some() {
-        let lat = args.lat.unwrap_or(view.observer.latitude.to_degrees());
-        let lon = args.lon.unwrap_or(view.observer.longitude.to_degrees());
-        view.observer = Observer::from_degrees(lat, lon).at_height(view.observer.height);
-        view.observer_name = "Custom location".into();
+        home.latitude = args.lat.unwrap_or(home.latitude).clamp(-90.0, 90.0);
+        home.longitude = args.lon.unwrap_or(home.longitude);
+        home.name = "Custom location".into();
     }
     if let Some(elev) = args.elev {
-        view.observer = view.observer.at_height(elev);
+        home.elevation = elev;
     }
     let c = view.camera;
     view.camera = Camera::from_degrees(
@@ -134,15 +153,15 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
         args.fov.unwrap_or(c.fov.to_degrees()),
     );
     for (name, on) in &args.show {
-        let t = &mut view.toggles;
+        let d = &mut view.settings.display;
         match name.as_str() {
-            "ground" => t.ground = *on,
-            "figures" | "constellations" => t.figures = *on,
-            "boundaries" => t.boundaries = *on,
-            "altaz" => t.altaz_grid = *on,
-            "eq" | "equatorial" => t.equatorial_grid = *on,
-            "refraction" => view.refraction = *on,
-            "atmosphere" | "daylight" => t.atmosphere = *on,
+            "ground" => d.ground = *on,
+            "figures" | "constellations" => d.constellations = *on,
+            "boundaries" => d.boundaries = *on,
+            "altaz" => d.altaz_grid = *on,
+            "eq" | "equatorial" => d.equatorial_grid = *on,
+            "refraction" => d.refraction = *on,
+            "atmosphere" | "daylight" => d.atmosphere = *on,
             other => bail!("--show: unknown item '{other}'"),
         }
     }
@@ -155,14 +174,15 @@ fn run() -> Result<()> {
         return Ok(());
     };
 
+    let config_dir = settings::config_dir();
     if args.reset_ui {
-        let path = settings::reset(&settings::config_dir())?;
+        let path = store::reset_config(&config_dir).map_err(|e| anyhow!(e))?;
         eprintln!("settings reset to defaults: {}", path.display());
     }
-    let loaded = settings::load(&settings::config_dir());
-    match &loaded.problem {
-        Some(problem) => eprintln!("settings: {problem}; using defaults"),
-        None => eprintln!("settings: {}", loaded.path.display()),
+    let loaded = store::load(&config_dir);
+    eprintln!("settings: {}", config_dir.display());
+    for problem in &loaded.problems {
+        eprintln!("settings: {problem}");
     }
 
     let data_dir = args.data_dir.clone().unwrap_or_else(settings::data_dir);
@@ -178,7 +198,7 @@ fn run() -> Result<()> {
         eprintln!("warning: {w}");
     }
 
-    let mut view = ViewState::from_settings(&loaded.settings);
+    let mut view = ViewState::new(loaded.settings.clone());
     apply_args(&mut view, &args)?;
     if args.screenshot.is_some() {
         // A screenshot shows one instant: the camera is aimed and the sky
@@ -192,13 +212,16 @@ fn run() -> Result<()> {
         }
     }
 
+    let mut interface = interface::Interface::new(&config_dir, loaded.problems.clone());
+    interface.panel.open = args.open_settings;
     match &args.screenshot {
         Some(path) => {
-            headless::screenshot(&view, &sky, args.size.unwrap_or((1600, 1000)), path)?;
+            let ui = args.ui.then_some(&mut interface);
+            headless::screenshot(&view, &sky, args.size.unwrap_or((1600, 1000)), path, ui)?;
             eprintln!("wrote {}", path.display());
             Ok(())
         }
-        None => window::run(view, sky),
+        None => window::run(view, sky, interface, config_dir, loaded),
     }
 }
 

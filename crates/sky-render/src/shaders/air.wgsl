@@ -27,6 +27,9 @@ const NIGHT_SKY_ZENITH: f32 = 1.7e-4;
 // The natural night sky's colour, at unit luminance: a little blue, as
 // the dark sky looks to adapted eyes.
 const NIGHT_TINT: vec3<f32> = vec3<f32>(0.78, 1.01, 1.57);
+// Light pollution's colour, at unit luminance: the warm glow of street
+// lighting reflected by the air.
+const POLLUTION_TINT: vec3<f32> = vec3<f32>(1.21, 0.97, 0.70);
 // naked_eye_limit(NIGHT_SKY_ZENITH), so a dark sky changes nothing.
 const DARK_SKY_LIMIT: f32 = 6.6264;
 const PI: f32 = 3.14159265;
@@ -105,8 +108,13 @@ fn transmittance_to_space(r: f32, mu: f32) -> vec3<f32> {
 }
 
 fn night_sky(elevation: f32) -> f32 {
+    return NIGHT_SKY_ZENITH * night_glow(elevation);
+}
+
+// How much brighter the night sky is at this elevation than overhead.
+fn night_glow(elevation: f32) -> f32 {
     let s = 1.0 - sin(clamp(elevation, 0.0, PI / 2.0));
-    return NIGHT_SKY_ZENITH * (1.0 + 2.0 * s * s * s);
+    return 1.0 + 2.0 * s * s * s;
 }
 
 // Naked-eye limiting magnitude against a background in cd/m² (Schaefer).
@@ -116,10 +124,11 @@ fn naked_eye_limit(luminance: f32) -> f32 {
 }
 
 // Faintest magnitude drawn: the field's limit, or the eye's limit against
-// the sky (in cd/m²) if brighter, deepened by zoom. Mirrors
+// the sky (in cd/m²) if brighter, for eyes `eye` magnitudes keener than
+// the standard observer's, deepened by zoom. Mirrors
 // sky_render::atmosphere::visible_limit.
-fn visible_limit(field_limit: f32, sky: f32) -> f32 {
-    return min(field_limit, naked_eye_limit(sky) + max(field_limit - DARK_SKY_LIMIT, 0.0));
+fn visible_limit(field_limit: f32, sky: f32, eye: f32) -> f32 {
+    return min(field_limit, naked_eye_limit(sky) + eye + max(field_limit - DARK_SKY_LIMIT, 0.0));
 }
 
 // The sky-view table: azimuth across, elevation down the texture, with

@@ -12,6 +12,41 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Settings in the app: a panel on the right (Ctrl+, or the Settings key)
+  with every option, a search, live preview and a reset for each. Every
+  setting is declared once, and the panel, its search, the files and
+  `docs/settings.md` are made from that declaration.
+- A user profile, kept apart in `profile.toml` so `config.toml` can be
+  shared without it: name (written into screenshots as their author),
+  experience level, age, home site and time zone, sky quality, and
+  formats.
+- Your sky and eyes: a Bortle class or the faintest star you can see
+  overhead sets the brightness of the night sky, so light pollution glows
+  (a warm tint) and hides faint stars by Schaefer's relation, as twilight
+  does; bright stars keep half the brightness it would take from them.
+  Your age sets the eye's pupil (Schaefer 1990) and with it the limit.
+- Experience levels: Beginner names a magnitude fewer stars, gives plain
+  readouts ("34° up in the SSE") and shows help under every setting;
+  Expert names a magnitude more and adds J2000 places to readouts.
+- Formats: 24 or 12-hour clock, three date styles, decimal or
+  degree-minute angles, sexagesimal or decimal coordinates, metric or
+  imperial units. Local times follow the time zone database, with
+  daylight saving, for any zone or the computer's own.
+- The interface layer: egui, drawn over the sky by the app's own wgpu
+  painter, with the Alidade theme, chamfered keys, toggles shown by
+  shape, graduated scales, a top strip and a site nameplate (place,
+  coordinates, local date and time, and notes while an option that changes
+  accuracy is on).
+- Bundled fonts: Marcellus SC, Archivo (fixed 80% and 100% width cuts,
+  tabular figures) and Noto Sans for Greek, made by
+  `tools/pipeline/fonts.py` from pinned, checksummed sources.
+- Settings files are untrusted input: every value is checked, a bad one is
+  reported and replaced by its default, the file is copied to `.toml.bak`
+  before it is next written, and writing keeps the user's comments and
+  layout. A fuzz target checks that writing then reading always gives back
+  what was written.
+- `--ui` includes the interface in a screenshot; `--open settings` starts
+  with the settings panel open.
 - The 88 constellations with figures made for Hipparchus
   (`data/constellations.tsv`): written as Bayer and Flamsteed designations,
   turned into HIP numbers by the pipeline, which refuses any star outside
@@ -96,6 +131,20 @@ follow [Semantic Versioning](https://semver.org/).
 - Screenshots freeze the clock, so the camera is aimed and the sky drawn
   for the same instant however long the GPU takes to start.
 - Clicking no longer selects a star hidden below the ground.
+
+### Changed
+- The settings file is now two: `profile.toml` and `config.toml`, each
+  with a `format` version. An older `config.toml` is read as before, and
+  its `[observer]` table moves to the profile's `[home]`.
+- The display keys (G, C, B, A, E, R, D) change the settings, so the sky
+  opens as it was left. Options given on the command line last for that
+  run only and are never saved.
+- `--reset-ui` resets `config.toml` and leaves the profile alone.
+- Labels on the sky use the bundled Archivo instead of a system font.
+- The window title shows only what is selected; the place, time, rate
+  and accuracy notes moved to the site nameplate, and notices appear on
+  screen.
+- The window cannot be made smaller than 1024 × 640.
 
 ### Removed
 - Constellation figures taken from Stellarium; Hipparchus will ship its

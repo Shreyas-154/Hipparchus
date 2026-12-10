@@ -34,6 +34,11 @@ const TAU: f32 = 6.2831853;
 // Light of a star at the magnitude limit, and how flux maps to light.
 const ENERGY_AT_LIMIT: f32 = 0.5;
 const FLUX_EXPONENT: f32 = 0.85;
+// Light pollution hides the faint stars, but the bright ones do not look
+// that much fainter to the eye: this fraction of the limit it costs is
+// given back to the brightness of the stars still seen. A perceptual
+// choice, not a measurement.
+const POLLUTION_KEPT: f32 = 0.5;
 // Sigma of an unsaturated (faint) star and the largest sigma, in pixels.
 const SIGMA_MIN: f32 = 0.7;
 const SIGMA_MAX: f32 = 6.0;
@@ -65,10 +70,15 @@ fn vs_star(@builtin(vertex_index) vi: u32, star: StarIn) -> StarOut {
     // against the sky behind the star if that is brighter (deepened by
     // zooming in, as a telescope does). So at dusk stars near the bright
     // horizon go first, and only the brightest show in daylight.
-    let t = visible_limit(frame.stars.y, luma(sky_luminance(enu))) - vmag;
+    let sky = luma(sky_luminance(enu));
+    let limit = visible_limit(frame.stars.y, sky, frame.night.y);
+    let t = limit - vmag;
     if t <= 0.0 {
         return out;
     }
+    let pollution = frame.night.x * night_glow(asin(clamp(enu.z, -1.0, 1.0)));
+    let unpolluted = visible_limit(frame.stars.y, max(sky - pollution, 1e-9), frame.night.y);
+    let shown = t + POLLUTION_KEPT * max(unpolluted - limit, 0.0);
 
     let ndc = project(enu_to_view(enu));
     if ndc.z == 0.0 {
@@ -76,7 +86,7 @@ fn vs_star(@builtin(vertex_index) vi: u32, star: StarIn) -> StarOut {
     }
 
     let pr = frame.proj.w;
-    let flux = pow(10.0, 0.4 * t);
+    let flux = pow(10.0, 0.4 * shown);
     let energy = ENERGY_AT_LIMIT * pow(flux, FLUX_EXPONENT) * frame.stars.z * pr * pr;
     var sigma = SIGMA_MIN * pr;
     var peak = energy / (TAU * sigma * sigma);
@@ -87,7 +97,7 @@ fn vs_star(@builtin(vertex_index) vi: u32, star: StarIn) -> StarOut {
     // Fade the last half magnitude so stars do not pop in at the limit.
     peak *= clamp(t / 0.5, 0.0, 1.0);
 
-    let halo = smoothstep(5.0, 8.5, t);
+    let halo = smoothstep(5.0, 8.5, shown);
     let half_size = 3.0 + 5.0 * halo; // in sigmas
     let extent_px = sigma * half_size;
 

@@ -102,14 +102,25 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
   planet's; search takes designations (`--look "alf Ori"`, `"61 Cyg"`).
 - IAU star names with automatic label placement.
 - Click to identify a star; real-time, faster, reverse or paused time.
-- Rendering to PNG from the command line.
+- Settings in the app (Ctrl+, or the Settings key): every option, with a
+  search, live preview and a reset for each. Your profile comes first:
+  your home site and time zone; your sky's Bortle class or the faintest
+  star you can see, and your age, which add your light pollution to the
+  sky and hide what you would not see; your experience level (Beginner
+  names fewer stars and explains each setting, Expert adds catalogue
+  numbers and J2000 places); and how times, dates, angles and units are
+  written. All of it is kept in two plain files, described in
+  [docs/settings.md](docs/settings.md).
+- The interface's own typefaces (Marcellus SC, Archivo), the Alidade
+  theme, a top strip and a site nameplate with the local date and time.
+- Rendering to PNG from the command line, with or without the interface.
 
 **v0.1, core sky** (in progress)
 - Gaia DR3 stars to magnitude 18, streamed in sky tiles.
 - The Milky Way.
 - Deep-sky objects (OpenNGC).
-- The real interface: themes, search, object panel, night timeline,
-  settings, red night mode.
+- The rest of the interface: search, object panel, night timeline, the
+  Plate and Console themes, red night mode.
 - Location detection and offline place search.
 - Windows installer and portable zip.
 
@@ -148,7 +159,7 @@ memory for the base data; disk space for any extra data packs.
 
 On first start Hipparchus opens on the sky above you, using Windows'
 location service if you allow it, or a place you type in (v0.1). Today
-it reads the location from its settings file.
+you set your home site under Settings, Profile.
 
 Star and sky data come in packs:
 
@@ -162,7 +173,8 @@ Star and sky data come in packs:
 Packs are stored in `%LOCALAPPDATA%\Hipparchus\skydata` by default; you
 can choose another folder or drive. Every pack is checked against its
 SHA-256 checksum and signature before it is installed. Settings are in
-`%APPDATA%\Hipparchus\config.toml`.
+`%APPDATA%\Hipparchus`: your profile in `profile.toml`, everything else in
+`config.toml` (see [docs/settings.md](docs/settings.md)).
 
 ## Build from source
 
@@ -339,8 +351,8 @@ site's coordinates because a forecast needs them, and the button says so.
 - **Earth**: IERS Earth orientation data; GeoNames (CC BY 4.0);
   Copernicus DEM and SRTM terrain; VIIRS night lights (CC BY 4.0).
 - **Live**: Open-Meteo forecasts (CC BY 4.0); CelesTrak satellite orbits.
-- **Fonts**: Marcellus SC, Archivo, Alegreya, B612 (SIL Open Font
-  License).
+- **Fonts**: Marcellus SC, Archivo and Noto Sans (bundled), Alegreya and
+  B612 (later themes); all under the SIL Open Font License.
 
 Every dependency and dataset, with its licence, is listed in
 [THIRD_PARTY.md](THIRD_PARTY.md). Built data packs carry the credits and

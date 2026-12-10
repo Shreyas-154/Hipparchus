@@ -1,0 +1,192 @@
+// Copyright (C) 2026 Shreyas
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The interface over the sky: the top strip, the site nameplate and the
+//! settings panel, run once a frame. The window and the headless
+//! screenshot share it.
+
+use sky_ui::chrome::{self, STRIP_HEIGHT, Site};
+use sky_ui::egui;
+use sky_ui::panel::{PanelContext, SettingsPanel};
+use sky_ui::settings::Settings;
+use std::time::{Duration, Instant};
+
+/// The mark at its size in the top strip, logical pixels.
+const MARK_SIZE: f32 = 20.0;
+const MARK_PNG: &[u8] = include_bytes!("../../../assets/brand/transparent/hipparchus-mark-dark.png");
+/// How long a notice stays on screen.
+const NOTICE_TIME: Duration = Duration::from_secs(4);
+
+/// What the user asked for that the app must do.
+#[derive(Debug, Default)]
+pub struct Actions {
+    /// Copy the current view into the starting view.
+    pub use_current_view: bool,
+}
+
+pub struct Interface {
+    pub ctx: egui::Context,
+    pub panel: SettingsPanel,
+    /// Values from the settings files that could not be used as written.
+    pub problems: Vec<String>,
+    /// Why the last save failed, if it did.
+    pub save_error: Option<String>,
+    folder: String,
+    system_zone: Option<String>,
+    mark: Option<(egui::TextureHandle, f32)>,
+    notice: Option<(String, Instant)>,
+    /// The reduced-motion setting the theme was last installed with.
+    reduced_motion: Option<bool>,
+    zoom: f32,
+}
+
+impl Interface {
+    pub fn new(folder: &std::path::Path, problems: Vec<String>) -> Self {
+        let ctx = egui::Context::default();
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        Self {
+            ctx,
+            panel: SettingsPanel::default(),
+            problems,
+            save_error: None,
+            folder: folder.display().to_string(),
+            system_zone: sky_ui::format::Zone::from_setting(sky_ui::settings::SYSTEM_ZONE).name().map(str::to_string),
+            mark: None,
+            notice: None,
+            reduced_motion: None,
+            zoom: 1.0,
+        }
+    }
+
+    /// A short message near the bottom of the window, for a few seconds.
+    pub fn notify(&mut self, text: impl Into<String>) {
+        self.notice = Some((text.into(), Instant::now()));
+    }
+
+    /// True while the user is typing into a field, when the sky's keys
+    /// must leave the keyboard alone.
+    pub fn typing(&self) -> bool {
+        self.ctx.memory(|m| m.focused()).is_some_and(|id| egui::text_edit::TextEditState::load(&self.ctx, id).is_some())
+    }
+
+    /// True if the pointer is over the interface rather than the sky.
+    pub fn pointer_over(&self) -> bool {
+        self.ctx.is_pointer_over_egui() || self.ctx.egui_is_using_pointer()
+    }
+
+    /// Runs one frame of the interface. Edits go straight into `settings`.
+    pub fn run(&mut self, input: egui::RawInput, settings: &mut Settings, site: &Site) -> (egui::FullOutput, Actions) {
+        let reduced = settings.interface.reduced_motion;
+        if self.reduced_motion != Some(reduced) {
+            sky_ui::theme::install(&self.ctx, reduced);
+            self.reduced_motion = Some(reduced);
+        }
+        let zoom = settings.interface.scale.factor().unwrap_or(1.0);
+        if zoom != self.zoom {
+            self.ctx.set_zoom_factor(zoom);
+            self.zoom = zoom;
+        }
+        if self.notice.as_ref().is_some_and(|(_, at)| at.elapsed() >= NOTICE_TIME) {
+            self.notice = None;
+        }
+
+        let mut actions = Actions::default();
+        let ctx = self.ctx.clone();
+        let output = ctx.run_ui(input, |ui| {
+            let mark = self.mark(ui.ctx());
+            let strip = chrome::top_strip(ui, mark.as_ref(), self.panel.open);
+            if strip.toggle_settings {
+                self.panel.open = !self.panel.open;
+            }
+            let cx = PanelContext {
+                problems: &self.problems,
+                folder: &self.folder,
+                save_error: self.save_error.as_deref(),
+                system_zone: self.system_zone.as_deref(),
+            };
+            let panel = self.panel.show(ui, settings, &cx);
+            actions.use_current_view = panel.use_current_view;
+            chrome::site_nameplate(ui, STRIP_HEIGHT, site);
+            if let Some((text, _)) = &self.notice {
+                chrome::notice(ui, text);
+            }
+        });
+        (output, actions)
+    }
+
+    /// The mark as a texture, made at the pixel size it is shown at so it
+    /// stays sharp; remade when the scale changes.
+    fn mark(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
+        let px = (MARK_SIZE * ctx.pixels_per_point()).round().max(1.0);
+        if self.mark.as_ref().is_none_or(|(_, made)| *made != px) {
+            self.mark = mark_image(px as usize)
+                .map(|image| (ctx.load_texture("mark", image, egui::TextureOptions::LINEAR), px));
+        }
+        self.mark.as_ref().map(|(texture, _)| texture.clone())
+    }
+}
+
+/// The mark, decoded and scaled down to `size` pixels square by averaging
+/// (the source is 720 pixels), with its alpha premultiplied as egui wants.
+fn mark_image(size: usize) -> Option<egui::ColorImage> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(MARK_PNG));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let (w, h) = (info.width as usize, info.height as usize);
+    let channels = match info.color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        png::ColorType::GrayscaleAlpha => 2,
+        png::ColorType::Grayscale => 1,
+        png::ColorType::Indexed => return None,
+    };
+    let pixel = |x: usize, y: usize| -> [f32; 4] {
+        let i = (y * w + x) * channels;
+        let get = |k: usize| f32::from(buf[i + k]) / 255.0;
+        match channels {
+            4 => [get(0), get(1), get(2), get(3)],
+            3 => [get(0), get(1), get(2), 1.0],
+            2 => [get(0), get(0), get(0), get(1)],
+            _ => [get(0), get(0), get(0), 1.0],
+        }
+    };
+    let size = size.min(w).min(h).max(1);
+    let mut out = Vec::with_capacity(size * size);
+    for oy in 0..size {
+        for ox in 0..size {
+            let (x0, x1) = (ox * w / size, ((ox + 1) * w / size).max(ox * w / size + 1));
+            let (y0, y1) = (oy * h / size, ((oy + 1) * h / size).max(oy * h / size + 1));
+            // Premultiply before averaging, so transparent edges do not darken.
+            let mut sum = [0.0f32; 4];
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let [r, g, b, a] = pixel(x, y);
+                    sum[0] += r * a;
+                    sum[1] += g * a;
+                    sum[2] += b * a;
+                    sum[3] += a;
+                }
+            }
+            let n = ((x1 - x0) * (y1 - y0)) as f32;
+            let byte = |v: f32| (v / n * 255.0).round().clamp(0.0, 255.0) as u8;
+            out.push(egui::Color32::from_rgba_premultiplied(byte(sum[0]), byte(sum[1]), byte(sum[2]), byte(sum[3])));
+        }
+    }
+    Some(egui::ColorImage::new([size, size], out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mark_decodes_and_scales() {
+        let image = mark_image(40).expect("the mark decodes");
+        assert_eq!(image.resolution(), [40, 40]);
+        // Some of it is drawn, some of it is clear.
+        assert!(image.pixels().iter().any(|p| p.a() > 200));
+        assert!(image.pixels().iter().any(|p| p.a() == 0));
+    }
+}

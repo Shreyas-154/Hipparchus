@@ -1,12 +1,18 @@
 // Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The interactive window: input, the redraw loop and the title-bar status.
+//! The interactive window: input, the redraw loop, the interface over the
+//! sky, and saving the settings as they change.
 
 use crate::headless;
-use crate::state::{Sky, ViewState, status_line};
+use crate::interface::Interface;
+use crate::painter::{Painter, Target, ui_format};
+use crate::state::{Sky, ViewState, site, title};
 use anyhow::{Context, Result, anyhow};
-use sky_render::{Camera, Renderer, open_device, pick};
+use sky_render::{Renderer, open_device, pick};
+use sky_ui::egui;
+use sky_ui::settings::{Settings, StartView, carry_changes, round_to};
+use sky_ui::store;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +21,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
 /// A press that moves less than this is a click, not a drag (logical px).
@@ -24,13 +30,25 @@ const CLICK_SLOP: f64 = 4.0;
 const PICK_RADIUS: f64 = 14.0;
 const TITLE_INTERVAL: Duration = Duration::from_millis(250);
 const IDLE_REDRAW: Duration = Duration::from_millis(500);
+/// Settings are written this long after the last change, so dragging a
+/// scale writes the files once, not every frame.
+const SAVE_DELAY: Duration = Duration::from_millis(800);
 
-pub fn run(view: ViewState, sky: Sky) -> Result<()> {
+pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf, loaded: store::Loaded) -> Result<()> {
     let event_loop = EventLoop::new().context("cannot start the window system")?;
     let mut app = App {
-        home: view.camera,
+        last: view.settings.clone(),
+        saved: loaded.settings,
+        files: Files {
+            dir: config_dir,
+            written: loaded.texts,
+            keep_copy: loaded.keep_copy,
+            due: loaded.needs_save.then(Instant::now),
+        },
         view,
         sky,
+        interface,
+        egui: None,
         instance: wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env()),
         window: None,
         gpu: None,
@@ -38,12 +56,15 @@ pub fn run(view: ViewState, sky: Sky) -> Result<()> {
         cursor: (0.0, 0.0),
         drag: None,
         held: HashSet::new(),
+        modifiers: ModifiersState::empty(),
         last_frame: Instant::now(),
         last_title: long_ago(),
+        title: String::new(),
         next_idle_redraw: Instant::now(),
-        notice: None,
+        ui_repaint: None,
     };
     event_loop.run_app(&mut app).context("window system error")?;
+    app.save_now();
     match app.error {
         Some(e) => Err(anyhow!(e)),
         None => Ok(()),
@@ -56,6 +77,9 @@ struct Gpu {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     renderer: Renderer,
+    painter: Painter,
+    /// The view format the interface is drawn into.
+    ui_format: wgpu::TextureFormat,
 }
 
 struct Drag {
@@ -63,11 +87,25 @@ struct Drag {
     moved: bool,
 }
 
+/// The settings files, and when they are next due to be written.
+struct Files {
+    dir: PathBuf,
+    written: [Option<String>; 2],
+    keep_copy: [bool; 2],
+    due: Option<Instant>,
+}
+
 struct App {
     view: ViewState,
     sky: Sky,
-    /// Camera to return to with Home.
-    home: Camera,
+    interface: Interface,
+    egui: Option<egui_winit::State>,
+    /// What the settings files should hold: the settings as read, with
+    /// every change the user has made since, but not the command line's.
+    saved: Settings,
+    /// The settings in effect as of the last frame, to see what changed.
+    last: Settings,
+    files: Files,
     instance: wgpu::Instance,
     window: Option<Arc<Window>>,
     gpu: Option<Gpu>,
@@ -75,17 +113,21 @@ struct App {
     cursor: (f64, f64),
     drag: Option<Drag>,
     held: HashSet<KeyCode>,
+    modifiers: ModifiersState,
     last_frame: Instant,
     last_title: Instant,
+    title: String,
     next_idle_redraw: Instant,
-    /// A short message shown in the title for a few seconds.
-    notice: Option<(String, Instant)>,
+    /// When the interface asked to be drawn again (an animation).
+    ui_repaint: Option<Instant>,
 }
 
 impl App {
     fn init(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
-        let attrs =
-            Window::default_attributes().with_title("Hipparchus").with_inner_size(LogicalSize::new(1280.0, 800.0));
+        let attrs = Window::default_attributes()
+            .with_title("Hipparchus")
+            .with_inner_size(LogicalSize::new(1280.0, 800.0))
+            .with_min_inner_size(LogicalSize::new(1024.0, 640.0));
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| format!("cannot open a window: {e}"))?);
         let surface =
             self.instance.create_surface(window.clone()).map_err(|e| format!("cannot draw into the window: {e}"))?;
@@ -102,14 +144,39 @@ impl App {
         if let Some(srgb) = caps.formats.iter().copied().find(|f| f.has_srgb_suffix()) {
             config.format = srgb;
         }
+        // The interface blends in sRGB space, through a view of the frame
+        // without the curve, where the GPU allows one.
+        let view_formats =
+            adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS);
+        let ui_target = ui_format(config.format, view_formats && config.format.has_srgb_suffix());
+        if ui_target != config.format {
+            config.view_formats = vec![ui_target];
+        }
         config.present_mode = wgpu::PresentMode::AutoVsync;
         surface.configure(&device, &config);
 
-        let renderer = Renderer::new(&device, &queue, config.format, &self.sky.data, window.scale_factor());
+        let renderer = Renderer::new(
+            &device,
+            &queue,
+            config.format,
+            &self.sky.data,
+            window.scale_factor(),
+            sky_ui::fonts::ARCHIVO_80,
+        );
         if let Some(problem) = &renderer.labels_problem {
             eprintln!("warning: {problem}");
         }
-        self.gpu = Some(Gpu { surface, device, queue, config, renderer });
+        let painter = Painter::new(&device, ui_target);
+        let max_texture = device.limits().max_texture_dimension_2d as usize;
+        self.egui = Some(egui_winit::State::new(
+            self.interface.ctx.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            window.theme(),
+            Some(max_texture),
+        ));
+        self.gpu = Some(Gpu { surface, device, queue, config, renderer, painter, ui_format: ui_target });
         self.window = Some(window);
         Ok(())
     }
@@ -140,8 +207,8 @@ impl App {
     }
 
     fn notify(&mut self, msg: impl Into<String>) {
-        self.notice = Some((msg.into(), Instant::now()));
-        self.last_title = long_ago();
+        self.interface.notify(msg);
+        self.request_redraw();
     }
 
     fn click(&mut self, at: (f64, f64)) {
@@ -194,35 +261,41 @@ impl App {
         if ev.state != ElementState::Pressed {
             return;
         }
+        let ctrl = self.modifiers.control_key();
         let clock = &mut self.view.clock;
-        let toggles = &mut self.view.toggles;
+        let d = &mut self.view.settings.display;
         match code {
+            KeyCode::Comma if ctrl && !ev.repeat => self.interface.panel.open = !self.interface.panel.open,
+            _ if ctrl => return,
             KeyCode::Space if !ev.repeat => clock.toggle_pause(),
             KeyCode::BracketRight if !ev.repeat => clock.faster(),
             KeyCode::BracketLeft if !ev.repeat => clock.slower(),
             KeyCode::KeyN if !ev.repeat => {
                 clock.reset_to_now();
-                self.notify("back to the present");
+                self.notify("Back to the present");
             }
             KeyCode::Equal => clock.step_days(1.0),
             KeyCode::Minus => clock.step_days(-1.0),
-            KeyCode::KeyG if !ev.repeat => toggles.ground = !toggles.ground,
-            KeyCode::KeyC if !ev.repeat => toggles.figures = !toggles.figures,
-            KeyCode::KeyB if !ev.repeat => toggles.boundaries = !toggles.boundaries,
-            KeyCode::KeyA if !ev.repeat => toggles.altaz_grid = !toggles.altaz_grid,
-            KeyCode::KeyE if !ev.repeat => toggles.equatorial_grid = !toggles.equatorial_grid,
+            KeyCode::KeyG if !ev.repeat => d.ground = !d.ground,
+            KeyCode::KeyC if !ev.repeat => d.constellations = !d.constellations,
+            KeyCode::KeyB if !ev.repeat => d.boundaries = !d.boundaries,
+            KeyCode::KeyA if !ev.repeat => d.altaz_grid = !d.altaz_grid,
+            KeyCode::KeyE if !ev.repeat => d.equatorial_grid = !d.equatorial_grid,
             KeyCode::KeyD if !ev.repeat => {
-                toggles.atmosphere = !toggles.atmosphere;
-                let on = toggles.atmosphere;
-                self.notify(if on { "daylight on" } else { "daylight off: stars at any hour" });
+                d.atmosphere = !d.atmosphere;
+                let on = d.atmosphere;
+                self.notify(if on { "Daylight on" } else { "Daylight off: stars at any hour" });
             }
             KeyCode::KeyR if !ev.repeat => {
-                self.view.refraction = !self.view.refraction;
-                self.notify(if self.view.refraction { "refraction on" } else { "refraction off: the airless sky" });
+                d.refraction = !d.refraction;
+                let on = d.refraction;
+                self.notify(if on { "Refraction on" } else { "Refraction off: the airless sky" });
             }
-            KeyCode::Home if !ev.repeat => self.view.camera = self.home,
+            KeyCode::Home if !ev.repeat => self.view.camera = self.view.start_camera(),
             KeyCode::Escape if !ev.repeat => {
-                if self.view.selected.take().is_none()
+                if self.interface.panel.open {
+                    self.interface.panel.open = false;
+                } else if self.view.selected.take().is_none()
                     && let Some(w) = &self.window
                     && w.fullscreen().is_some()
                 {
@@ -250,11 +323,47 @@ impl App {
         let stamp = sky_core::time::DateTime::from_jd(sky_core::time::now_jd()).to_string().replace([' ', ':'], "-");
         let path = dir.join(format!("hipparchus-{stamp}.png"));
         let result = std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display())).and_then(|_| {
-            headless::screenshot(&self.view, &self.sky, self.size(), &path).map_err(|e| format!("{e:#}"))
+            headless::screenshot(&self.view, &self.sky, self.size(), &path, None).map_err(|e| format!("{e:#}"))
         });
         match result {
-            Ok(()) => self.notify(format!("saved {}", path.display())),
-            Err(e) => self.notify(format!("screenshot failed: {e}")),
+            Ok(()) => self.notify(format!("Saved {}", path.display())),
+            Err(e) => self.notify(format!("The screenshot failed: {e}")),
+        }
+    }
+
+    /// Notes what the user changed in the settings this frame, for the
+    /// files, and keeps the rest of the view in step. Returns true if
+    /// anything changed.
+    fn settings_changed(&mut self) -> bool {
+        // Only what changed goes to the files, so a location given on the
+        // command line is never saved unless the user then edits it.
+        if !carry_changes(&mut self.saved, &self.last, &self.view.settings) {
+            return false;
+        }
+        self.view.sync_zone();
+        self.last = self.view.settings.clone();
+        self.files.due = Some(Instant::now() + SAVE_DELAY);
+        true
+    }
+
+    /// Writes the settings files if a save is due.
+    fn save_if_due(&mut self) {
+        if self.files.due.is_some_and(|due| Instant::now() >= due) {
+            self.save_now();
+        }
+    }
+
+    fn save_now(&mut self) {
+        if self.files.due.take().is_none() {
+            return;
+        }
+        let f = &mut self.files;
+        match store::save(&f.dir, &self.saved, &mut f.written, &mut f.keep_copy) {
+            Ok(()) => self.interface.save_error = None,
+            Err(e) => {
+                eprintln!("settings: {e}");
+                self.interface.save_error = Some(e);
+            }
         }
     }
 
@@ -263,55 +372,93 @@ impl App {
         let dt = (now - self.last_frame).as_secs_f64().min(0.1);
         self.last_frame = now;
         self.apply_held_keys(dt);
+        let Some(window) = self.window.clone() else { return };
 
-        let size = self.size();
+        // The interface runs first, so what it changes shows this frame.
         let frame = self.view.sky_frame(&self.sky);
         let bodies = self.view.bodies(&self.sky, &frame);
-        let scale = self.scale();
+        let site = site(&self.view, &self.sky, &frame, &bodies);
+        let input = self.egui.as_mut().map(|s| s.take_egui_input(&window)).unwrap_or_default();
+        let (mut output, actions) = self.interface.run(input, &mut self.view.settings, &site);
+        if actions.use_current_view {
+            let c = self.view.camera;
+            self.view.settings.view = StartView {
+                azimuth: round_to(c.azimuth.to_degrees().rem_euclid(360.0), 1),
+                altitude: round_to(c.altitude.to_degrees(), 1),
+                fov: round_to(c.fov.to_degrees(), 1),
+            };
+        }
+        if let Some(state) = &mut self.egui {
+            state.handle_platform_output(&window, std::mem::take(&mut output.platform_output));
+        }
+        self.ui_repaint = output
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.repaint_delay)
+            .filter(|d| *d < Duration::from_secs(1))
+            .map(|d| now + d);
+        let (frame, bodies) = if self.settings_changed() {
+            let frame = self.view.sky_frame(&self.sky);
+            let bodies = self.view.bodies(&self.sky, &frame);
+            (frame, bodies)
+        } else {
+            (frame, bodies)
+        };
 
-        if now - self.last_title >= TITLE_INTERVAL
-            && let Some(w) = &self.window
-        {
-            let mut title = status_line(&self.view, &self.sky, &frame, &bodies);
-            if let Some((msg, at)) = &self.notice {
-                if now - *at < Duration::from_secs(4) {
-                    title = format!("{msg}  ·  {title}");
-                } else {
-                    self.notice = None;
-                }
+        if now - self.last_title >= TITLE_INTERVAL {
+            let t = title(&self.view, &self.sky, &frame, &bodies);
+            if t != self.title {
+                window.set_title(&t);
+                self.title = t;
             }
-            w.set_title(&title);
             self.last_title = now;
         }
 
-        let Some(g) = &mut self.gpu else { return };
+        let size = self.size();
+        let scale = self.scale();
+        let Some(g) = &mut self.gpu else {
+            output.textures_delta.clear();
+            return;
+        };
+        // Textures first: egui's font atlas must be kept even on a frame
+        // that is not drawn.
+        g.painter.update_textures(&g.device, &g.queue, &output.textures_delta);
         let texture = match g.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t) => t,
+            wgpu::CurrentSurfaceTexture::Success(t) => Some(t),
             wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
                 // Draw this one, reconfigure for the next.
                 g.surface.configure(&g.device, &g.config);
-                t
+                Some(t)
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 g.surface.configure(&g.device, &g.config);
-                self.request_redraw();
-                return;
+                window.request_redraw();
+                None
             }
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => return,
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => None,
             wgpu::CurrentSurfaceTexture::Validation => {
                 eprintln!("surface validation error; skipping frame");
-                return;
+                None
             }
         };
-        let list = g.renderer.prepare(&self.view.scene(&self.sky, &frame, &bodies), size, scale);
-        let target = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = g.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
-        g.renderer.render(&g.queue, &mut encoder, &target, &list);
-        g.queue.submit([encoder.finish()]);
-        if let Some(w) = &self.window {
-            w.pre_present_notify();
+        if let Some(texture) = texture {
+            let list = g.renderer.prepare(&self.view.scene(&self.sky, &frame, &bodies), size, scale);
+            let target = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let ui_view = texture
+                .texture
+                .create_view(&wgpu::TextureViewDescriptor { format: Some(g.ui_format), ..Default::default() });
+            let mut encoder = g.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+            g.renderer.render(&g.queue, &mut encoder, &target, &list);
+            let ppp = output.pixels_per_point;
+            let primitives = self.interface.ctx.tessellate(std::mem::take(&mut output.shapes), ppp);
+            let target = Target { view: &ui_view, size, pixels_per_point: ppp };
+            g.painter.paint(&g.device, &g.queue, &mut encoder, &target, &primitives);
+            g.queue.submit([encoder.finish()]);
+            window.pre_present_notify();
+            g.queue.present(texture);
         }
-        g.queue.present(texture);
+        g.painter.free_textures(&output.textures_delta);
+        output.textures_delta.clear();
     }
 }
 
@@ -327,12 +474,22 @@ impl ApplicationHandler for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        if let (Some(state), Some(window)) = (&mut self.egui, &self.window) {
+            let response = state.on_window_event(window, &event);
+            if response.repaint {
+                window.request_redraw();
+            }
+        }
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                self.save_now();
+                event_loop.exit();
+            }
             WindowEvent::Resized(size) => {
                 self.resize(size.width, size.height);
                 self.request_redraw();
             }
+            WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::CursorMoved { position, .. } => {
                 let (x, y) = (position.x, position.y);
                 let (dx, dy) = (x - self.cursor.0, y - self.cursor.1);
@@ -350,7 +507,11 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => match state {
-                ElementState::Pressed => self.drag = Some(Drag { start: self.cursor, moved: false }),
+                // A press on the interface belongs to it, not to the sky.
+                ElementState::Pressed if !self.interface.pointer_over() => {
+                    self.drag = Some(Drag { start: self.cursor, moved: false });
+                }
+                ElementState::Pressed => {}
                 ElementState::Released => {
                     if let Some(drag) = self.drag.take()
                         && !drag.moved
@@ -360,7 +521,7 @@ impl ApplicationHandler for App {
                     self.request_redraw();
                 }
             },
-            WindowEvent::MouseWheel { delta, .. } => {
+            WindowEvent::MouseWheel { delta, .. } if !self.interface.pointer_over() => {
                 let lines = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 60.0,
@@ -368,7 +529,8 @@ impl ApplicationHandler for App {
                 self.view.camera.zoom(0.87f64.powf(lines));
                 self.request_redraw();
             }
-            WindowEvent::KeyboardInput { event, .. } => self.key(&event),
+            // While a field is being typed into, keys are text, not commands.
+            WindowEvent::KeyboardInput { event, .. } if !self.interface.typing() => self.key(&event),
             WindowEvent::Focused(false) => {
                 self.held.clear();
                 self.drag = None;
@@ -379,6 +541,7 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.save_if_due();
         let animating = self.view.clock.is_fast() || !self.held.is_empty();
         if animating {
             event_loop.set_control_flow(ControlFlow::Poll);
@@ -386,13 +549,16 @@ impl ApplicationHandler for App {
             return;
         }
         // At real-time speed the sky moves well under a pixel a second, so
-        // redraw only twice a second (for the clock) or on input.
+        // redraw only twice a second (for the clock), on input, when the
+        // interface animates, or to clear a notice.
         let now = Instant::now();
-        if now >= self.next_idle_redraw {
+        if now >= self.next_idle_redraw || self.ui_repaint.is_some_and(|t| now >= t) {
             self.request_redraw();
             self.next_idle_redraw = now + IDLE_REDRAW;
+            self.ui_repaint = None;
         }
-        event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_idle_redraw));
+        let wake = [Some(self.next_idle_redraw), self.ui_repaint, self.files.due].into_iter().flatten().min();
+        event_loop.set_control_flow(ControlFlow::WaitUntil(wake.unwrap_or(self.next_idle_redraw)));
     }
 }
 
