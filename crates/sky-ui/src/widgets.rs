@@ -1,16 +1,17 @@
 // Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Alidade's components (DESIGN.md section 4): chamfered plates and keys,
-//! toggles shown by shape, graduated scales, fields and state squares.
-//! Each takes its colours from the palette.
+//! The interface's components (DESIGN.md section 4): plates, keys, drawn
+//! icons, switches, segmented choices, sliders and state squares. Each
+//! takes its colours from the palette in use. States are shown by shape
+//! and position as well as colour.
 
-use crate::theme::{ALIDADE, KEY_CHAMFER, MIN_TARGET, Role, UI_CAPS_SPACING, size};
+use crate::theme::{CONTROL_HEIGHT, MIN_TARGET, Role, UI_CAPS_SPACING, palette, size};
 use egui::text::LayoutJob;
 use egui::{Align2, Color32, Pos2, Rect, Response, Sense, Shape, Stroke, TextFormat, Ui, Vec2, pos2, vec2};
 
 /// The corners of `rect` with each cut back by `cut`, clockwise from the
-/// top left: an octagon for plates and keys.
+/// top left.
 pub fn chamfered(rect: Rect, cut: f32) -> Vec<Pos2> {
     let c = cut.min(rect.width() / 2.0).min(rect.height() / 2.0);
     let (l, r, t, b) = (rect.left(), rect.right(), rect.top(), rect.bottom());
@@ -31,7 +32,7 @@ pub fn plate(rect: Rect, cut: f32, fill: Color32, edge: Color32) -> Shape {
     Shape::convex_polygon(chamfered(rect, cut), fill, Stroke::new(1.0, edge))
 }
 
-/// Text in capitals with the `ui` letter spacing, for keys and captions.
+/// Text in capitals with the `ui` letter spacing, for captions.
 pub fn caps(text: &str, size: f32, colour: Color32) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.append(
@@ -47,96 +48,194 @@ pub fn caps(text: &str, size: f32, colour: Color32) -> LayoutJob {
     job
 }
 
-/// A key: chamfered, `rule` edge, `ui` capitals. Hover turns the edge to
-/// `scale`; an active key gets a `select` edge and an index mark.
+/// `colour` laid over `ground` at `alpha`, as an opaque colour.
+pub fn tint(ground: Color32, colour: Color32, alpha: f32) -> Color32 {
+    let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * alpha).round() as u8;
+    Color32::from_rgb(mix(ground.r(), colour.r()), mix(ground.g(), colour.g()), mix(ground.b(), colour.b()))
+}
+
+/// A key: words on a plate with a thin edge. An active key takes the
+/// accent for its edge and words.
 pub fn key(ui: &mut Ui, text: &str, active: bool) -> Response {
-    let p = ALIDADE;
-    let galley = ui.painter().layout_job(caps(text, size::SM, p.text));
-    let pad = vec2(if active { 20.0 } else { 10.0 }, 6.0);
-    let want = vec2(galley.size().x + pad.x + 10.0, MIN_TARGET.max(galley.size().y + 2.0 * pad.y));
+    let p = palette();
+    let font = Role::Body.font(size::MD);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), p.text);
+    let want = vec2(galley.size().x + 24.0, CONTROL_HEIGHT.max(galley.size().y + 8.0));
     let (rect, response) = ui.allocate_exact_size(want, Sense::click());
     if ui.is_rect_visible(rect) {
-        let enabled = ui.is_enabled();
-        let edge = if active {
-            p.select
-        } else if response.hovered() && enabled {
-            p.scale
-        } else {
-            p.rule
+        let hovered = response.hovered() && ui.is_enabled();
+        let (fill, edge, words) = match (active, hovered) {
+            (true, _) => (tint(p.surface, p.now, 0.12), p.now, p.now),
+            (false, true) => (p.surface_hover, p.scale, p.text),
+            (false, false) => (p.surface, p.rule, p.text),
         };
-        ui.painter().add(plate(rect.shrink(0.5), KEY_CHAMFER, p.surface, edge));
-        if active {
-            index_mark(ui, pos2(rect.left() + 9.0, rect.center().y), p.select);
-        }
-        let colour = if enabled { p.text } else { p.text_dim.gamma_multiply(0.5) };
-        let galley = ui.painter().layout_job(caps(text, size::SM, colour));
-        let at = pos2(rect.left() + pad.x, rect.center().y - galley.size().y / 2.0);
-        ui.painter().galley(at, galley, colour);
-        if response.has_focus() {
-            ui.painter()
-                .add(Shape::closed_line(chamfered(rect.expand(2.0), KEY_CHAMFER + 1.0), Stroke::new(1.0, p.text)));
-        }
+        let words = if ui.is_enabled() { words } else { p.text_dim.gamma_multiply(0.5) };
+        ui.painter().add(plate(rect.shrink(0.5), crate::theme::KEY_CHAMFER, fill, edge));
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, font, words);
+        focus_ring(ui, &response, rect);
     }
     response
 }
 
-/// The ▸ index mark of an active key, drawn rather than set in type.
-pub fn index_mark(ui: &Ui, centre: Pos2, colour: Color32) {
-    let h = 4.0;
-    ui.painter().add(Shape::convex_polygon(
-        vec![
-            pos2(centre.x - h * 0.6, centre.y - h),
-            pos2(centre.x + h * 0.8, centre.y),
-            pos2(centre.x - h * 0.6, centre.y + h),
-        ],
-        colour,
-        Stroke::NONE,
-    ));
+/// Words that act as a button: the accent colour, underlined on hover.
+pub fn text_button(ui: &mut Ui, text: &str) -> Response {
+    let p = palette();
+    let font = Role::Body.font(size::MD);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), p.now);
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 4.0, CONTROL_HEIGHT), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let at = pos2(rect.left() + 2.0, rect.center().y);
+        let text_rect = ui.painter().text(at, Align2::LEFT_CENTER, text, font, p.now);
+        if response.hovered() {
+            let y = text_rect.bottom() + 1.0;
+            ui.painter().line_segment([pos2(text_rect.left(), y), pos2(text_rect.right(), y)], Stroke::new(1.0, p.now));
+        }
+        focus_ring(ui, &response, rect);
+    }
+    response
 }
 
-/// A toggle: a square, filled when on and hollow when off, with its state
-/// written beside it. Returns a response that is `changed()` when flipped.
-pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
-    let p = ALIDADE;
-    let (rect, mut response) = ui.allocate_exact_size(vec2(64.0, MIN_TARGET), Sense::click());
+/// Icons drawn for Hipparchus: 1.5 px strokes on a small square
+/// (DESIGN.md section 10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    Close,
+    Search,
+    Chevron,
+}
+
+pub fn paint_icon(ui: &Ui, centre: Pos2, icon: Icon, colour: Color32) {
+    let stroke = Stroke::new(1.5, colour);
+    let painter = ui.painter();
+    match icon {
+        Icon::Close => {
+            let r = 4.5;
+            painter.line_segment([centre + vec2(-r, -r), centre + vec2(r, r)], stroke);
+            painter.line_segment([centre + vec2(r, -r), centre + vec2(-r, r)], stroke);
+        }
+        Icon::Search => {
+            let c = centre + vec2(-1.5, -1.5);
+            painter.circle_stroke(c, 4.0, stroke);
+            painter.line_segment([c + vec2(2.9, 2.9), c + vec2(6.5, 6.5)], stroke);
+        }
+        Icon::Chevron => {
+            painter.line_segment([centre + vec2(-4.0, -2.0), centre + vec2(0.0, 2.0)], stroke);
+            painter.line_segment([centre + vec2(0.0, 2.0), centre + vec2(4.0, -2.0)], stroke);
+        }
+    }
+}
+
+/// A square button holding an icon, lit on hover.
+pub fn icon_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
+    let p = palette();
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(MIN_TARGET), Sense::click());
+    if ui.is_rect_visible(rect) {
+        if response.hovered() {
+            ui.painter().rect_filled(rect, 0.0, p.surface_hover);
+        }
+        let colour = if response.hovered() { p.text } else { p.text_dim };
+        paint_icon(ui, rect.center(), icon, colour);
+        focus_ring(ui, &response, rect);
+    }
+    response.on_hover_text(tooltip)
+}
+
+fn focus_ring(ui: &Ui, response: &Response, rect: Rect) {
+    if response.has_focus() {
+        ui.painter().rect_stroke(rect.expand(2.0), 0.0, Stroke::new(1.0, palette().text), egui::StrokeKind::Outside);
+    }
+}
+
+/// A switch: a square-cornered track with a block that moves to the right
+/// and takes the accent when on. Returns a response that is `changed()`
+/// when flipped.
+pub fn switch(ui: &mut Ui, on: &mut bool) -> Response {
+    let p = palette();
+    let (rect, mut response) = ui.allocate_exact_size(vec2(34.0, CONTROL_HEIGHT), Sense::click());
     if response.clicked() {
         *on = !*on;
         response.mark_changed();
     }
     if ui.is_rect_visible(rect) {
-        let square = Rect::from_center_size(pos2(rect.left() + 8.0, rect.center().y), Vec2::splat(13.0));
-        let how_on = ui.ctx().animate_bool_responsive(response.id, *on);
-        let edge = if response.hovered() { p.text } else { p.scale };
-        ui.painter().rect_stroke(square, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
-        if how_on > 0.0 {
-            let fill = square.shrink(3.0);
-            let fill = Rect::from_min_size(fill.min, vec2(fill.width() * how_on, fill.height()));
-            ui.painter().rect_filled(fill, 0.0, p.text);
-        }
-        let word = if *on { "On" } else { "Off" };
-        let colour = if *on { p.text } else { p.text_dim };
-        ui.painter().text(
-            pos2(square.right() + 8.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            word,
-            Role::Ui.font(size::SM),
-            colour,
-        );
-        if response.has_focus() {
-            ui.painter().rect_stroke(square.expand(3.0), 0.0, Stroke::new(1.0, p.text), egui::StrokeKind::Outside);
-        }
+        let t = ui.ctx().animate_bool_responsive(response.id, *on);
+        let track = Rect::from_center_size(rect.center(), vec2(32.0, 16.0));
+        let hovered = response.hovered();
+        let fill = tint(p.surface_inset, p.now, 0.28 * t);
+        let edge = if t > 0.5 {
+            p.now
+        } else if hovered {
+            p.scale
+        } else {
+            p.scale.gamma_multiply(0.8)
+        };
+        ui.painter().rect(track, 0.0, fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+        let block = 10.0;
+        let x = track.left() + 3.0 + (track.width() - 6.0 - block) * t;
+        let knob = Rect::from_min_size(pos2(x, track.center().y - block / 2.0), Vec2::splat(block));
+        let knob_colour = if t > 0.5 {
+            p.now
+        } else if hovered {
+            p.text
+        } else {
+            p.text_dim
+        };
+        ui.painter().rect_filled(knob, 0.0, knob_colour);
+        focus_ring(ui, &response, track);
     }
     response
 }
 
-/// A graduated scale with an index: drag or click along it to set a value
-/// between `min` and `max`, which snaps to `step`. Ticks are drawn at
-/// `major` and between them at a fifth of it, or at every step if that is
-/// coarser. `beside` is the width to leave for what follows on the row.
-pub fn scale(ui: &mut Ui, value: &mut f64, min: f64, max: f64, step: f64, major: f64, beside: f32) -> Response {
-    let p = ALIDADE;
-    let width = (ui.available_width() - beside).clamp(80.0, 240.0);
-    let (rect, mut response) = ui.allocate_exact_size(vec2(width, MIN_TARGET), Sense::click_and_drag());
+/// A row of options joined into one control; the chosen one takes the
+/// accent. Returns true if the choice changed.
+pub fn segmented(ui: &mut Ui, value: &mut String, options: &[(&str, &str)]) -> bool {
+    let p = palette();
+    let font = Role::Body.font(size::MD);
+    let widths: Vec<f32> = options
+        .iter()
+        .map(|(_, label)| ui.painter().layout_no_wrap((*label).to_string(), font.clone(), p.text).size().x + 20.0)
+        .collect();
+    let total: f32 = widths.iter().sum();
+    let (rect, _) = ui.allocate_exact_size(vec2(total, CONTROL_HEIGHT), Sense::hover());
+    let mut changed = false;
+    let mut x = rect.left();
+    for ((key, label), w) in options.iter().zip(&widths) {
+        let cell = Rect::from_min_size(pos2(x, rect.top()), vec2(*w, rect.height()));
+        let response = ui.interact(cell, ui.scope_id().with(("segment", *key)), Sense::click());
+        let chosen = value == key;
+        if response.clicked() && !chosen {
+            *value = (*key).to_string();
+            changed = true;
+        }
+        let (fill, words) = if chosen {
+            (tint(p.surface_inset, p.now, 0.16), p.now)
+        } else if response.hovered() {
+            (p.surface_hover, p.text)
+        } else {
+            (p.surface_inset, p.text_dim)
+        };
+        ui.painter().rect_filled(cell, 0.0, fill);
+        ui.painter().text(cell.center(), Align2::CENTER_CENTER, *label, font.clone(), words);
+        if chosen {
+            // A bar along the foot marks the choice by shape as well.
+            let bar = Rect::from_min_max(pos2(cell.left(), cell.bottom() - 2.0), cell.right_bottom());
+            ui.painter().rect_filled(bar, 0.0, p.now);
+        }
+        if x > rect.left() {
+            ui.painter()
+                .line_segment([pos2(x, rect.top() + 1.0), pos2(x, rect.bottom() - 1.0)], Stroke::new(1.0, p.rule));
+        }
+        focus_ring(ui, &response, cell);
+        x += w;
+    }
+    ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, p.rule), egui::StrokeKind::Inside);
+    changed
+}
+
+/// A slider across `width`: a thin track, filled up to the value, with a
+/// square handle. Drag or click to set; arrow keys step when it has focus.
+pub fn slider(ui: &mut Ui, value: &mut f64, min: f64, max: f64, step: f64, width: f32) -> Response {
+    let p = palette();
+    let (rect, mut response) = ui.allocate_exact_size(vec2(width.max(60.0), 22.0), Sense::click_and_drag());
     let track = rect.shrink2(vec2(6.0, 0.0));
     let x_of = |v: f64| track.left() + ((v - min) / (max - min)).clamp(0.0, 1.0) as f32 * track.width();
     if let Some(pointer) = response.interact_pointer_pos()
@@ -167,28 +266,14 @@ pub fn scale(ui: &mut Ui, value: &mut f64, min: f64, max: f64, step: f64, major:
     }
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        let base = rect.center().y + 4.0;
-        painter.line_segment([pos2(track.left(), base), pos2(track.right(), base)], Stroke::new(1.0, p.scale));
-        let minor = (major / 5.0).max(step);
-        if minor > 0.0 && (max - min) / minor <= 200.0 {
-            let mut v = (min / minor).ceil() * minor;
-            while v <= max + 1e-9 {
-                let is_major = ((v / major).round() * major - v).abs() < minor * 0.01;
-                let h = if is_major { 7.0 } else { 3.5 };
-                let x = x_of(v);
-                painter.line_segment([pos2(x, base - h), pos2(x, base)], Stroke::new(1.0, p.scale));
-                v += minor;
-            }
-        }
-        // The index: a triangle pointing down at the value.
+        let y = rect.center().y;
         let x = x_of(*value);
-        let colour = if response.dragged() || response.has_focus() { p.now } else { p.text };
-        painter.add(Shape::convex_polygon(
-            vec![pos2(x - 5.0, base - 13.0), pos2(x + 5.0, base - 13.0), pos2(x, base - 4.0)],
-            colour,
-            Stroke::NONE,
-        ));
-        painter.line_segment([pos2(x, base - 4.0), pos2(x, base + 3.0)], Stroke::new(2.0, colour));
+        let active = response.dragged() || response.has_focus() || response.hovered();
+        painter.line_segment([pos2(track.left(), y), pos2(track.right(), y)], Stroke::new(2.0, p.rule));
+        painter.line_segment([pos2(track.left(), y), pos2(x, y)], Stroke::new(2.0, p.now.gamma_multiply(0.85)));
+        let handle = Rect::from_center_size(pos2(x, y), vec2(10.0, 14.0));
+        painter.rect_filled(handle, 0.0, if active { p.now } else { p.text });
+        painter.rect_stroke(handle, 0.0, Stroke::new(1.0, p.surface), egui::StrokeKind::Outside);
     }
     response
 }
@@ -203,7 +288,7 @@ pub enum State {
 }
 
 pub fn state_square(ui: &Ui, centre: Pos2, state: State) {
-    let p = ALIDADE;
+    let p = palette();
     let square = Rect::from_center_size(centre, Vec2::splat(10.0));
     let colour = match state {
         State::Go => p.go,
@@ -226,21 +311,8 @@ pub fn state_square(ui: &Ui, centre: Pos2, state: State) {
     }
 }
 
-/// A caption above a group of sections: small `ui` capitals in `text.dim`.
-pub fn group_caption(ui: &mut Ui, text: &str) {
-    let job = caps(text, size::XS, ALIDADE.text_dim);
+/// A caption over a group of settings: small `ui` capitals in `text.dim`.
+pub fn caption(ui: &mut Ui, text: &str) {
+    let job = caps(text, size::XS, palette().text_dim);
     ui.add(egui::Label::new(job).selectable(false));
-}
-
-/// A section title: `display` at the settings size, a rule beneath.
-pub fn section_title(ui: &mut Ui, text: &str) {
-    let p = ALIDADE;
-    ui.add_space(4.0);
-    ui.add(
-        egui::Label::new(egui::RichText::new(text).font(Role::Display.font(size::XXL)).color(p.text)).selectable(false),
-    );
-    let rect = ui.available_rect_before_wrap();
-    ui.painter()
-        .line_segment([pos2(rect.left(), rect.top()), pos2(rect.right(), rect.top())], Stroke::new(1.0, p.rule));
-    ui.add_space(6.0);
 }

@@ -2,36 +2,57 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The settings panel: the right dock, made from the declarations in
-//! `settings`. Your profile first, then what the sky shows and how the
-//! interface behaves. Every change applies at once (live preview), and
-//! each setting can be put back to its default.
+//! `settings`. Two tabs, your profile and the display; a search across
+//! both. Each setting is one row: its name on the left, its control on
+//! the right (or beneath, for sliders and long lists). Every change
+//! applies at once, and a dot beside a changed setting puts it back.
 
-use crate::settings::{Experience, Kind, NumberSpec, SPECS, SYSTEM_ZONE, Section, Settings, Spec, Unit, Units, Value};
-use crate::theme::{ALIDADE, PANEL_CHAMFER, Role, size};
-use crate::widgets::{self, State};
-use egui::{RichText, Sense, Ui, vec2};
+use crate::settings::{
+    Experience, FileKind, Kind, NumberSpec, SPECS, SYSTEM_ZONE, Section, Settings, Spec, Unit, Units, Value,
+};
+use crate::theme::{CONTROL_HEIGHT, Role, palette, size};
+use crate::widgets::{self, Icon, State};
+use egui::{Align2, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 /// The panel's width when first opened, and the range it can be dragged
 /// to (DESIGN.md section 3).
-const WIDTH: f32 = 320.0;
-const WIDTHS: std::ops::RangeInclusive<f32> = 260.0..=480.0;
-/// Choices whose labels add up to more than this many characters are a
-/// list rather than a row of keys.
-const KEYS_MAX_CHARS: usize = 34;
+const WIDTH: f32 = 340.0;
+const WIDTHS: std::ops::RangeInclusive<f32> = 280.0..=480.0;
+/// Room left of each label for the mark of a changed setting.
+const GUTTER: f32 = 12.0;
+/// Width of text fields in the control column.
+const FIELD: f32 = 160.0;
+/// Width of number fields beside a slider.
+const NUMBER: f32 = 84.0;
 /// Time zones listed for a search at once.
 const ZONE_MATCHES: usize = 8;
 
-/// The groups of sections, with their captions.
-const GROUPS: [(&str, &[Section]); 2] = [
-    ("Profile", &[Section::You, Section::Home, Section::Sky, Section::Formats]),
-    ("Display", &[Section::Display, Section::View, Section::Interface]),
-];
+/// The two tabs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Profile,
+    Display,
+}
+
+impl Tab {
+    const ALL: [(Tab, &'static str); 2] = [(Tab::Profile, "Profile"), (Tab::Display, "Display")];
+
+    fn sections(self) -> &'static [Section] {
+        match self {
+            Tab::Profile => &[Section::You, Section::Home, Section::Sky, Section::Formats],
+            Tab::Display => &[Section::Display, Section::View, Section::Interface],
+        }
+    }
+}
 
 /// The state the panel keeps between frames.
 #[derive(Default)]
 pub struct SettingsPanel {
     pub open: bool,
+    pub tab: Tab,
     query: String,
+    zone_open: bool,
     zone_query: String,
     zones: Option<Vec<String>>,
     confirm_reset: bool,
@@ -59,12 +80,14 @@ pub struct PanelActions {
 impl SettingsPanel {
     /// Draws the panel if it is open. Edits go straight into `settings`.
     pub fn show(&mut self, ui: &mut Ui, settings: &mut Settings, cx: &PanelContext) -> PanelActions {
-        let p = ALIDADE;
+        let p = palette();
         let mut actions = PanelActions::default();
-        let frame = egui::Frame::new()
-            .fill(p.surface)
-            .stroke(egui::Stroke::new(1.0, p.rule))
-            .inner_margin(egui::Margin { left: 16, right: 12, top: 12, bottom: 8 });
+        let frame = egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0, p.rule)).inner_margin(egui::Margin {
+            left: 8,
+            right: 14,
+            top: 10,
+            bottom: 8,
+        });
         let mut open = self.open;
         egui::Panel::right("settings")
             .resizable(true)
@@ -75,252 +98,481 @@ impl SettingsPanel {
             .show_collapsible(ui, &mut open, |ui| {
                 self.contents(ui, settings, cx, &mut actions);
             });
-        self.open = open;
+        self.open = open && self.open;
         actions
     }
 
     fn contents(&mut self, ui: &mut Ui, settings: &mut Settings, cx: &PanelContext, actions: &mut PanelActions) {
-        let p = ALIDADE;
+        let p = palette();
+        ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
         ui.horizontal(|ui| {
+            ui.add_space(GUTTER);
             ui.label(RichText::new("Settings").font(Role::Display.font(size::XL)).color(p.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::key(ui, "Close", false).on_hover_text("Close settings (Esc)").clicked() {
+                if widgets::icon_button(ui, Icon::Close, "Close settings (Esc)").clicked() {
                     self.open = false;
                 }
             });
         });
-        ui.add_space(4.0);
-        ui.add(
-            egui::TextEdit::singleline(&mut self.query)
-                .hint_text("Search settings")
-                .desired_width(f32::INFINITY)
-                .font(Role::Body.font(size::MD))
-                .margin(vec2(8.0, 6.0)),
-        );
-        ui.add_space(4.0);
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.add_space(GUTTER);
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut self.query)
+                    .hint_text("Search all settings")
+                    .desired_width(f32::INFINITY)
+                    .font(Role::Body.font(size::MD))
+                    .margin(egui::Margin { left: 26, right: 8, top: 5, bottom: 5 }),
+            );
+            widgets::paint_icon(ui, pos2(field.rect.left() + 14.0, field.rect.center().y), Icon::Search, p.text_dim);
+        });
+        let searching = !self.query.trim().is_empty();
+        ui.add_space(8.0);
+        if !searching {
+            self.tabs(ui);
+        }
 
         if let Some(error) = cx.save_error {
             notice(ui, State::NoGo, &format!("Settings could not be saved: {error}"));
         }
-        if !cx.problems.is_empty() && self.query.trim().is_empty() {
-            notice(ui, State::Caution, "Some settings could not be used as written, so their defaults are in use:");
+        if !cx.problems.is_empty() && !searching {
+            notice(
+                ui,
+                State::Caution,
+                "Some values in the settings files could not be used; their defaults are in use:",
+            );
             for problem in cx.problems {
-                ui.label(RichText::new(format!("    {problem}")).font(Role::Body.font(size::SM)).color(p.text_dim));
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(GUTTER + 26.0);
+                    ui.label(RichText::new(problem).font(Role::Body.font(size::SM)).color(p.text_dim));
+                });
             }
-            ui.add_space(4.0);
         }
 
         let inline_help = settings.profile.you.experience == Experience::Beginner;
         let query = self.query.clone();
+        let sections: Vec<Section> = if searching { Section::ALL.to_vec() } else { self.tab.sections().to_vec() };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_width(ui.available_width() - 4.0);
-            let mut anything = false;
-            for (caption, sections) in GROUPS {
-                let shown: Vec<Section> = sections
-                    .iter()
-                    .copied()
-                    .filter(|s| SPECS.iter().any(|spec| spec.section == *s && spec.matches(&query)))
-                    .collect();
-                if shown.is_empty() {
+            // Room for the scroll bar; nothing in a row may be wider, or
+            // the panel would grow to fit it.
+            ui.set_max_width(ui.available_width() - 8.0);
+            let mut first = true;
+            for section in sections {
+                let specs: Vec<&Spec> = SPECS.iter().filter(|s| s.section == section && s.matches(&query)).collect();
+                if specs.is_empty() {
                     continue;
                 }
-                anything = true;
-                ui.add_space(8.0);
-                widgets::group_caption(ui, caption);
-                for section in shown {
-                    widgets::section_title(ui, section.title());
-                    for spec in SPECS.iter().filter(|s| s.section == section && s.matches(&query)) {
-                        self.row(ui, spec, settings, cx, inline_help);
-                    }
-                    if section == Section::View
-                        && widgets::key(ui, "Use the current view", false)
+                ui.add_space(if first { 8.0 } else { 18.0 });
+                first = false;
+                ui.horizontal(|ui| {
+                    ui.add_space(GUTTER);
+                    widgets::caption(ui, section.title());
+                });
+                ui.add_space(2.0);
+                for spec in specs {
+                    self.row(ui, spec, settings, cx, inline_help);
+                }
+                if section == Section::View {
+                    ui.horizontal(|ui| {
+                        ui.add_space(GUTTER);
+                        if widgets::text_button(ui, "Use the current view")
                             .on_hover_text("Start where the view points now")
                             .clicked()
-                    {
-                        actions.use_current_view = true;
-                    }
-                    ui.add_space(12.0);
+                        {
+                            actions.use_current_view = true;
+                        }
+                    });
                 }
             }
-            if !anything {
-                ui.label(
-                    RichText::new("No setting matches that search.").font(Role::Body.font(size::MD)).color(p.text_dim),
-                );
+            if first {
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(GUTTER);
+                    ui.label(
+                        RichText::new("No setting matches that search.")
+                            .font(Role::Body.font(size::MD))
+                            .color(p.text_dim),
+                    );
+                });
             }
-            ui.add_space(8.0);
             self.footer(ui, settings, cx);
         });
     }
 
+    fn tabs(&mut self, ui: &mut Ui) {
+        let p = palette();
+        let font = Role::Body.font(size::MD);
+        let row = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(GUTTER + 8.0);
+            for (tab, name) in Tab::ALL {
+                let galley = ui.painter().layout_no_wrap(name.to_string(), font.clone(), p.text);
+                let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 24.0, 30.0), Sense::click());
+                let chosen = self.tab == tab;
+                let colour = if chosen || response.hovered() { p.text } else { p.text_dim };
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, name, font.clone(), colour);
+                if chosen {
+                    let bar = egui::Rect::from_min_max(
+                        pos2(rect.left() + 6.0, rect.bottom() - 2.0),
+                        pos2(rect.right() - 6.0, rect.bottom()),
+                    );
+                    ui.painter().rect_filled(bar, 0.0, p.now);
+                }
+                if response.clicked() {
+                    self.tab = tab;
+                }
+            }
+        });
+        let y = row.response.rect.bottom();
+        let full = ui.max_rect();
+        ui.painter().line_segment([pos2(full.left(), y), pos2(full.right(), y)], Stroke::new(1.0, p.rule));
+    }
+
     fn footer(&mut self, ui: &mut Ui, settings: &mut Settings, cx: &PanelContext) {
-        let p = ALIDADE;
-        widgets::group_caption(ui, "Files");
-        ui.label(
-            RichText::new(format!("profile.toml and config.toml in {}", cx.folder))
-                .font(Role::Body.font(size::SM))
-                .color(p.text_dim),
-        );
-        ui.add_space(6.0);
-        if self.confirm_reset {
+        let p = palette();
+        ui.add_space(22.0);
+        let full = ui.max_rect();
+        let y = ui.cursor().top();
+        ui.painter().line_segment([pos2(full.left(), y), pos2(full.right(), y)], Stroke::new(1.0, p.rule));
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(GUTTER);
             ui.label(
-                RichText::new("Put every display and interface setting back to its default? Your profile is kept.")
+                RichText::new(format!("Saved as profile.toml and config.toml in {}", cx.folder))
                     .font(Role::Body.font(size::SM))
-                    .color(p.text),
+                    .color(p.text_dim),
             );
+        });
+        if self.confirm_reset {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(GUTTER);
+                ui.label(
+                    RichText::new("Put every display setting back to its default? Your profile is kept.")
+                        .font(Role::Body.font(size::SM))
+                        .color(p.text),
+                );
+            });
             ui.horizontal(|ui| {
+                ui.add_space(GUTTER);
                 if widgets::key(ui, "Reset", true).clicked() {
-                    for spec in SPECS.iter().filter(|s| s.file() == crate::settings::FileKind::Config) {
+                    for spec in SPECS.iter().filter(|s| s.file() == FileKind::Config) {
                         spec.reset(settings);
                     }
                     self.confirm_reset = false;
                 }
-                if widgets::key(ui, "Keep", false).clicked() {
+                if widgets::key(ui, "Keep them", false).clicked() {
                     self.confirm_reset = false;
                 }
             });
-        } else if widgets::key(ui, "Reset display settings", false).clicked() {
-            self.confirm_reset = true;
+        } else {
+            ui.horizontal(|ui| {
+                ui.add_space(GUTTER);
+                if widgets::text_button(ui, "Reset display settings").clicked() {
+                    self.confirm_reset = true;
+                }
+            });
         }
         ui.add_space(12.0);
     }
 
-    /// One setting: its label, a key to reset it, its control and, for
-    /// beginners, its help.
+    /// One setting: the mark if changed, its name, its control and, for a
+    /// beginner, its help.
     fn row(&mut self, ui: &mut Ui, spec: &Spec, settings: &mut Settings, cx: &PanelContext, inline_help: bool) {
-        let p = ALIDADE;
+        let p = palette();
+        let before = (spec.get)(settings);
+        let mut value = before.clone();
+        let units = settings.profile.formats.units;
+        let changed = !spec.is_default(settings);
+        let label_font = Role::Body.font(size::MD);
+        let label_width = ui.painter().layout_no_wrap(spec.label.to_string(), label_font.clone(), p.text).size().x;
+        let room = ui.available_width() - GUTTER - label_width - 16.0;
+        // A choice whose options do not fit beside the name goes beneath it.
+        let choice_inline = match spec.kind {
+            Kind::Choice(options) => segmented_width(ui, options) <= room,
+            _ => true,
+        };
+
+        let mut reset = false;
         ui.horizontal(|ui| {
+            ui.set_min_height(CONTROL_HEIGHT + 4.0);
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let (mark, response) = ui.allocate_exact_size(
+                vec2(GUTTER - 8.0, CONTROL_HEIGHT),
+                if changed { Sense::click() } else { Sense::hover() },
+            );
+            if changed {
+                let radius = if response.hovered() { 3.5 } else { 2.5 };
+                ui.painter().circle_filled(mark.center(), radius, p.now);
+                reset = response
+                    .on_hover_text(format!("Changed. Click to put back to {}.", describe_default(spec)))
+                    .clicked();
+            }
             let label = ui.add(
-                egui::Label::new(RichText::new(spec.label).font(Role::Ui.font(size::SM)).color(p.text_dim))
+                egui::Label::new(RichText::new(spec.label).font(label_font.clone()).color(p.text))
                     .selectable(false)
                     .sense(Sense::hover()),
             );
             if !inline_help {
                 label.on_hover_text(spec.help);
             }
-            if !spec.is_default(settings) {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let reset = ui.add(
-                        egui::Label::new(RichText::new("Reset").font(Role::Ui.font(size::XS)).color(p.set).underline())
-                            .sense(Sense::click()),
-                    );
-                    if reset.on_hover_text(format!("Back to {}", describe_default(spec))).clicked() {
-                        spec.reset(settings);
-                    }
-                });
-            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.beside(ui, spec, &mut value, units, cx, choice_inline);
+            });
         });
-        let before = (spec.get)(settings);
-        let mut value = before.clone();
-        match spec.kind {
-            Kind::Toggle => {
-                if let Value::Bool(on) = &mut value {
-                    widgets::toggle(ui, on);
-                }
-            }
-            Kind::Number(n) => {
-                if let Value::Number(x) = &mut value {
-                    number(ui, spec, &n, x, settings.profile.formats.units);
-                }
-            }
-            Kind::Text { max_chars, hint } => {
-                if let Value::Text(t) = &mut value {
-                    ui.add(
-                        egui::TextEdit::singleline(t)
-                            .hint_text(hint)
-                            .char_limit(max_chars)
-                            .desired_width(f32::INFINITY)
-                            .font(Role::Body.font(size::MD))
-                            .margin(vec2(8.0, 5.0)),
-                    );
-                }
-            }
-            Kind::Choice(options) => {
-                if let Value::Text(t) = &mut value {
-                    choice(ui, spec, options, t);
-                }
-            }
-            Kind::TimeZone => {
-                if let Value::Text(t) = &mut value {
-                    self.time_zone(ui, t, cx.system_zone);
-                }
-            }
+        self.beneath(ui, spec, &mut value, choice_inline);
+        if inline_help {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(GUTTER);
+                ui.add(
+                    egui::Label::new(RichText::new(spec.help).font(Role::Body.font(size::SM)).color(p.text_dim)).wrap(),
+                );
+            });
+            ui.add_space(4.0);
         }
-        if value != before
+        if reset {
+            spec.reset(settings);
+        } else if value != before
             && let Ok((value, _)) = spec.validate(value)
         {
             (spec.set)(settings, value);
         }
-        if inline_help {
-            ui.label(RichText::new(spec.help).font(Role::Body.font(size::SM)).color(p.text_dim));
-        }
-        ui.add_space(6.0);
     }
 
-    fn time_zone(&mut self, ui: &mut Ui, value: &mut String, system: Option<&str>) {
-        let p = ALIDADE;
-        let current = if value == SYSTEM_ZONE {
-            match system {
-                Some(name) => format!("System, {name}"),
-                None => "System".to_string(),
+    /// The control at the right of a setting's name. Laid out right to
+    /// left, so the rightmost part comes first.
+    fn beside(
+        &mut self,
+        ui: &mut Ui,
+        spec: &Spec,
+        value: &mut Value,
+        units: Units,
+        cx: &PanelContext,
+        choice_inline: bool,
+    ) {
+        let p = palette();
+        match (&spec.kind, value) {
+            (Kind::Toggle, Value::Bool(on)) => {
+                widgets::switch(ui, on);
             }
-        } else {
-            value.clone()
-        };
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(current).font(Role::Data.font(size::MD)).color(p.text));
-            if value != SYSTEM_ZONE {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::key(ui, "Use system", false).clicked() {
-                        *value = SYSTEM_ZONE.into();
-                        self.zone_query.clear();
+            (Kind::Choice(options), Value::Text(t)) if choice_inline => {
+                widgets::segmented(ui, t, options);
+            }
+            (Kind::Text { max_chars, hint }, Value::Text(t)) => {
+                ui.add_sized(
+                    [FIELD, CONTROL_HEIGHT],
+                    egui::TextEdit::singleline(t)
+                        .hint_text(*hint)
+                        .char_limit(*max_chars)
+                        .font(Role::Body.font(size::MD))
+                        .margin(vec2(8.0, 4.0)),
+                );
+            }
+            (Kind::Number(n), Value::Number(x)) => {
+                if let Some(optional) = n.optional
+                    && *x == 0.0
+                {
+                    if widgets::text_button(ui, "Set").clicked() {
+                        *x = optional.initial;
                     }
+                    ui.label(RichText::new(optional.unset).font(Role::Body.font(size::MD)).color(p.text_dim));
+                } else {
+                    if let Some(optional) = n.optional
+                        && widgets::icon_button(ui, Icon::Close, &format!("Clear: {}", optional.unset.to_lowercase()))
+                            .clicked()
+                    {
+                        *x = 0.0;
+                        return;
+                    }
+                    let width = if graduated(n) { NUMBER } else { 120.0 };
+                    number_field(ui, n, x, units, width);
+                }
+            }
+            (Kind::TimeZone, Value::Text(t)) => {
+                let action = if self.zone_open { "Done" } else { "Change" };
+                if widgets::text_button(ui, action).clicked() {
+                    self.zone_open = !self.zone_open;
+                    self.zone_query.clear();
+                }
+                let (shown, full) = if t == SYSTEM_ZONE {
+                    let city = cx.system_zone.map(city).unwrap_or_default();
+                    (
+                        if city.is_empty() { "System".to_string() } else { format!("System ({city})") },
+                        cx.system_zone.unwrap_or("System").to_string(),
+                    )
+                } else {
+                    (city(t), t.clone())
+                };
+                ui.label(RichText::new(shown).font(Role::Body.font(size::MD)).color(p.text)).on_hover_text(full);
+            }
+            _ => {}
+        }
+    }
+
+    /// What goes beneath a setting's name: a slider, a long list, or the
+    /// time zone finder.
+    fn beneath(&mut self, ui: &mut Ui, spec: &Spec, value: &mut Value, choice_inline: bool) {
+        let p = palette();
+        match (&spec.kind, value) {
+            (Kind::Choice(options), Value::Text(t)) if !choice_inline => {
+                ui.horizontal(|ui| {
+                    ui.add_space(GUTTER);
+                    let selected = options.iter().find(|(k, _)| k == t).map_or(t.as_str(), |(_, l)| l).to_string();
+                    egui::ComboBox::from_id_salt(spec.path())
+                        .selected_text(RichText::new(selected).font(Role::Body.font(size::MD)).color(p.text))
+                        .width(ui.available_width() - 4.0)
+                        .height(CONTROL_HEIGHT)
+                        .show_ui(ui, |ui| {
+                            for (key, label) in *options {
+                                let text = RichText::new(*label).font(Role::Body.font(size::MD)).color(p.text);
+                                if ui.add(egui::Button::selectable(t == key, text)).clicked() {
+                                    *t = (*key).to_string();
+                                }
+                            }
+                        });
+                });
+                ui.add_space(2.0);
+            }
+            (Kind::Number(n), Value::Number(x)) if graduated(n) && !(n.optional.is_some() && *x == 0.0) => {
+                ui.horizontal(|ui| {
+                    // The slider's own margin lines its track up with the names.
+                    ui.add_space(GUTTER - 6.0);
+                    let width = ui.available_width();
+                    widgets::slider(ui, x, n.min, n.max, n.step, width).on_hover_text(spec.help);
+                });
+                if let Some(describe) = n.describe {
+                    ui.horizontal(|ui| {
+                        ui.add_space(GUTTER);
+                        ui.label(RichText::new(describe(*x)).font(Role::Body.font(size::SM)).color(p.text_dim));
+                    });
+                }
+                ui.add_space(2.0);
+            }
+            (Kind::TimeZone, Value::Text(t)) if self.zone_open => {
+                self.zone_finder(ui, t);
+            }
+            _ => {}
+        }
+    }
+
+    fn zone_finder(&mut self, ui: &mut Ui, value: &mut String) {
+        let p = palette();
+        ui.horizontal(|ui| {
+            ui.add_space(GUTTER);
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut self.zone_query)
+                    .hint_text("Type a city, such as Tokyo")
+                    .desired_width(f32::INFINITY)
+                    .font(Role::Body.font(size::MD))
+                    .margin(egui::Margin { left: 26, right: 8, top: 5, bottom: 5 }),
+            );
+            widgets::paint_icon(ui, pos2(field.rect.left() + 14.0, field.rect.center().y), Icon::Search, p.text_dim);
+        });
+        let query = self.zone_query.trim().to_lowercase().replace(' ', "_");
+        let mut options: Vec<(String, String)> = Vec::new();
+        if value != SYSTEM_ZONE {
+            options.push((SYSTEM_ZONE.to_string(), "This computer's time zone".to_string()));
+        }
+        if !query.is_empty() {
+            let zones = self.zones.get_or_insert_with(crate::format::zone_names);
+            options.extend(
+                zones
+                    .iter()
+                    .filter(|z| z.to_lowercase().contains(&query))
+                    .take(ZONE_MATCHES)
+                    .map(|z| (z.clone(), z.replace('_', " "))),
+            );
+            if options.len() <= usize::from(value != SYSTEM_ZONE) {
+                ui.horizontal(|ui| {
+                    ui.add_space(GUTTER);
+                    ui.label(RichText::new("No zone matches.").font(Role::Body.font(size::SM)).color(p.text_dim));
                 });
             }
-        });
-        ui.add(
-            egui::TextEdit::singleline(&mut self.zone_query)
-                .hint_text("Find a zone: a city such as Tokyo")
-                .desired_width(f32::INFINITY)
-                .font(Role::Body.font(size::MD))
-                .margin(vec2(8.0, 5.0)),
-        );
-        let query = self.zone_query.trim().to_lowercase().replace(' ', "_");
-        if query.is_empty() {
-            return;
-        }
-        let zones = self.zones.get_or_insert_with(crate::format::zone_names);
-        let matches: Vec<&String> =
-            zones.iter().filter(|z| z.to_lowercase().contains(&query)).take(ZONE_MATCHES).collect();
-        if matches.is_empty() {
-            ui.label(RichText::new("No zone matches.").font(Role::Body.font(size::SM)).color(p.text_dim));
         }
         let mut picked = None;
-        for zone in matches {
-            let row = ui.add(
-                egui::Label::new(RichText::new(zone.replace('_', " ")).font(Role::Body.font(size::MD)).color(p.text))
-                    .sense(Sense::click()),
-            );
-            if row.hovered() {
-                ui.painter()
-                    .line_segment([row.rect.left_bottom(), row.rect.right_bottom()], egui::Stroke::new(1.0, p.scale));
-            }
-            if row.clicked() {
-                picked = Some(zone.clone());
-            }
+        for (zone, label) in options {
+            ui.horizontal(|ui| {
+                ui.add_space(GUTTER);
+                let width = ui.available_width();
+                let (rect, response) = ui.allocate_exact_size(vec2(width, CONTROL_HEIGHT), Sense::click());
+                if response.hovered() {
+                    ui.painter().rect_filled(rect, 0.0, p.surface_hover);
+                }
+                ui.painter().text(
+                    pos2(rect.left() + 8.0, rect.center().y),
+                    Align2::LEFT_CENTER,
+                    label,
+                    Role::Body.font(size::MD),
+                    if response.hovered() { p.text } else { p.text_dim },
+                );
+                if response.clicked() {
+                    picked = Some(zone.clone());
+                }
+            });
         }
         if let Some(zone) = picked {
             *value = zone;
+            self.zone_open = false;
             self.zone_query.clear();
         }
+        ui.add_space(4.0);
+    }
+}
+
+/// The last part of a zone's name, as a place: "Asia/Kolkata" → "Kolkata".
+fn city(zone: &str) -> String {
+    zone.rsplit('/').next().unwrap_or(zone).replace('_', " ")
+}
+
+/// True for numbers shown with a slider: short ranges, not coordinates.
+fn graduated(n: &NumberSpec) -> bool {
+    (n.max - n.min) / n.step <= 400.0 && !matches!(n.unit, Unit::Latitude | Unit::Longitude | Unit::Height)
+}
+
+/// The width a segmented control of these options would take.
+fn segmented_width(ui: &Ui, options: &[(&str, &str)]) -> f32 {
+    let font = Role::Body.font(size::MD);
+    options
+        .iter()
+        .map(|(_, label)| {
+            ui.painter().layout_no_wrap((*label).to_string(), font.clone(), palette().text).size().x + 20.0
+        })
+        .sum()
+}
+
+/// A number field. Heights follow the profile's units; fractions show as
+/// percentages.
+fn number_field(ui: &mut Ui, n: &NumberSpec, x: &mut f64, units: Units, width: f32) {
+    let (factor, suffix) = match n.unit {
+        Unit::Height if units == Units::Imperial => (1.0 / 0.3048, " ft"),
+        Unit::Height => (1.0, " m"),
+        Unit::Percent => (100.0, "%"),
+        Unit::Times => (1.0, "×"),
+        Unit::Degrees | Unit::Latitude | Unit::Longitude => (1.0, "°"),
+        Unit::Years => (1.0, " years"),
+        Unit::Magnitude | Unit::None => (1.0, ""),
+    };
+    let mut shown = *x * factor;
+    let decimals = if factor == 100.0 { n.decimals.saturating_sub(2) } else { n.decimals };
+    let field = ui.add_sized(
+        [width, CONTROL_HEIGHT],
+        egui::DragValue::new(&mut shown)
+            .range(n.min * factor..=n.max * factor)
+            .speed(n.step * factor)
+            .fixed_decimals(decimals)
+            .suffix(suffix),
+    );
+    if field.changed() {
+        *x = (shown / factor).clamp(n.min, n.max);
     }
 }
 
 /// A short line with a state square.
 fn notice(ui: &mut Ui, state: State, text: &str) {
     ui.horizontal_wrapped(|ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(12.0, 16.0), Sense::hover());
+        ui.add_space(GUTTER);
+        let (rect, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
         widgets::state_square(ui, rect.center(), state);
-        ui.label(RichText::new(text).font(Role::Body.font(size::SM)).color(ALIDADE.text));
+        ui.label(RichText::new(text).font(Role::Body.font(size::SM)).color(palette().text));
     });
 }
 
@@ -332,7 +584,7 @@ fn describe_default(spec: &Spec) -> String {
             options.iter().find(|(k, _)| *k == t).map_or(t.clone(), |(_, label)| (*label).to_string())
         }
         (Value::Text(t), _) if t.is_empty() => "empty".into(),
-        (Value::Text(t), _) if t == SYSTEM_ZONE => "the system's zone".into(),
+        (Value::Text(t), _) if t == SYSTEM_ZONE => "this computer's time zone".into(),
         (Value::Text(t), _) => t,
         (Value::Number(x), Kind::Number(n)) if n.optional.is_some() && x == 0.0 => {
             n.optional.map_or(String::new(), |o| o.unset.to_lowercase())
@@ -342,148 +594,50 @@ fn describe_default(spec: &Spec) -> String {
     }
 }
 
-/// A number: a graduated scale where the range is short enough to read
-/// along one, and a field for typing it exactly. Heights follow the
-/// profile's units; fractions show as percentages.
-fn number(ui: &mut Ui, spec: &Spec, n: &NumberSpec, x: &mut f64, units: Units) {
-    let p = ALIDADE;
-    if let Some(optional) = n.optional
-        && *x == 0.0
-    {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(optional.unset).font(Role::Body.font(size::MD)).color(p.text));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::key(ui, "Give a value", false).clicked() {
-                    *x = optional.initial;
-                }
-            });
-        });
-        return;
-    }
-    let (factor, suffix) = match n.unit {
-        Unit::Height if units == Units::Imperial => (1.0 / 0.3048, " ft"),
-        Unit::Height => (1.0, " m"),
-        Unit::Percent => (100.0, "%"),
-        Unit::Times => (1.0, "×"),
-        Unit::Degrees | Unit::Latitude | Unit::Longitude => (1.0, "°"),
-        Unit::Years => (1.0, " years"),
-        Unit::Magnitude | Unit::None => (1.0, ""),
-    };
-    let steps = (n.max - n.min) / n.step;
-    let graduated = steps <= 400.0 && !matches!(n.unit, Unit::Latitude | Unit::Longitude | Unit::Height);
-    ui.horizontal(|ui| {
-        if graduated {
-            let major = major_step(n.max - n.min);
-            // Room for the field, and for the Clear key if there is one.
-            let beside = if n.optional.is_some() { 160.0 } else { 90.0 };
-            widgets::scale(ui, x, n.min, n.max, n.step, major, beside).on_hover_text(spec.help);
-        }
-        let mut shown = *x * factor;
-        let decimals = if factor == 100.0 { n.decimals.saturating_sub(2) } else { n.decimals };
-        let field = ui.add(
-            egui::DragValue::new(&mut shown)
-                .range(n.min * factor..=n.max * factor)
-                .speed(n.step * factor)
-                .fixed_decimals(decimals)
-                .suffix(suffix),
-        );
-        if field.changed() {
-            *x = (shown / factor).clamp(n.min, n.max);
-        }
-        if let Some(optional) = n.optional
-            && widgets::key(ui, "Clear", false).on_hover_text(optional.unset).clicked()
-        {
-            *x = 0.0;
-        }
-    });
-    if let Some(describe) = n.describe {
-        ui.label(RichText::new(describe(*x)).font(Role::Body.font(size::SM)).color(p.text));
-    }
-}
-
-/// A tick interval giving four to ten major ticks across `span`.
-fn major_step(span: f64) -> f64 {
-    let raw = span / 6.0;
-    let magnitude = 10f64.powf(raw.log10().floor());
-    let nice = [1.0, 2.0, 2.5, 5.0, 10.0].into_iter().find(|m| m * magnitude >= raw).unwrap_or(10.0);
-    nice * magnitude
-}
-
-/// A choice: a row of keys when the labels are short, else a list.
-fn choice(ui: &mut Ui, spec: &Spec, options: &'static [(&'static str, &'static str)], value: &mut String) {
-    let p = ALIDADE;
-    let chars: usize = options.iter().map(|(_, l)| l.chars().count()).sum();
-    if chars <= KEYS_MAX_CHARS {
-        ui.horizontal_wrapped(|ui| {
-            for (key, label) in options {
-                if widgets::key(ui, label, value == key).clicked() {
-                    *value = (*key).to_string();
-                }
-            }
-        });
-    } else {
-        let selected = options.iter().find(|(k, _)| k == value).map_or(value.as_str(), |(_, l)| l);
-        egui::ComboBox::from_id_salt(spec.path())
-            .selected_text(RichText::new(selected).font(Role::Body.font(size::MD)).color(p.text))
-            .width(ui.available_width().min(260.0))
-            .show_ui(ui, |ui| {
-                for (key, label) in options {
-                    let picked = value == key;
-                    let text = RichText::new(*label).font(Role::Body.font(size::MD)).color(p.text);
-                    if ui.add(egui::Button::selectable(picked, text)).clicked() {
-                        *value = (*key).to_string();
-                    }
-                }
-            });
-    }
-}
-
-/// The panel's plate, for callers that draw it themselves.
-pub fn plate(rect: egui::Rect) -> egui::Shape {
-    widgets::plate(rect, PANEL_CHAMFER, ALIDADE.surface, ALIDADE.rule)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn tick_steps_are_round() {
-        assert_eq!(major_step(8.0), 2.0);
-        assert_eq!(major_step(95.0), 20.0);
-        assert_eq!(major_step(3.75), 1.0);
-        assert_eq!(major_step(199.0), 50.0);
+    fn zone_names_read_as_places() {
+        assert_eq!(city("Asia/Kolkata"), "Kolkata");
+        assert_eq!(city("America/Argentina/Buenos_Aires"), "Buenos Aires");
+        assert_eq!(city("UTC"), "UTC");
     }
 
-    /// Runs the panel for a frame with every section showing, for each
-    /// experience level, and checks it reacts to a search.
+    /// Runs the panel for a few frames on each tab, at each experience
+    /// level and while searching, and checks drawing changes nothing.
     #[test]
     fn the_panel_draws_every_setting() {
         let ctx = egui::Context::default();
-        crate::theme::install(&ctx, true);
+        crate::theme::install(&ctx, crate::theme::NIGHT, true);
         for experience in [Experience::Beginner, Experience::Expert] {
-            let mut settings = Settings::default();
-            settings.profile.you.experience = experience;
-            settings.profile.you.age = 40;
-            let mut panel = SettingsPanel { open: true, ..Default::default() };
-            let cx = PanelContext {
-                problems: &["config.toml: display.sparkle is not a setting Hipparchus knows; ignored".into()],
-                folder: "C:\\Users\\someone\\AppData\\Roaming\\Hipparchus",
-                save_error: None,
-                system_zone: Some("Europe/London"),
-            };
-            for _ in 0..2 {
-                let input = egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 4000.0))),
-                    ..Default::default()
+            for (tab, query) in [(Tab::Profile, ""), (Tab::Display, ""), (Tab::Profile, "zone")] {
+                let mut settings = Settings::default();
+                settings.profile.you.experience = experience;
+                settings.profile.you.age = 40;
+                let mut panel =
+                    SettingsPanel { open: true, tab, query: query.into(), zone_open: true, ..Default::default() };
+                let cx = PanelContext {
+                    problems: &["config.toml: display.sparkle is not a setting Hipparchus knows; ignored".into()],
+                    folder: "C:\\Users\\someone\\AppData\\Roaming\\Hipparchus",
+                    save_error: Some("disk full"),
+                    system_zone: Some("Europe/London"),
                 };
-                let mut output = ctx.run_ui(input, |ui| {
-                    panel.show(ui, &mut settings, &cx);
-                });
-                output.textures_delta.clear();
+                let before = settings.clone();
+                for _ in 0..2 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 4000.0))),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        panel.show(ui, &mut settings, &cx);
+                    });
+                    output.textures_delta.clear();
+                }
+                assert!(panel.open);
+                assert_eq!(settings, before, "drawing changes nothing");
             }
-            assert!(panel.open);
-            assert_eq!(settings.profile.you.experience, experience, "drawing changes nothing");
         }
     }
 }

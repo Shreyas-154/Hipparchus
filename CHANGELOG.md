@@ -33,8 +33,11 @@ follow [Semantic Versioning](https://semver.org/).
   imperial units. Local times follow the time zone database, with
   daylight saving, for any zone or the computer's own.
 - The interface layer: egui, drawn over the sky by the app's own wgpu
-  painter, with the Alidade theme, chamfered keys, toggles shown by
-  shape, graduated scales, a top strip and a site nameplate (place,
+  painter. The settings panel has a tab for the profile and one for the
+  display, a search across both, one row per setting (name left, control
+  right, sliders beneath their values), switches, segmented choices, and
+  a dot beside each changed setting that puts it back when clicked. Also
+  a top strip and a site nameplate (place,
   coordinates, local date and time, and notes while an option that changes
   accuracy is on).
 - Bundled fonts: Marcellus SC, Archivo (fixed 80% and 100% width cuts,
@@ -45,8 +48,13 @@ follow [Semantic Versioning](https://semver.org/).
   before it is next written, and writing keeps the user's comments and
   layout. A fuzz target checks that writing then reading always gives back
   what was written.
-- `--ui` includes the interface in a screenshot; `--open settings` starts
-  with the settings panel open.
+- Five colour themes for the interface (Settings, Display, Colours):
+  Night (the logo's navy, white and gold, the default), Midnight (a
+  deeper blue that continues the sky), Aurora (blue-black and teal),
+  Graphite (grey and brass) and Alidade (the first brass design). Each
+  passes the contrast rules for every surface it is drawn on.
+- `--ui` includes the interface in a screenshot; `--open profile` or
+  `--open display` starts with settings open at that tab.
 - The 88 constellations with figures made for Hipparchus
   (`data/constellations.tsv`): written as Bayer and Flamsteed designations,
   turned into HIP numbers by the pipeline, which refuses any star outside

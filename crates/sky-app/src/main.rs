@@ -37,7 +37,8 @@ usage: hipparchus [options]
   --show <list>         comma-separated: ground, figures, boundaries,
                         altaz, eq, refraction, atmosphere; prefix an item
                         with no- to turn it off
-  --open settings       start with the settings panel open
+  --open <tab>          start with settings open at a tab: profile or
+                        display (settings means profile)
   --screenshot <file>   render one frame to a PNG and exit
   --ui                  include the interface in the screenshot
   --size <W>x<H>        screenshot size (default 1600x1000)
@@ -72,7 +73,7 @@ struct Args {
     show: Vec<(String, bool)>,
     screenshot: Option<PathBuf>,
     ui: bool,
-    open_settings: bool,
+    open_settings: Option<sky_ui::panel::Tab>,
     size: Option<(u32, u32)>,
     data_dir: Option<PathBuf>,
     reset_ui: bool,
@@ -111,8 +112,9 @@ fn parse_args() -> Result<Option<Args>> {
             "--screenshot" => args.screenshot = Some(value()?.into()),
             "--ui" => args.ui = true,
             "--open" => match value()?.as_str() {
-                "settings" => args.open_settings = true,
-                other => bail!("--open: unknown panel '{other}' (try settings)"),
+                "settings" | "profile" => args.open_settings = Some(sky_ui::panel::Tab::Profile),
+                "display" => args.open_settings = Some(sky_ui::panel::Tab::Display),
+                other => bail!("--open: unknown tab '{other}' (try profile or display)"),
             },
             "--size" => {
                 let v = value()?;
@@ -213,7 +215,10 @@ fn run() -> Result<()> {
     }
 
     let mut interface = interface::Interface::new(&config_dir, loaded.problems.clone());
-    interface.panel.open = args.open_settings;
+    if let Some(tab) = args.open_settings {
+        interface.panel.open = true;
+        interface.panel.tab = tab;
+    }
     match &args.screenshot {
         Some(path) => {
             let ui = args.ui.then_some(&mut interface);

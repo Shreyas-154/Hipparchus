@@ -35,8 +35,9 @@ pub struct Interface {
     system_zone: Option<String>,
     mark: Option<(egui::TextureHandle, f32)>,
     notice: Option<(String, Instant)>,
-    /// The reduced-motion setting the theme was last installed with.
-    reduced_motion: Option<bool>,
+    /// The colours and reduced-motion setting the theme was last
+    /// installed with.
+    installed: Option<(sky_ui::settings::Colours, bool)>,
     zoom: f32,
 }
 
@@ -53,7 +54,7 @@ impl Interface {
             system_zone: sky_ui::format::Zone::from_setting(sky_ui::settings::SYSTEM_ZONE).name().map(str::to_string),
             mark: None,
             notice: None,
-            reduced_motion: None,
+            installed: None,
             zoom: 1.0,
         }
     }
@@ -76,10 +77,11 @@ impl Interface {
 
     /// Runs one frame of the interface. Edits go straight into `settings`.
     pub fn run(&mut self, input: egui::RawInput, settings: &mut Settings, site: &Site) -> (egui::FullOutput, Actions) {
-        let reduced = settings.interface.reduced_motion;
-        if self.reduced_motion != Some(reduced) {
-            sky_ui::theme::install(&self.ctx, reduced);
-            self.reduced_motion = Some(reduced);
+        let wanted = (settings.interface.colours, settings.interface.reduced_motion);
+        if self.installed != Some(wanted) {
+            let palette = sky_ui::theme::Palette::by_name(wanted.0.key()).unwrap_or(sky_ui::theme::NIGHT);
+            sky_ui::theme::install(&self.ctx, palette, wanted.1);
+            self.installed = Some(wanted);
         }
         let zoom = settings.interface.scale.factor().unwrap_or(1.0);
         if zoom != self.zoom {

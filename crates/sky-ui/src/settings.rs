@@ -103,6 +103,17 @@ choice!(
     } default System
 );
 
+choice!(
+    /// The interface's colours; the names match `theme::PALETTES`.
+    Colours {
+        Night = "night": "Night",
+        Midnight = "midnight": "Midnight",
+        Aurora = "aurora": "Aurora",
+        Graphite = "graphite": "Graphite",
+        Alidade = "alidade": "Alidade",
+    } default Night
+);
+
 impl InterfaceScale {
     /// The zoom on top of the system's scale; None to follow the system.
     pub fn factor(self) -> Option<f32> {
@@ -240,6 +251,7 @@ impl Default for StartView {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Interface {
+    pub colours: Colours,
     pub scale: InterfaceScale,
     pub reduced_motion: bool,
 }
@@ -623,7 +635,7 @@ pub static SPECS: &[Spec] = &[
          measured it, for example by counting the stars inside a known triangle. When given, \
          it replaces the Bortle class and your age. The file writes 0 for not given.",
         Kind::Number(NumberSpec { min: 2.0, max: 8.0, step: 0.1, decimals: 1, unit: Unit::Magnitude,
-            optional: Some(Optional { unset: "Use the Bortle class", initial: 6.0 }), describe: None }),
+            optional: Some(Optional { unset: "Not measured", initial: 6.0 }), describe: None }),
         f64 profile.sky.limit),
     spec!(Formats."clock", "Clock",
         "How times of day are written.",
@@ -682,6 +694,11 @@ pub static SPECS: &[Spec] = &[
     spec!(View."fov", "Field of view",
         "How much sky the starting view shows, top to bottom.",
         number(1.0, 200.0, 1.0, 1, Unit::Degrees), f64 view.fov),
+    spec!(Interface."colours", "Colours",
+        "The colours of panels and keys. Night takes the logo's navy, white and gold; Midnight \
+         is a deeper blue that continues the night sky; Aurora is blue-black with teal; Graphite \
+         is neutral grey with brass; Alidade is the first brass design.",
+        choice Colours, interface.colours),
     spec!(Interface."scale", "Interface size",
         "Size of text and controls. System follows this computer's display scaling.",
         choice InterfaceScale, interface.scale),

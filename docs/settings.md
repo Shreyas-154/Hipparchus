@@ -89,5 +89,6 @@ defaults and leaves the profile alone.
 
 | Setting | Default | Values | What it does |
 |---|---|---|---|
+| `colours` Colours | `"night"` | `"night"` (Night), `"midnight"` (Midnight), `"aurora"` (Aurora), `"graphite"` (Graphite), `"alidade"` (Alidade) | The colours of panels and keys. Night takes the logo's navy, white and gold; Midnight is a deeper blue that continues the night sky; Aurora is blue-black with teal; Graphite is neutral grey with brass; Alidade is the first brass design. |
 | `scale` Interface size | `"system"` | `"system"` (System), `"75"` (75%), `"90"` (90%), `"100"` (100%), `"110"` (110%), `"125"` (125%), `"150"` (150%), `"175"` (175%), `"200"` (200%) | Size of text and controls. System follows this computer's display scaling. |
 | `reduced_motion` Reduced motion | `false` | `true` or `false` | Interface changes happen at once instead of easing in. |

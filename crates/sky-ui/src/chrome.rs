@@ -4,7 +4,7 @@
 //! The frame around the sky: the top strip and the site nameplate
 //! (DESIGN.md section 3).
 
-use crate::theme::{ALIDADE, PANEL_CHAMFER, Role, size};
+use crate::theme::{PANEL_CHAMFER, Role, palette, size};
 use crate::widgets::{self, State};
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
@@ -20,10 +20,10 @@ pub struct StripResponse {
     pub toggle_settings: bool,
 }
 
-/// The top strip: the mark at the left, the settings key at the right.
-/// Mode keys and search join it as they are built.
+/// The top strip: the mark and name at the left, the settings key at the
+/// right. Mode keys and search join it as they are built.
 pub fn top_strip(ui: &mut Ui, mark: Option<&egui::TextureHandle>, settings_open: bool) -> StripResponse {
-    let p = ALIDADE;
+    let p = palette();
     let mut out = StripResponse::default();
     let frame = egui::Frame::new().fill(p.surface).inner_margin(egui::Margin::symmetric(12, 4));
     egui::Panel::top("top strip").exact_size(STRIP_HEIGHT).frame(frame).show_separator_line(false).show(ui, |ui| {
@@ -36,6 +36,8 @@ pub fn top_strip(ui: &mut Ui, mark: Option<&egui::TextureHandle>, settings_open:
             if let Some(mark) = mark {
                 ui.add(egui::Image::new((mark.id(), vec2(20.0, 20.0)))).on_hover_text("Hipparchus");
             }
+            ui.add_space(2.0);
+            ui.label(egui::RichText::new("Hipparchus").font(Role::Display.font(size::LG)).color(p.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let key = widgets::key(ui, "Settings", settings_open).on_hover_text("Settings and profile (Ctrl+,)");
                 out.toggle_settings = key.clicked();
@@ -69,7 +71,7 @@ pub struct Site {
 
 /// The site nameplate, top left: place, coordinates, local date and time.
 pub fn site_nameplate(ui: &mut Ui, top: f32, site: &Site) {
-    let p = ALIDADE;
+    let p = palette();
     let origin = pos2(ui.max_rect().left() + INSET, top + INSET);
     egui::Area::new(egui::Id::unique("site nameplate"))
         .fixed_pos(origin)
@@ -79,23 +81,23 @@ pub fn site_nameplate(ui: &mut Ui, top: f32, site: &Site) {
             // A place for the plate, filled once the contents' size is known.
             let behind = ui.painter().add(egui::Shape::Noop);
             let inner = egui::Frame::new()
-                .inner_margin(egui::Margin { left: 14, right: 14, top: 10, bottom: 10 })
+                .inner_margin(egui::Margin { left: 14, right: 16, top: 10, bottom: 11 })
                 .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing = vec2(8.0, 2.0);
-                    ui.set_min_width(220.0);
+                    ui.spacing_mut().item_spacing = vec2(6.0, 1.0);
+                    ui.set_min_width(200.0);
                     ui.label(egui::RichText::new(&site.place).font(Role::Display.font(size::LG)).color(p.text));
                     ui.label(
                         egui::RichText::new(format!("{}   {}", site.coordinates, site.height))
-                            .font(Role::Data.font(size::SM))
+                            .font(Role::Data.font(size::XS))
                             .color(p.text_dim),
                     );
-                    ui.add_space(4.0);
+                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&site.time).font(Role::Data.font(size::XL)).color(p.text));
+                        ui.label(egui::RichText::new(&site.time).font(Role::Data.font(22.0)).color(p.text));
                         ui.label(egui::RichText::new(&site.zone).font(Role::Ui.font(size::SM)).color(p.text_dim));
                     });
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&site.date).font(Role::Data.font(size::MD)).color(p.text));
+                        ui.label(egui::RichText::new(&site.date).font(Role::Data.font(size::MD)).color(p.text_dim));
                         if let Some(rate) = &site.rate {
                             ui.label(egui::RichText::new(rate).font(Role::Data.font(size::SM)).color(p.now));
                         }
@@ -104,23 +106,24 @@ pub fn site_nameplate(ui: &mut Ui, top: f32, site: &Site) {
                         ui.horizontal(|ui| {
                             let (rect, _) = ui.allocate_exact_size(vec2(12.0, 16.0), Sense::hover());
                             widgets::state_square(ui, rect.center(), State::Caution);
-                            ui.label(egui::RichText::new(note).font(Role::Ui.font(size::SM)).color(p.text));
+                            ui.label(egui::RichText::new(note).font(Role::Body.font(size::SM)).color(p.text));
                         });
                     }
                 });
-            ui.painter().set(behind, widgets::plate(inner.response.rect, PANEL_CHAMFER, p.surface, p.rule));
+            let rect = inner.response.rect;
+            ui.painter().set(behind, widgets::plate(rect, PANEL_CHAMFER, p.surface, p.rule));
             inner.response.on_hover_text(&site.detail);
         });
 }
 
-/// A dim one-line message near the bottom of the sky, for notices such as
+/// A one-line message near the bottom of the sky, for notices such as
 /// "Saved the screenshot".
 pub fn notice(ui: &mut Ui, text: &str) {
-    let p = ALIDADE;
+    let p = palette();
     let rect: Rect = ui.max_rect();
-    let at = pos2(rect.center().x, rect.bottom() - 24.0);
-    let galley = ui.painter().layout_no_wrap(text.to_string(), Role::Ui.font(size::SM), p.text);
-    let plate = Rect::from_center_size(at, galley.size() + vec2(24.0, 12.0));
-    ui.painter().add(widgets::plate(plate, 5.0, p.surface, p.rule));
-    ui.painter().text(at, Align2::CENTER_CENTER, text, Role::Ui.font(size::SM), p.text);
+    let at = pos2(rect.center().x, rect.bottom() - 28.0);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), Role::Body.font(size::MD), p.text);
+    let plate = Rect::from_center_size(at, galley.size() + vec2(28.0, 14.0));
+    ui.painter().add(widgets::plate(plate, 4.0, p.surface, p.rule));
+    ui.painter().text(at, Align2::CENTER_CENTER, text, Role::Body.font(size::MD), p.text);
 }

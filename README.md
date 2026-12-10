@@ -111,8 +111,9 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
   numbers and J2000 places); and how times, dates, angles and units are
   written. All of it is kept in two plain files, described in
   [docs/settings.md](docs/settings.md).
-- The interface's own typefaces (Marcellus SC, Archivo), the Alidade
-  theme, a top strip and a site nameplate with the local date and time.
+- The interface's own typefaces (Marcellus SC, Archivo), five colour
+  themes (Night, Midnight, Aurora, Graphite, Alidade), a top strip and a
+  site nameplate with the local date and time.
 - Rendering to PNG from the command line, with or without the interface.
 
 **v0.1, core sky** (in progress)
