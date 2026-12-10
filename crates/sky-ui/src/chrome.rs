@@ -4,6 +4,7 @@
 //! The frame around the sky: the top strip and the site nameplate
 //! (DESIGN.md section 3).
 
+use crate::panel::{FIND_HELP, LocationStatus};
 use crate::theme::{PANEL_CHAMFER, Role, palette, size};
 use crate::widgets::{self, State};
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -126,4 +127,83 @@ pub fn notice(ui: &mut Ui, text: &str) {
     let plate = Rect::from_center_size(at, galley.size() + vec2(28.0, 14.0));
     ui.painter().add(widgets::plate(plate, 4.0, p.surface, p.rule));
     ui.painter().text(at, Align2::CENTER_CENTER, text, Role::Body.font(size::MD), p.text);
+}
+
+/// What the first-run offer reports back.
+#[derive(Debug, Default)]
+pub struct OfferResponse {
+    /// Find the computer's location.
+    pub find: bool,
+    /// Not now: do not offer again.
+    pub dismiss: bool,
+    /// Open Windows' location settings.
+    pub open_settings: bool,
+}
+
+/// On the first start, an offer at the top of the sky to show it from
+/// where the computer is.
+pub fn location_offer(ui: &mut Ui, status: &LocationStatus) -> OfferResponse {
+    let p = palette();
+    let mut out = OfferResponse::default();
+    egui::Area::new(egui::Id::unique("location offer"))
+        .anchor(egui::Align2::CENTER_TOP, vec2(0.0, STRIP_HEIGHT + 16.0))
+        .order(egui::Order::Middle)
+        .fade_in(false)
+        .show(ui.ctx(), |ui| {
+            let behind = ui.painter().add(egui::Shape::Noop);
+            let inner = egui::Frame::new().inner_margin(egui::Margin::symmetric(18, 14)).show(ui, |ui| {
+                ui.set_width(380.0);
+                ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+                ui.label(
+                    egui::RichText::new("See the sky from where you are")
+                        .font(Role::Display.font(size::LG))
+                        .color(p.text),
+                );
+                ui.add(
+                    egui::Label::new(egui::RichText::new(FIND_HELP).font(Role::Body.font(size::SM)).color(p.text_dim))
+                        .wrap(),
+                );
+                match status {
+                    LocationStatus::Failed { text, .. } => {
+                        ui.horizontal_top(|ui| {
+                            let (rect, _) = ui.allocate_exact_size(vec2(12.0, 16.0), Sense::hover());
+                            widgets::state_square(ui, rect.center(), State::NoGo);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(text).font(Role::Body.font(size::SM)).color(p.text),
+                                )
+                                .wrap(),
+                            );
+                        });
+                    }
+                    LocationStatus::Unsupported => {
+                        ui.label(
+                            egui::RichText::new("This works on Windows only for now; set your place in Settings.")
+                                .font(Role::Body.font(size::SM))
+                                .color(p.text),
+                        );
+                    }
+                    _ => {}
+                }
+                ui.add_space(2.0);
+                ui.horizontal(|ui| {
+                    let finding = *status == LocationStatus::Finding;
+                    let label = if finding { "Finding\u{2026}" } else { "Find my location" };
+                    let usable = !finding && *status != LocationStatus::Unsupported;
+                    if ui.add_enabled_ui(usable, |ui| widgets::key(ui, label, true)).inner.clicked() {
+                        out.find = true;
+                    }
+                    if matches!(status, LocationStatus::Failed { settings: true, .. })
+                        && widgets::text_button(ui, "Location settings").clicked()
+                    {
+                        out.open_settings = true;
+                    }
+                    if widgets::text_button(ui, "Not now").clicked() {
+                        out.dismiss = true;
+                    }
+                });
+            });
+            ui.painter().set(behind, widgets::plate(inner.response.rect, PANEL_CHAMFER, p.surface, p.rule));
+        });
+    out
 }

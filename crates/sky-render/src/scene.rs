@@ -23,6 +23,16 @@ pub const FLAG_BOUNDARIES: u32 = 32;
 /// What is shown on the sky.
 #[derive(Clone, Copy, Debug)]
 pub struct Toggles {
+    pub stars: bool,
+    /// Mercury to Neptune.
+    pub planets: bool,
+    pub sun_and_moon: bool,
+    pub star_names: bool,
+    pub constellation_names: bool,
+    /// Names of the Sun, Moon and planets.
+    pub planet_names: bool,
+    /// N, NE, E and so on along the horizon.
+    pub compass: bool,
     pub ground: bool,
     pub altaz_grid: bool,
     pub equatorial_grid: bool,
@@ -80,6 +90,14 @@ pub struct Scene<'a> {
 impl Scene<'_> {
     pub fn body(&self, body: Body) -> Option<&BodyView> {
         self.bodies.iter().find(|b| b.body() == body)
+    }
+
+    /// True if `body` is drawn. A hidden Sun or Moon still lights the sky.
+    pub fn shows(&self, body: Body) -> bool {
+        match body {
+            Body::Sun | Body::Moon => self.toggles.sun_and_moon,
+            _ => self.toggles.planets,
+        }
     }
 
     /// Julian years since the catalogue's epoch, for proper motion.
@@ -169,11 +187,11 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
     let proj = scene.projector(size);
     // The ring sits 14 px out from a star, and just outside a body's disc.
     let ring = match scene.selected {
-        Some(Selection::Star(i)) => scene.data.catalog.stars.get(i).map(|s| (proj.star_observed(s), 0.0)),
-        Some(Selection::Body(b)) => {
+        Some(Selection::Star(i)) if t.stars => scene.data.catalog.stars.get(i).map(|s| (proj.star_observed(s), 0.0)),
+        Some(Selection::Body(b)) if scene.shows(b) => {
             scene.body(b).map(|v| (v.observed, proj.angle_to_pixels(v.observed, v.angular_radius)))
         }
-        None => None,
+        _ => None,
     };
     if let Some((enu, disc_px)) = ring
         && let Some(px) = proj.enu_to_pixels(enu)
@@ -238,6 +256,7 @@ pub fn pick(scene: &Scene, size: (u32, u32), at: (f64, f64), radius: f64) -> Opt
     let body = scene
         .bodies
         .iter()
+        .filter(|v| scene.shows(v.body()))
         .filter(|v| !(scene.toggles.ground && v.observed.z < 0.0))
         .filter_map(|v| {
             let d = distance(proj.enu_to_pixels(v.observed)?);
@@ -249,6 +268,9 @@ pub fn pick(scene: &Scene, size: (u32, u32), at: (f64, f64), radius: f64) -> Opt
         return Some(Selection::Body(b));
     }
 
+    if !scene.toggles.stars {
+        return None;
+    }
     let limit = scene.camera.magnitude_limit() as f32;
     let mut best: Option<(f64, usize)> = None;
     for (i, star) in scene.data.catalog.stars.iter().enumerate() {

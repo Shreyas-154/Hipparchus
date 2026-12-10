@@ -17,6 +17,14 @@ use toml_edit::{DocumentMut, Item, Table};
 /// 0: config.toml before the profile existed, with an [observer] table.
 pub const FORMAT: i64 = 1;
 
+/// Settings that once existed. Read without complaint and dropped when
+/// the file is next written.
+const RETIRED: &[&str] = &["you.age"];
+
+fn retired(table: &str, key: &str) -> bool {
+    RETIRED.iter().any(|path| path.split_once('.') == Some((table, key)))
+}
+
 /// What reading a file found.
 #[derive(Debug, Default)]
 pub struct ReadReport {
@@ -83,8 +91,9 @@ pub fn read(kind: FileKind, text: &str, settings: &mut Settings) -> ReadReport {
             continue;
         };
         for (name, item) in table.iter() {
-            match SPECS.iter().find(|s| s.section == section && s.key == name) {
+            match SPECS.iter().find(|s| s.section.key() == section.key() && s.file() == kind && s.key == name) {
                 Some(spec) => apply(spec, item, settings, &mut report.problems),
+                None if retired(key, name) => {}
                 None => {
                     report.problems.push(format!("{file}: {key}.{name} is not a setting Hipparchus knows; ignored"))
                 }
@@ -175,10 +184,15 @@ pub fn write(kind: FileKind, base: Option<&str>, settings: &Settings) -> String 
     for section in Section::ALL.into_iter().filter(|s| s.file() == kind) {
         if !doc.get(section.key()).is_some_and(Item::is_table) {
             let mut table = Table::new();
-            table.decor_mut().set_prefix(format!("\n# {}\n", section.title()));
+            table.decor_mut().set_prefix(format!("\n# {}\n", section.table_title()));
             doc.insert(section.key(), Item::Table(table));
         }
         let Some(table) = doc.get_mut(section.key()).and_then(Item::as_table_mut) else { continue };
+        let gone: Vec<String> =
+            table.iter().map(|(k, _)| k.to_string()).filter(|k| retired(section.key(), k)).collect();
+        for key in gone {
+            table.remove(&key);
+        }
         for spec in SPECS.iter().filter(|s| s.section == section) {
             let wanted = (spec.get)(settings);
             match table.get_mut(spec.key) {
@@ -393,7 +407,8 @@ mod tests {
     fn fresh_files_round_trip() {
         let mut s = Settings::default();
         s.profile.you.name = "Ada \"the observer\"".into();
-        s.profile.you.age = 41;
+        s.profile.home.find_at_start = true;
+        s.sound.volume = 0.25;
         s.profile.home.latitude = -33.8568;
         s.profile.formats.clock = crate::settings::ClockStyle::H12;
         s.display.star_saturation = 0.35;
@@ -449,6 +464,16 @@ mod tests {
         ] {
             assert!(all.contains(words), "{words}: {all}");
         }
+    }
+
+    #[test]
+    fn retired_settings_are_dropped_quietly() {
+        let old = "[you]\nname = \"Ada\"\nage = 52   # no longer asked\nexperience = \"expert\"\n";
+        let (s, report) = read_new(FileKind::Profile, old);
+        assert!(report.problems.is_empty(), "{:?}", report.problems);
+        assert_eq!(s.profile.you.name, "Ada");
+        let text = write(FileKind::Profile, Some(old), &s);
+        assert!(!text.contains("age = ") && text.contains("experience = \"expert\""), "{text}");
     }
 
     #[test]

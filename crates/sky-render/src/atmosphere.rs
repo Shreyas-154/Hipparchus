@@ -428,7 +428,7 @@ mod tests {
         // Older eyes see less against the same sky; light pollution does
         // what twilight does.
         assert!((visible_limit(5.8, 0.05, -0.4) - (dusk - 0.4)).abs() < 1e-9);
-        let city = SkyQuality::from_bortle(8, None).zenith;
+        let city = SkyQuality::from_bortle(8).zenith;
         assert!(visible_limit(5.8, city, 0.0) < 4.5);
     }
 

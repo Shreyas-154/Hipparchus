@@ -27,24 +27,60 @@ const NUMBER: f32 = 84.0;
 /// Time zones listed for a search at once.
 const ZONE_MATCHES: usize = 8;
 
-/// The two tabs.
+/// The three tabs, in the order of how often each is needed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
+    /// What the sky shows.
     #[default]
+    Sky,
+    /// Where you are, your sky, you, and formats.
     Profile,
-    Display,
+    /// Sound and the interface.
+    App,
 }
 
 impl Tab {
-    const ALL: [(Tab, &'static str); 2] = [(Tab::Profile, "Profile"), (Tab::Display, "Display")];
+    const ALL: [(Tab, &'static str); 3] = [(Tab::Sky, "Sky"), (Tab::Profile, "Profile"), (Tab::App, "App")];
 
     fn sections(self) -> &'static [Section] {
         match self {
-            Tab::Profile => &[Section::You, Section::Home, Section::Sky, Section::Formats],
-            Tab::Display => &[Section::Display, Section::View, Section::Interface],
+            Tab::Sky => {
+                &[Section::Objects, Section::Names, Section::Lines, Section::Horizon, Section::Light, Section::View]
+            }
+            Tab::Profile => &[Section::Location, Section::YourSky, Section::You, Section::Formats],
+            Tab::App => &[Section::Sound, Section::Interface],
         }
     }
 }
+
+/// Where finding the computer's location has got to.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum LocationStatus {
+    #[default]
+    Idle,
+    Finding,
+    /// Found and applied; `rough` when Windows could only guess from the
+    /// internet address.
+    Found {
+        text: String,
+        rough: bool,
+    },
+    /// Not found; `settings` when Windows' location settings would fix it.
+    Failed {
+        text: String,
+        settings: bool,
+    },
+    /// This computer's system offers no location service Hipparchus uses.
+    Unsupported,
+}
+
+/// What finding your location does, for its key's tooltip.
+pub const FIND_HELP: &str = "Asks Windows where this computer is: by GPS if it has one, else by \
+     nearby Wi-Fi networks, else by its internet address. Windows may ask Microsoft's location \
+     service; Hipparchus sends nothing itself.";
+
+/// Words that bring the location finder up in a search.
+const FIND_WORDS: &str = "find my location detect gps wi-fi wifi where am i";
 
 /// The state the panel keeps between frames.
 #[derive(Default)]
@@ -68,6 +104,8 @@ pub struct PanelContext<'a> {
     pub save_error: Option<&'a str>,
     /// The time zone "system" stands for, to show beside it.
     pub system_zone: Option<&'a str>,
+    /// Where finding the computer's location has got to.
+    pub location: &'a LocationStatus,
 }
 
 /// What the user asked for that the panel cannot do itself.
@@ -75,6 +113,10 @@ pub struct PanelContext<'a> {
 pub struct PanelActions {
     /// Copy the current view into the starting view.
     pub use_current_view: bool,
+    /// Ask Windows where the computer is.
+    pub find_location: bool,
+    /// Open Windows' location settings.
+    pub open_location_settings: bool,
 }
 
 impl SettingsPanel {
@@ -142,9 +184,12 @@ impl SettingsPanel {
                 "Some values in the settings files could not be used; their defaults are in use:",
             );
             for problem in cx.problems {
-                ui.horizontal_wrapped(|ui| {
+                ui.horizontal_top(|ui| {
                     ui.add_space(GUTTER + 26.0);
-                    ui.label(RichText::new(problem).font(Role::Body.font(size::SM)).color(p.text_dim));
+                    ui.add(
+                        egui::Label::new(RichText::new(problem).font(Role::Body.font(size::SM)).color(p.text_dim))
+                            .wrap(),
+                    );
                 });
             }
         }
@@ -159,7 +204,10 @@ impl SettingsPanel {
             let mut first = true;
             for section in sections {
                 let specs: Vec<&Spec> = SPECS.iter().filter(|s| s.section == section && s.matches(&query)).collect();
-                if specs.is_empty() {
+                let finder_matches = section == Section::Location
+                    && !query.trim().is_empty()
+                    && FIND_WORDS.contains(query.trim().to_lowercase().as_str());
+                if specs.is_empty() && !finder_matches {
                     continue;
                 }
                 ui.add_space(if first { 8.0 } else { 18.0 });
@@ -169,6 +217,9 @@ impl SettingsPanel {
                     widgets::caption(ui, section.title());
                 });
                 ui.add_space(2.0);
+                if section == Section::Location && (query.trim().is_empty() || finder_matches) {
+                    finder(ui, cx.location, actions);
+                }
                 for spec in specs {
                     self.row(ui, spec, settings, cx, inline_help);
                 }
@@ -235,21 +286,27 @@ impl SettingsPanel {
         let y = ui.cursor().top();
         ui.painter().line_segment([pos2(full.left(), y), pos2(full.right(), y)], Stroke::new(1.0, p.rule));
         ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal_top(|ui| {
             ui.add_space(GUTTER);
-            ui.label(
-                RichText::new(format!("Saved as profile.toml and config.toml in {}", cx.folder))
-                    .font(Role::Body.font(size::SM))
-                    .color(p.text_dim),
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("Saved as profile.toml and config.toml in {}", cx.folder))
+                        .font(Role::Body.font(size::SM))
+                        .color(p.text_dim),
+                )
+                .wrap(),
             );
         });
         if self.confirm_reset {
-            ui.horizontal_wrapped(|ui| {
+            ui.horizontal_top(|ui| {
                 ui.add_space(GUTTER);
-                ui.label(
-                    RichText::new("Put every display setting back to its default? Your profile is kept.")
-                        .font(Role::Body.font(size::SM))
-                        .color(p.text),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new("Put every display setting back to its default? Your profile is kept.")
+                            .font(Role::Body.font(size::SM))
+                            .color(p.text),
+                    )
+                    .wrap(),
                 );
             });
             ui.horizontal(|ui| {
@@ -321,7 +378,7 @@ impl SettingsPanel {
         });
         self.beneath(ui, spec, &mut value, choice_inline);
         if inline_help {
-            ui.horizontal_wrapped(|ui| {
+            ui.horizontal_top(|ui| {
                 ui.add_space(GUTTER);
                 ui.add(
                     egui::Label::new(RichText::new(spec.help).font(Role::Body.font(size::SM)).color(p.text_dim)).wrap(),
@@ -518,6 +575,55 @@ impl SettingsPanel {
     }
 }
 
+/// The key that finds the computer's location, and what came of it.
+fn finder(ui: &mut Ui, status: &LocationStatus, actions: &mut PanelActions) {
+    let p = palette();
+    let finding = *status == LocationStatus::Finding;
+    let unsupported = *status == LocationStatus::Unsupported;
+    ui.horizontal(|ui| {
+        ui.add_space(GUTTER);
+        let label = if finding { "Finding\u{2026}" } else { "Find my location" };
+        let key = ui.add_enabled_ui(!finding && !unsupported, |ui| widgets::key(ui, label, false)).inner;
+        if key.on_hover_text(FIND_HELP).clicked() {
+            actions.find_location = true;
+        }
+    });
+    let line = |ui: &mut Ui, state: Option<State>, text: &str, colour| {
+        ui.horizontal_top(|ui| {
+            ui.add_space(GUTTER);
+            if let Some(state) = state {
+                let (rect, _) = ui.allocate_exact_size(vec2(12.0, 16.0), Sense::hover());
+                widgets::state_square(ui, rect.center(), state);
+            }
+            ui.add(egui::Label::new(RichText::new(text).font(Role::Body.font(size::SM)).color(colour)).wrap());
+        });
+    };
+    match status {
+        LocationStatus::Idle => {
+            line(ui, None, "Windows finds it by GPS or nearby Wi-Fi; Hipparchus sends nothing.", p.text_dim);
+        }
+        LocationStatus::Finding => line(ui, None, "Asking Windows where this computer is.", p.text_dim),
+        LocationStatus::Found { text, rough } => {
+            line(ui, Some(if *rough { State::Caution } else { State::Go }), text, p.text);
+        }
+        LocationStatus::Failed { text, settings } => {
+            line(ui, Some(State::NoGo), text, p.text);
+            if *settings {
+                ui.horizontal(|ui| {
+                    ui.add_space(GUTTER);
+                    if widgets::text_button(ui, "Open Windows location settings").clicked() {
+                        actions.open_location_settings = true;
+                    }
+                });
+            }
+        }
+        LocationStatus::Unsupported => {
+            line(ui, None, "Finding your location works on Windows only for now. Type your coordinates.", p.text_dim);
+        }
+    }
+    ui.add_space(6.0);
+}
+
 /// The last part of a zone's name, as a place: "Asia/Kolkata" → "Kolkata".
 fn city(zone: &str) -> String {
     zone.rsplit('/').next().unwrap_or(zone).replace('_', " ")
@@ -568,11 +674,11 @@ fn number_field(ui: &mut Ui, n: &NumberSpec, x: &mut f64, units: Units, width: f
 
 /// A short line with a state square.
 fn notice(ui: &mut Ui, state: State, text: &str) {
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal_top(|ui| {
         ui.add_space(GUTTER);
         let (rect, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
         widgets::state_square(ui, rect.center(), state);
-        ui.label(RichText::new(text).font(Role::Body.font(size::SM)).color(palette().text));
+        ui.add(egui::Label::new(RichText::new(text).font(Role::Body.font(size::SM)).color(palette().text)).wrap());
     });
 }
 
@@ -612,10 +718,20 @@ mod tests {
         let ctx = egui::Context::default();
         crate::theme::install(&ctx, crate::theme::NIGHT, true);
         for experience in [Experience::Beginner, Experience::Expert] {
-            for (tab, query) in [(Tab::Profile, ""), (Tab::Display, ""), (Tab::Profile, "zone")] {
+            let statuses = [
+                LocationStatus::Finding,
+                LocationStatus::Found { text: "Found within 35 m, by Wi-Fi.".into(), rough: false },
+                LocationStatus::Failed { text: "Location is off.".into(), settings: true },
+                LocationStatus::Unsupported,
+            ];
+            for (i, (tab, query)) in
+                [(Tab::Sky, ""), (Tab::Profile, ""), (Tab::App, ""), (Tab::Profile, "zone"), (Tab::Sky, "gps")]
+                    .into_iter()
+                    .enumerate()
+            {
                 let mut settings = Settings::default();
                 settings.profile.you.experience = experience;
-                settings.profile.you.age = 40;
+                settings.profile.sky.limit = 5.5;
                 let mut panel =
                     SettingsPanel { open: true, tab, query: query.into(), zone_open: true, ..Default::default() };
                 let cx = PanelContext {
@@ -623,6 +739,7 @@ mod tests {
                     folder: "C:\\Users\\someone\\AppData\\Roaming\\Hipparchus",
                     save_error: Some("disk full"),
                     system_zone: Some("Europe/London"),
+                    location: &statuses[i % statuses.len()],
                 };
                 let before = settings.clone();
                 for _ in 0..2 {

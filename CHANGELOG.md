@@ -17,14 +17,27 @@ follow [Semantic Versioning](https://semver.org/).
   setting is declared once, and the panel, its search, the files and
   `docs/settings.md` are made from that declaration.
 - A user profile, kept apart in `profile.toml` so `config.toml` can be
-  shared without it: name (written into screenshots as their author),
-  experience level, age, home site and time zone, sky quality, and
-  formats.
+  shared without it: location and time zone, sky quality, experience
+  level, name (written into screenshots as their author), and formats.
+- Find my location: asks Windows' location service where the computer
+  is (GPS if it has one, else nearby Wi-Fi, else the internet address)
+  and shows the sky from there, with how close the fix is and how it was
+  made; a rough fix from the internet address is said to be rough. Only
+  on request: the key in Settings, a one-time offer on the first start,
+  or the "find my location at start" setting (off by default).
+  Hipparchus sends nothing itself; the help says Windows may consult
+  Microsoft's location service.
+- Switches for what the sky shows: stars, planets, the Sun and Moon,
+  star, constellation and planet names, compass points, as well as the
+  figures, boundaries, grids, ground, daylight and refraction. A hidden
+  Sun or Moon still lights the sky.
+- Sound settings, ready for the background music: on by default, a
+  volume, and the M key to turn it off and on. The music itself is added
+  with its file.
 - Your sky and eyes: a Bortle class or the faintest star you can see
   overhead sets the brightness of the night sky, so light pollution glows
   (a warm tint) and hides faint stars by Schaefer's relation, as twilight
   does; bright stars keep half the brightness it would take from them.
-  Your age sets the eye's pupil (Schaefer 1990) and with it the limit.
 - Experience levels: Beginner names a magnitude fewer stars, gives plain
   readouts ("34° up in the SSE") and shows help under every setting;
   Expert names a magnitude more and adds J2000 places to readouts.
@@ -33,10 +46,11 @@ follow [Semantic Versioning](https://semver.org/).
   imperial units. Local times follow the time zone database, with
   daylight saving, for any zone or the computer's own.
 - The interface layer: egui, drawn over the sky by the app's own wgpu
-  painter. The settings panel has a tab for the profile and one for the
-  display, a search across both, one row per setting (name left, control
-  right, sliders beneath their values), switches, segmented choices, and
-  a dot beside each changed setting that puts it back when clicked. Also
+  painter. The settings panel has three tabs in the order of how often
+  each is needed (Sky, Profile, App), a search across all of them, one
+  row per setting (name left, control right, sliders beneath their
+  values), switches, segmented choices, and a dot beside each changed
+  setting that puts it back when clicked. Also
   a top strip and a site nameplate (place,
   coordinates, local date and time, and notes while an option that changes
   accuracy is on).
@@ -48,13 +62,13 @@ follow [Semantic Versioning](https://semver.org/).
   before it is next written, and writing keeps the user's comments and
   layout. A fuzz target checks that writing then reading always gives back
   what was written.
-- Five colour themes for the interface (Settings, Display, Colours):
-  Night (the logo's navy, white and gold, the default), Midnight (a
-  deeper blue that continues the sky), Aurora (blue-black and teal),
-  Graphite (grey and brass) and Alidade (the first brass design). Each
-  passes the contrast rules for every surface it is drawn on.
-- `--ui` includes the interface in a screenshot; `--open profile` or
-  `--open display` starts with settings open at that tab.
+- Five colour themes for the interface (Settings, App, Colours):
+  Midnight (deep blue that continues the sky, the default), Night (the
+  logo's navy, white and gold), Aurora (blue-black and teal), Graphite
+  (grey and brass) and Alidade (the first brass design). Each passes the
+  contrast rules for every surface it is drawn on.
+- `--ui` includes the interface in a screenshot; `--open sky`, `profile`
+  or `app` starts with settings open at that tab.
 - The 88 constellations with figures made for Hipparchus
   (`data/constellations.tsv`): written as Bayer and Flamsteed designations,
   turned into HIP numbers by the pipeline, which refuses any star outside

@@ -7,7 +7,7 @@
 
 use sky_ui::chrome::{self, STRIP_HEIGHT, Site};
 use sky_ui::egui;
-use sky_ui::panel::{PanelContext, SettingsPanel};
+use sky_ui::panel::{LocationStatus, PanelContext, SettingsPanel};
 use sky_ui::settings::Settings;
 use std::time::{Duration, Instant};
 
@@ -22,6 +22,12 @@ const NOTICE_TIME: Duration = Duration::from_secs(4);
 pub struct Actions {
     /// Copy the current view into the starting view.
     pub use_current_view: bool,
+    /// Ask Windows where the computer is.
+    pub find_location: bool,
+    /// Open Windows' location settings.
+    pub open_location_settings: bool,
+    /// The first-run offer was turned down.
+    pub dismiss_offer: bool,
 }
 
 pub struct Interface {
@@ -31,6 +37,10 @@ pub struct Interface {
     pub problems: Vec<String>,
     /// Why the last save failed, if it did.
     pub save_error: Option<String>,
+    /// Where finding the computer's location has got to.
+    pub location: LocationStatus,
+    /// Offer, at the top of the sky, to find the location (first run).
+    pub offer_location: bool,
     folder: String,
     system_zone: Option<String>,
     mark: Option<(egui::TextureHandle, f32)>,
@@ -50,6 +60,8 @@ impl Interface {
             panel: SettingsPanel::default(),
             problems,
             save_error: None,
+            location: if crate::location::SUPPORTED { LocationStatus::Idle } else { LocationStatus::Unsupported },
+            offer_location: false,
             folder: folder.display().to_string(),
             system_zone: sky_ui::format::Zone::from_setting(sky_ui::settings::SYSTEM_ZONE).name().map(str::to_string),
             mark: None,
@@ -79,7 +91,7 @@ impl Interface {
     pub fn run(&mut self, input: egui::RawInput, settings: &mut Settings, site: &Site) -> (egui::FullOutput, Actions) {
         let wanted = (settings.interface.colours, settings.interface.reduced_motion);
         if self.installed != Some(wanted) {
-            let palette = sky_ui::theme::Palette::by_name(wanted.0.key()).unwrap_or(sky_ui::theme::NIGHT);
+            let palette = sky_ui::theme::Palette::by_name(wanted.0.key()).unwrap_or(sky_ui::theme::MIDNIGHT);
             sky_ui::theme::install(&self.ctx, palette, wanted.1);
             self.installed = Some(wanted);
         }
@@ -105,10 +117,19 @@ impl Interface {
                 folder: &self.folder,
                 save_error: self.save_error.as_deref(),
                 system_zone: self.system_zone.as_deref(),
+                location: &self.location,
             };
             let panel = self.panel.show(ui, settings, &cx);
             actions.use_current_view = panel.use_current_view;
+            actions.find_location = panel.find_location;
+            actions.open_location_settings = panel.open_location_settings;
             chrome::site_nameplate(ui, STRIP_HEIGHT, site);
+            if self.offer_location {
+                let offer = chrome::location_offer(ui, &self.location);
+                actions.find_location |= offer.find;
+                actions.open_location_settings |= offer.open_settings;
+                actions.dismiss_offer = offer.dismiss;
+            }
             if let Some((text, _)) = &self.notice {
                 chrome::notice(ui, text);
             }

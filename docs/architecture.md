@@ -18,14 +18,16 @@ How Hipparchus is put together, and the rules that keep it that way.
 | `sky-ui` | interface: the settings and profile (declared once; files, panel and docs made from them), formats and time zones, the Alidade theme, widgets, top strip, site nameplate; later timeline, search, red mode | sky-core | part built |
 | `sky-plan` | tonight ranking, horizon, weather scoring, equipment, log | sky-core, sky-ephem, sky-catalog | placeholder |
 | `sky-net` | opt-in downloads with verification | nothing in the workspace | placeholder |
-| `sky-app` | the `hipparchus` program: window, input, the egui painter, saving settings, command line | everything | part built |
+| `sky-app` | the `hipparchus` program: window, input, the egui painter, saving settings, finding the location through Windows, command line | everything | part built |
 
 Rules:
 
 1. Lower parts never use higher ones. The maths never depends on drawing;
    drawing never depends on the interface; the app composes them.
 2. Only `sky-net` may open a network connection, and only when the user
-   asks. Nothing else links an HTTP client.
+   asks. Nothing else links an HTTP client. Finding the location asks
+   Windows' location service, which may consult Microsoft's; Hipparchus
+   opens no connection for it, and asks only when the user does.
 3. `sky-render` receives a `Scene` each frame (data, observer frame,
    camera, toggles, selection). It never reads app state directly.
 4. Library crates return typed errors (`thiserror`); only `sky-app` uses

@@ -74,8 +74,8 @@ pub const NIGHT: Palette = Palette {
     nogo: hex("#E2705B"),
 };
 
-/// Midnight: deep blue plates that continue the night sky, blue-white
-/// text and an ice-blue accent.
+/// Midnight, the default: deep blue plates that continue the night sky,
+/// blue-white text and an ice-blue accent.
 pub const MIDNIGHT: Palette = Palette {
     name: "midnight",
     sky_ground: hex("#07090F"),
@@ -151,7 +151,8 @@ pub const ALIDADE: Palette = Palette {
     nogo: hex("#CB5E42"),
 };
 
-pub const PALETTES: [Palette; 5] = [NIGHT, MIDNIGHT, AURORA, GRAPHITE, ALIDADE];
+/// Every palette; Midnight, the default, first.
+pub const PALETTES: [Palette; 5] = [MIDNIGHT, NIGHT, AURORA, GRAPHITE, ALIDADE];
 
 impl Palette {
     pub fn by_name(name: &str) -> Option<Palette> {
@@ -159,7 +160,7 @@ impl Palette {
     }
 }
 
-static CURRENT: RwLock<Palette> = RwLock::new(NIGHT);
+static CURRENT: RwLock<Palette> = RwLock::new(MIDNIGHT);
 
 /// The palette in use.
 pub fn palette() -> Palette {

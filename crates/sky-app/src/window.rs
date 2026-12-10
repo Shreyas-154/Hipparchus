@@ -6,6 +6,7 @@
 
 use crate::headless;
 use crate::interface::Interface;
+use crate::location::{self, Locator};
 use crate::painter::{Painter, Target, ui_format};
 use crate::state::{Sky, ViewState, site, title};
 use anyhow::{Context, Result, anyhow};
@@ -33,6 +34,8 @@ const IDLE_REDRAW: Duration = Duration::from_millis(500);
 /// Settings are written this long after the last change, so dragging a
 /// scale writes the files once, not every frame.
 const SAVE_DELAY: Duration = Duration::from_millis(800);
+/// How often to look for Windows' answer while it finds the location.
+const LOCATION_POLL: Duration = Duration::from_millis(200);
 
 pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf, loaded: store::Loaded) -> Result<()> {
     let event_loop = EventLoop::new().context("cannot start the window system")?;
@@ -62,6 +65,7 @@ pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf,
         title: String::new(),
         next_idle_redraw: Instant::now(),
         ui_repaint: None,
+        locator: Locator::default(),
     };
     event_loop.run_app(&mut app).context("window system error")?;
     app.save_now();
@@ -120,6 +124,8 @@ struct App {
     next_idle_redraw: Instant,
     /// When the interface asked to be drawn again (an animation).
     ui_repaint: Option<Instant>,
+    /// Asks Windows where the computer is, when the user wants that.
+    locator: Locator,
 }
 
 impl App {
@@ -178,6 +184,9 @@ impl App {
         ));
         self.gpu = Some(Gpu { surface, device, queue, config, renderer, painter, ui_format: ui_target });
         self.window = Some(window);
+        if self.view.settings.profile.home.find_at_start {
+            self.find_location();
+        }
         Ok(())
     }
 
@@ -291,6 +300,12 @@ impl App {
                 let on = d.refraction;
                 self.notify(if on { "Refraction on" } else { "Refraction off: the airless sky" });
             }
+            KeyCode::KeyM if !ev.repeat => {
+                let sound = &mut self.view.settings.sound;
+                sound.music = !sound.music;
+                let on = sound.music;
+                self.notify(if on { "Music on" } else { "Music off" });
+            }
             KeyCode::Home if !ev.repeat => self.view.camera = self.view.start_camera(),
             KeyCode::Escape if !ev.repeat => {
                 if self.interface.panel.open {
@@ -367,6 +382,27 @@ impl App {
         }
     }
 
+    /// Asks Windows where the computer is; the answer arrives in a later
+    /// frame (`take_location`).
+    fn find_location(&mut self) {
+        if location::SUPPORTED {
+            self.locator.start();
+            self.interface.location = sky_ui::panel::LocationStatus::Finding;
+        }
+    }
+
+    /// Applies an answer from Windows, if one has come.
+    fn take_location(&mut self) {
+        let Some(answer) = self.locator.poll() else { return };
+        let formats = *self.view.formats();
+        self.interface.location = location::status(&answer, &formats);
+        if let Ok(fix) = &answer {
+            location::apply(&mut self.view.settings.profile.home, fix);
+            self.interface.offer_location = false;
+        }
+        self.notify(location::notice(&answer, &formats));
+    }
+
     fn redraw(&mut self) {
         let now = Instant::now();
         let dt = (now - self.last_frame).as_secs_f64().min(0.1);
@@ -380,6 +416,18 @@ impl App {
         let site = site(&self.view, &self.sky, &frame, &bodies);
         let input = self.egui.as_mut().map(|s| s.take_egui_input(&window)).unwrap_or_default();
         let (mut output, actions) = self.interface.run(input, &mut self.view.settings, &site);
+        if actions.find_location {
+            self.find_location();
+        }
+        if actions.open_location_settings {
+            location::open_settings();
+        }
+        if actions.dismiss_offer {
+            self.interface.offer_location = false;
+            // Writing the profile now means the offer is not made again.
+            self.files.due = Some(Instant::now());
+        }
+        self.take_location();
         if actions.use_current_view {
             let c = self.view.camera;
             self.view.settings.view = StartView {
@@ -542,6 +590,11 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.save_if_due();
+        // While Windows looks for the location, check for its answer often.
+        if self.locator.busy() {
+            self.ui_repaint =
+                Some(self.ui_repaint.map_or(Instant::now() + LOCATION_POLL, |t| t.min(Instant::now() + LOCATION_POLL)));
+        }
         let animating = self.view.clock.is_fast() || !self.held.is_empty();
         if animating {
             event_loop.set_control_flow(ControlFlow::Poll);

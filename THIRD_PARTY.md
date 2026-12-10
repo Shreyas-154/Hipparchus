@@ -25,6 +25,7 @@ Direct dependencies:
 | egui | 0.38.0 | MIT OR Apache-2.0 | the interface's widgets and layout (no bundled fonts) |
 | egui-winit | 0.38.0 | MIT OR Apache-2.0 | keyboard, mouse, clipboard and text input into egui |
 | jiff | 1.1.1 | Unlicense OR MIT | time zones and their daylight-saving rules |
+| windows | 0.62.2 | MIT OR Apache-2.0 | Windows' location service, for Find my location (Windows builds only) |
 | toml_edit | 0.25.21 | MIT OR Apache-2.0 | reads and writes the settings files, keeping comments |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | error types in library crates |
 | anyhow | 1.0.105 | MIT OR Apache-2.0 | error reporting in the app |

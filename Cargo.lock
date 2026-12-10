@@ -2160,6 +2160,7 @@ dependencies = [
  "sky-render",
  "sky-ui",
  "wgpu",
+ "windows",
  "winit",
 ]
 

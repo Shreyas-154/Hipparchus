@@ -102,18 +102,23 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
   planet's; search takes designations (`--look "alf Ori"`, `"61 Cyg"`).
 - IAU star names with automatic label placement.
 - Click to identify a star; real-time, faster, reverse or paused time.
-- Settings in the app (Ctrl+, or the Settings key): every option, with a
-  search, live preview and a reset for each. Your profile comes first:
-  your home site and time zone; your sky's Bortle class or the faintest
-  star you can see, and your age, which add your light pollution to the
-  sky and hide what you would not see; your experience level (Beginner
-  names fewer stars and explains each setting, Expert adds catalogue
-  numbers and J2000 places); and how times, dates, angles and units are
-  written. All of it is kept in two plain files, described in
+- Find my location: Windows' own location service places the computer
+  (GPS, or nearby Wi-Fi, usually within tens of metres) and the sky is
+  shown from there. Only when you ask; offered once on the first start.
+- Settings in the app (Ctrl+, or the Settings key), in three tabs:
+  **Sky**, with a switch for everything drawn (stars, planets, the Sun
+  and Moon, names, figures, boundaries, grids, ground, daylight,
+  refraction); **Profile**, with your location and time zone, your sky's
+  Bortle class or the faintest star you can see (which adds your light
+  pollution and hides what you would not see), your experience level
+  (Beginner names fewer stars and explains each setting, Expert adds
+  catalogue numbers and J2000 places) and formats; and **App**, with
+  music, volume and colours. Search, live preview and a reset for each.
+  All kept in two plain files, described in
   [docs/settings.md](docs/settings.md).
 - The interface's own typefaces (Marcellus SC, Archivo), five colour
-  themes (Night, Midnight, Aurora, Graphite, Alidade), a top strip and a
-  site nameplate with the local date and time.
+  themes (Midnight by default, Night, Aurora, Graphite, Alidade), a top
+  strip and a site nameplate with the local date and time.
 - Rendering to PNG from the command line, with or without the interface.
 
 **v0.1, core sky** (in progress)
@@ -159,8 +164,9 @@ memory for the base data; disk space for any extra data packs.
 ## First run and data packs
 
 On first start Hipparchus opens on the sky above you, using Windows'
-location service if you allow it, or a place you type in (v0.1). Today
-you set your home site under Settings, Profile.
+location service if you allow it, or a place you type in. On the first
+start Hipparchus offers to find where you are; you can also press Find
+my location under Settings, Profile, or type your coordinates there.
 
 Star and sky data come in packs:
 

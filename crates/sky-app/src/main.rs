@@ -5,6 +5,7 @@
 
 mod headless;
 mod interface;
+mod location;
 mod painter;
 mod settings;
 mod state;
@@ -37,8 +38,8 @@ usage: hipparchus [options]
   --show <list>         comma-separated: ground, figures, boundaries,
                         altaz, eq, refraction, atmosphere; prefix an item
                         with no- to turn it off
-  --open <tab>          start with settings open at a tab: profile or
-                        display (settings means profile)
+  --open <tab>          start with settings open at a tab: sky, profile
+                        or app (settings means sky)
   --screenshot <file>   render one frame to a PNG and exit
   --ui                  include the interface in the screenshot
   --size <W>x<H>        screenshot size (default 1600x1000)
@@ -56,8 +57,8 @@ In the window: drag to look around, scroll to zoom, click a star to
 identify it. Keys: space pause, [ ] slower/faster, N now, - = step a day,
 G ground, C constellations, B constellation boundaries, A alt-az grid,
 E equatorial grid, R refraction, D daylight (the lit sky), arrows look
-around, PgUp/PgDn zoom, Home starting view, Ctrl+, settings, F11
-fullscreen, F12 screenshot.
+around, PgUp/PgDn zoom, Home starting view, M music, Ctrl+, settings,
+F11 fullscreen, F12 screenshot.
 ";
 
 #[derive(Default)]
@@ -112,9 +113,10 @@ fn parse_args() -> Result<Option<Args>> {
             "--screenshot" => args.screenshot = Some(value()?.into()),
             "--ui" => args.ui = true,
             "--open" => match value()?.as_str() {
-                "settings" | "profile" => args.open_settings = Some(sky_ui::panel::Tab::Profile),
-                "display" => args.open_settings = Some(sky_ui::panel::Tab::Display),
-                other => bail!("--open: unknown tab '{other}' (try profile or display)"),
+                "settings" | "sky" => args.open_settings = Some(sky_ui::panel::Tab::Sky),
+                "profile" => args.open_settings = Some(sky_ui::panel::Tab::Profile),
+                "app" => args.open_settings = Some(sky_ui::panel::Tab::App),
+                other => bail!("--open: unknown tab '{other}' (try sky, profile or app)"),
             },
             "--size" => {
                 let v = value()?;
@@ -219,6 +221,10 @@ fn run() -> Result<()> {
         interface.panel.open = true;
         interface.panel.tab = tab;
     }
+    // On a first run (no profile yet, and no place given), offer to show
+    // the sky from where the computer is.
+    interface.offer_location =
+        loaded.texts[0].is_none() && !loaded.needs_save && args.lat.is_none() && args.lon.is_none();
     match &args.screenshot {
         Some(path) => {
             let ui = args.ui.then_some(&mut interface);

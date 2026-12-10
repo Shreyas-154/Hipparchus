@@ -111,7 +111,7 @@ choice!(
         Aurora = "aurora": "Aurora",
         Graphite = "graphite": "Graphite",
         Alidade = "alidade": "Alidade",
-    } default Night
+    } default Midnight
 );
 
 impl InterfaceScale {
@@ -137,6 +137,7 @@ pub struct Settings {
     pub profile: Profile,
     pub display: Display,
     pub view: StartView,
+    pub sound: Sound,
     pub interface: Interface,
 }
 
@@ -152,8 +153,6 @@ pub struct Profile {
 pub struct You {
     pub name: String,
     pub experience: Experience,
-    /// Years; 0 when not given.
-    pub age: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -167,6 +166,8 @@ pub struct Home {
     pub elevation: f64,
     /// "system", or a name from the time zone database.
     pub time_zone: String,
+    /// Ask Windows where the computer is each time Hipparchus starts.
+    pub find_at_start: bool,
 }
 
 impl Default for Home {
@@ -177,6 +178,7 @@ impl Default for Home {
             longitude: -0.0005,
             elevation: 46.0,
             time_zone: SYSTEM_ZONE.into(),
+            find_at_start: false,
         }
     }
 }
@@ -209,29 +211,44 @@ pub struct Formats {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Display {
-    pub ground: bool,
+    pub stars: bool,
+    pub planets: bool,
+    pub sun_and_moon: bool,
+    pub star_names: bool,
+    pub constellation_names: bool,
+    pub planet_names: bool,
+    /// Constellation figures.
     pub constellations: bool,
     pub boundaries: bool,
     pub altaz_grid: bool,
     pub equatorial_grid: bool,
+    pub ground: bool,
+    pub compass: bool,
+    pub atmosphere: bool,
+    pub refraction: bool,
     pub star_brightness: f32,
     pub star_saturation: f32,
-    pub refraction: bool,
-    pub atmosphere: bool,
 }
 
 impl Default for Display {
     fn default() -> Self {
         Self {
-            ground: true,
+            stars: true,
+            planets: true,
+            sun_and_moon: true,
+            star_names: true,
+            constellation_names: true,
+            planet_names: true,
             constellations: true,
             boundaries: false,
             altaz_grid: false,
             equatorial_grid: false,
+            ground: true,
+            compass: true,
+            atmosphere: true,
+            refraction: true,
             star_brightness: 1.0,
             star_saturation: 0.6,
-            refraction: true,
-            atmosphere: true,
         }
     }
 }
@@ -249,6 +266,20 @@ impl Default for StartView {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sound {
+    /// Background music.
+    pub music: bool,
+    /// 0 to 1.
+    pub volume: f32,
+}
+
+impl Default for Sound {
+    fn default() -> Self {
+        Self { music: true, volume: 0.5 }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Interface {
     pub colours: Colours,
@@ -258,15 +289,10 @@ pub struct Interface {
 
 impl Settings {
     /// The observer's night sky and eyes, from the profile: the measured
-    /// limit if given, else the Bortle class and age.
+    /// limit if given, else the Bortle class.
     pub fn sky_quality(&self) -> SkyQuality {
         let sky = &self.profile.sky;
-        if sky.limit > 0.0 {
-            SkyQuality::from_limit(sky.limit)
-        } else {
-            let age = self.profile.you.age;
-            SkyQuality::from_bortle(sky.bortle, (age > 0).then_some(f64::from(age)))
-        }
+        if sky.limit > 0.0 { SkyQuality::from_limit(sky.limit) } else { SkyQuality::from_bortle(sky.bortle) }
     }
 }
 
@@ -291,76 +317,104 @@ impl FileKind {
     pub fn header(self) -> &'static str {
         match self {
             FileKind::Profile => {
-                "# Your Hipparchus profile: who you are, where you observe from, your sky\n\
-                 # and eyes, and how you like numbers written. It stays on this computer.\n\
+                "# Your Hipparchus profile: where you observe from, your sky, who you\n\
+                 # are, and how you like numbers written. It stays on this computer.\n\
                  # Edit it here (with Hipparchus closed) or in Settings. Delete it to\n\
                  # start again. Every setting is described in docs/settings.md.\n"
             }
             FileKind::Config => {
-                "# Hipparchus settings: what the sky shows and how the interface behaves.\n\
-                 # Edit them here (with Hipparchus closed) or in Settings. Delete this\n\
-                 # file to get the defaults back. Every setting is described in\n\
-                 # docs/settings.md.\n"
+                "# Hipparchus settings: what the sky shows, sound, and how the\n\
+                 # interface looks. Edit them here (with Hipparchus closed) or in\n\
+                 # Settings. Delete this file to get the defaults back. Every setting\n\
+                 # is described in docs/settings.md.\n"
             }
         }
     }
 }
 
-/// The sections of the settings panel, each a table in one file.
+/// The sections of the settings panel, in the order shown. Several
+/// sections can share one table in a file: Objects, Names, Lines, Horizon
+/// and Light are all `[display]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
-    You,
-    Home,
-    Sky,
-    Formats,
-    Display,
+    Objects,
+    Names,
+    Lines,
+    Horizon,
+    Light,
     View,
+    Location,
+    YourSky,
+    You,
+    Formats,
+    Sound,
     Interface,
 }
 
 impl Section {
     /// In the order the panel shows them.
-    pub const ALL: [Section; 7] = [
-        Section::You,
-        Section::Home,
-        Section::Sky,
-        Section::Formats,
-        Section::Display,
+    pub const ALL: [Section; 12] = [
+        Section::Objects,
+        Section::Names,
+        Section::Lines,
+        Section::Horizon,
+        Section::Light,
         Section::View,
+        Section::Location,
+        Section::YourSky,
+        Section::You,
+        Section::Formats,
+        Section::Sound,
         Section::Interface,
     ];
 
+    /// The table that holds this section's settings in its file.
     pub fn key(self) -> &'static str {
         match self {
-            Section::You => "you",
-            Section::Home => "home",
-            Section::Sky => "sky",
-            Section::Formats => "formats",
-            Section::Display => "display",
+            Section::Objects | Section::Names | Section::Lines | Section::Horizon | Section::Light => "display",
             Section::View => "view",
+            Section::Location => "home",
+            Section::YourSky => "sky",
+            Section::You => "you",
+            Section::Formats => "formats",
+            Section::Sound => "sound",
             Section::Interface => "interface",
         }
     }
 
     pub fn title(self) -> &'static str {
         match self {
-            Section::You => "You",
-            Section::Home => "Home site",
-            Section::Sky => "Sky and eyes",
-            Section::Formats => "Formats",
-            Section::Display => "On the sky",
+            Section::Objects => "Objects",
+            Section::Names => "Names",
+            Section::Lines => "Lines and grids",
+            Section::Horizon => "Horizon",
+            Section::Light => "Light and colour",
             Section::View => "Starting view",
+            Section::Location => "Location",
+            Section::YourSky => "Your sky",
+            Section::You => "You",
+            Section::Formats => "Formats",
+            Section::Sound => "Sound",
             Section::Interface => "Interface",
+        }
+    }
+
+    /// The comment over the section's table in a new file.
+    pub fn table_title(self) -> &'static str {
+        match self.key() {
+            "display" => "What the sky shows",
+            _ => self.title(),
         }
     }
 
     pub fn file(self) -> FileKind {
         match self {
-            Section::You | Section::Home | Section::Sky | Section::Formats => FileKind::Profile,
-            Section::Display | Section::View | Section::Interface => FileKind::Config,
+            Section::Location | Section::YourSky | Section::You | Section::Formats => FileKind::Profile,
+            _ => FileKind::Config,
         }
     }
 
+    /// The first section kept in table `key`.
     pub fn from_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|s| s.key() == key)
     }
@@ -588,55 +642,116 @@ const fn number(min: f64, max: f64, step: f64, decimals: usize, unit: Unit) -> K
     Kind::Number(NumberSpec { min, max, step, decimals, unit, optional: None, describe: None })
 }
 
-/// Every setting, in the order the panel shows them.
+/// Every setting, in the order the panel shows them: within each tab, the
+/// ones reached for most come first.
 pub static SPECS: &[Spec] = &[
+    // config.toml: what the sky shows
+    spec!(Objects."stars", "Stars",
+        "Every star brighter than the sky and field allow.",
+        Kind::Toggle, bool display.stars),
+    spec!(Objects."planets", "Planets",
+        "Mercury, Venus, Mars, Jupiter, Saturn, Uranus and Neptune.",
+        Kind::Toggle, bool display.planets),
+    spec!(Objects."sun_and_moon", "Sun and Moon",
+        "Their discs. Off hides them, but the daylight and moonlight they give stay.",
+        Kind::Toggle, bool display.sun_and_moon),
+    spec!(Names."star_names", "Star names",
+        "Names of the brighter named stars; more appear as you zoom in.",
+        Kind::Toggle, bool display.star_names),
+    spec!(Names."constellation_names", "Constellation names",
+        "The name of each constellation, at the middle of its figure.",
+        Kind::Toggle, bool display.constellation_names),
+    spec!(Names."planet_names", "Planet names",
+        "Names of the Sun, Moon and planets. A selected one is always named.",
+        Kind::Toggle, bool display.planet_names),
+    spec!(Lines."constellations", "Constellation figures",
+        "Lines joining the stars of each constellation, drawn for Hipparchus. Key C.",
+        Kind::Toggle, bool display.constellations),
+    spec!(Lines."boundaries", "Constellation boundaries",
+        "The IAU borders between the constellations, dashed. Key B.",
+        Kind::Toggle, bool display.boundaries),
+    spec!(Lines."altaz_grid", "Altitude-azimuth grid",
+        "Lines of equal altitude and azimuth. Key A.",
+        Kind::Toggle, bool display.altaz_grid),
+    spec!(Lines."equatorial_grid", "Equatorial grid",
+        "Lines of right ascension and declination of date. Key E.",
+        Kind::Toggle, bool display.equatorial_grid),
+    spec!(Horizon."ground", "Ground",
+        "Draw the ground below the horizon. Off shows the sky beneath it too. Key G.",
+        Kind::Toggle, bool display.ground),
+    spec!(Horizon."compass", "Compass points",
+        "N, NE, E and the rest along the horizon.",
+        Kind::Toggle, bool display.compass),
+    spec!(Light."atmosphere", "Daylight and twilight",
+        "Draw the lit sky of day and twilight, and your light pollution, which hide the stars \
+         as the real sky does. Off shows the stars at any hour. Key D.",
+        Kind::Toggle, bool display.atmosphere),
+    spec!(Light."refraction", "Refraction",
+        "Bend starlight through the air as it really is, which lifts stars near the horizon \
+         by up to half a degree. Off shows the airless, geometric sky. Key R.",
+        Kind::Toggle, bool display.refraction),
+    spec!(Light."star_brightness", "Star brightness",
+        "Multiplies the brightness of every star.",
+        number(0.25, 4.0, 0.05, 2, Unit::Times), f32 display.star_brightness),
+    spec!(Light."star_saturation", "Star colour",
+        "0 draws every star white; 100% gives each the full colour of its temperature. \
+         A fraction from 0 to 1 in the file.",
+        number(0.0, 1.0, 0.05, 2, Unit::Percent), f32 display.star_saturation),
+    spec!(View."azimuth", "Azimuth",
+        "Where the view points when Hipparchus starts, from north through east. \
+         The Home key returns here.",
+        number(0.0, 360.0, 1.0, 1, Unit::Degrees), f64 view.azimuth),
+    spec!(View."altitude", "Altitude",
+        "How high the starting view points.",
+        number(-90.0, 90.0, 1.0, 1, Unit::Degrees), f64 view.altitude),
+    spec!(View."fov", "Field of view",
+        "How much sky the starting view shows, top to bottom.",
+        number(1.0, 200.0, 1.0, 1, Unit::Degrees), f64 view.fov),
     // profile.toml
-    spec!(You."name", "Name",
-        "Optional. Written into your screenshots as their author, and later onto observing logs. \
-         Leave it empty to keep screenshots anonymous.",
-        Kind::Text { max_chars: 80, hint: "Optional" }, text profile.you.name),
-    spec!(You."experience", "Experience",
-        "Beginner names fewer stars, keeps readouts plain and shows help under each setting. \
-         Expert names more stars and adds catalogue numbers and J2000 coordinates to readouts.",
-        choice Experience, profile.you.experience),
-    spec!(You."age", "Age",
-        "Optional. Eyes gather less light with age, so this sets how faint a star you can see \
-         with your Bortle class. Not given means the eyes of a typical 30-year-old. \
-         The file writes 0 for not given.",
-        Kind::Number(NumberSpec { min: 5.0, max: 100.0, step: 1.0, decimals: 0, unit: Unit::Years,
-            optional: Some(Optional { unset: "Not given", initial: 30.0 }), describe: None }),
-        int profile.you.age),
-    spec!(Home."name", "Place",
-        "What to call your home site on the site nameplate.",
+    spec!(Location."name", "Place",
+        "What to call this place on the site nameplate.",
         Kind::Text { max_chars: 60, hint: "Place name" }, text profile.home.name),
-    spec!(Home."latitude", "Latitude",
+    spec!(Location."latitude", "Latitude",
         "Degrees, north positive. Four decimals place you to about 10 m.",
         number(-90.0, 90.0, 0.0001, 4, Unit::Latitude), f64 profile.home.latitude),
-    spec!(Home."longitude", "Longitude",
+    spec!(Location."longitude", "Longitude",
         "Degrees, east positive.",
         number(-180.0, 180.0, 0.0001, 4, Unit::Longitude), f64 profile.home.longitude),
-    spec!(Home."elevation", "Height above sea level",
+    spec!(Location."elevation", "Height above sea level",
         "Sets the air pressure used for refraction and the depth of air above you. \
          Metres in the file.",
         number(-450.0, 8850.0, 1.0, 0, Unit::Height), f64 profile.home.elevation),
-    spec!(Home."time_zone", "Time zone",
+    spec!(Location."time_zone", "Time zone",
         "Local times are shown in this zone, with its daylight-saving rules. System follows \
          this computer's own setting.",
         Kind::TimeZone, text profile.home.time_zone),
-    spec!(Sky."bortle", "Bortle class",
+    spec!(Location."find_at_start", "Find my location at start",
+        "Each time Hipparchus starts, ask Windows where this computer is and show the sky \
+         from there. Windows uses GPS if the computer has it, else nearby Wi-Fi networks, \
+         and may ask Microsoft's location service to do so; Hipparchus sends nothing itself.",
+        Kind::Toggle, bool profile.home.find_at_start),
+    spec!(YourSky."bortle", "Bortle class",
         "How dark your sky is on a clear, moonless night, from 1 (a remote desert) to 9 \
          (a city centre). The sky view adds that much light pollution, which hides faint \
          stars as it does outdoors. Applies while daylight is drawn (key D).",
         Kind::Number(NumberSpec { min: 1.0, max: 9.0, step: 1.0, decimals: 0, unit: Unit::None,
             optional: None, describe: Some(bortle_words) }),
         int profile.sky.bortle),
-    spec!(Sky."limit", "Faintest star you see",
+    spec!(YourSky."limit", "Faintest star you see",
         "Optional. The faintest star you can see overhead on a moonless night, if you have \
          measured it, for example by counting the stars inside a known triangle. When given, \
-         it replaces the Bortle class and your age. The file writes 0 for not given.",
+         it replaces the Bortle class. The file writes 0 for not given.",
         Kind::Number(NumberSpec { min: 2.0, max: 8.0, step: 0.1, decimals: 1, unit: Unit::Magnitude,
             optional: Some(Optional { unset: "Not measured", initial: 6.0 }), describe: None }),
         f64 profile.sky.limit),
+    spec!(You."experience", "Experience",
+        "Beginner names fewer stars, keeps readouts plain and shows help under each setting. \
+         Expert names more stars and adds catalogue numbers and J2000 coordinates to readouts.",
+        choice Experience, profile.you.experience),
+    spec!(You."name", "Name",
+        "Optional. Written into your screenshots as their author, and later onto observing logs. \
+         Leave it empty to keep screenshots anonymous.",
+        Kind::Text { max_chars: 80, hint: "Optional" }, text profile.you.name),
     spec!(Formats."clock", "Clock",
         "How times of day are written.",
         choice ClockStyle, profile.formats.clock),
@@ -653,50 +768,16 @@ pub static SPECS: &[Spec] = &[
     spec!(Formats."units", "Units",
         "Heights and distances.",
         choice Units, profile.formats.units),
-    // config.toml
-    spec!(Display."ground", "Ground",
-        "Draw the ground below the horizon. Off shows the sky beneath it too. Key G.",
-        Kind::Toggle, bool display.ground),
-    spec!(Display."constellations", "Constellation figures",
-        "Lines joining the stars of each constellation, drawn for Hipparchus. Key C.",
-        Kind::Toggle, bool display.constellations),
-    spec!(Display."boundaries", "Constellation boundaries",
-        "The IAU borders between the constellations, dashed. Key B.",
-        Kind::Toggle, bool display.boundaries),
-    spec!(Display."altaz_grid", "Altitude-azimuth grid",
-        "Lines of equal altitude and azimuth. Key A.",
-        Kind::Toggle, bool display.altaz_grid),
-    spec!(Display."equatorial_grid", "Equatorial grid",
-        "Lines of right ascension and declination of date. Key E.",
-        Kind::Toggle, bool display.equatorial_grid),
-    spec!(Display."star_brightness", "Star brightness",
-        "Multiplies the brightness of every star.",
-        number(0.25, 4.0, 0.05, 2, Unit::Times), f32 display.star_brightness),
-    spec!(Display."star_saturation", "Star colour",
-        "0 draws every star white; 100% gives each the full colour of its temperature. \
-         A fraction from 0 to 1 in the file.",
-        number(0.0, 1.0, 0.05, 2, Unit::Percent), f32 display.star_saturation),
-    spec!(Display."refraction", "Refraction",
-        "Bend starlight through the air as it really is, which lifts stars near the horizon \
-         by up to half a degree. Off shows the airless, geometric sky. Key R.",
-        Kind::Toggle, bool display.refraction),
-    spec!(Display."atmosphere", "Daylight and twilight",
-        "Draw the lit sky of day and twilight, and your light pollution, which hide the stars \
-         as the real sky does. Off shows the stars at any hour. Key D.",
-        Kind::Toggle, bool display.atmosphere),
-    spec!(View."azimuth", "Azimuth",
-        "Where the view points when Hipparchus starts, from north through east. \
-         The Home key returns here.",
-        number(0.0, 360.0, 1.0, 1, Unit::Degrees), f64 view.azimuth),
-    spec!(View."altitude", "Altitude",
-        "How high the starting view points.",
-        number(-90.0, 90.0, 1.0, 1, Unit::Degrees), f64 view.altitude),
-    spec!(View."fov", "Field of view",
-        "How much sky the starting view shows, top to bottom.",
-        number(1.0, 200.0, 1.0, 1, Unit::Degrees), f64 view.fov),
+    // config.toml: sound and the interface
+    spec!(Sound."music", "Music",
+        "Background music while you look at the sky. Key M turns it off and on.",
+        Kind::Toggle, bool sound.music),
+    spec!(Sound."volume", "Volume",
+        "How loud the music plays. A fraction from 0 to 1 in the file.",
+        number(0.0, 1.0, 0.05, 2, Unit::Percent), f32 sound.volume),
     spec!(Interface."colours", "Colours",
-        "The colours of panels and keys. Night takes the logo's navy, white and gold; Midnight \
-         is a deeper blue that continues the night sky; Aurora is blue-black with teal; Graphite \
+        "The colours of panels and keys. Midnight is deep blue that continues the night sky; \
+         Night takes the logo's navy, white and gold; Aurora is blue-black with teal; Graphite \
          is neutral grey with brass; Alidade is the first brass design.",
         choice Colours, interface.colours),
     spec!(Interface."scale", "Interface size",
@@ -769,9 +850,10 @@ mod tests {
         assert!(lat.validate(Value::Text("north".into())).is_err());
         assert!(lat.validate(Value::Number(f64::NAN)).is_err());
 
-        let age = spec("you.age").unwrap();
-        assert_eq!(age.validate(Value::Number(0.0)).unwrap().0, Value::Number(0.0), "0 means not given");
-        assert_eq!(age.validate(Value::Number(2.0)).unwrap().0, Value::Number(5.0));
+        let limit = spec("sky.limit").unwrap();
+        assert_eq!(limit.validate(Value::Number(0.0)).unwrap().0, Value::Number(0.0), "0 means not given");
+        assert_eq!(limit.validate(Value::Number(1.0)).unwrap().0, Value::Number(2.0));
+        assert!(spec("you.age").is_none(), "age is no longer asked");
 
         let clock = spec("formats.clock").unwrap();
         assert!(clock.validate(Value::Text("12h".into())).is_ok());
@@ -796,7 +878,27 @@ mod tests {
         assert!(hits("bortle").contains(&"sky.bortle".to_string()));
         assert!(hits("LIGHT POLLUTION").contains(&"sky.bortle".to_string()));
         assert!(hits("12-hour").contains(&"formats.clock".to_string()));
+        assert!(hits("music").contains(&"sound.music".to_string()));
+        assert!(hits("planets").contains(&"display.planets".to_string()));
+        assert!(hits("gps").contains(&"home.find_at_start".to_string()));
         assert!(hits("zzzz").is_empty());
+    }
+
+    #[test]
+    fn sections_share_tables_in_one_file() {
+        for spec in SPECS {
+            assert_eq!(
+                spec.file(),
+                Section::from_key(spec.section.key()).map_or(spec.file(), Section::file),
+                "{}",
+                spec.path()
+            );
+        }
+        assert_eq!(Section::Objects.key(), Section::Light.key());
+        assert_eq!(Section::from_key("display"), Some(Section::Objects));
+        assert_eq!(Section::Location.file(), FileKind::Profile);
+        assert_eq!(Section::Sound.file(), FileKind::Config);
+        assert_eq!(Colours::default(), Colours::Midnight);
     }
 
     #[test]
@@ -819,9 +921,7 @@ mod tests {
     #[test]
     fn the_profile_sets_the_sky() {
         let mut s = Settings::default();
-        assert_eq!(s.sky_quality(), SkyQuality::from_bortle(4, None));
-        s.profile.you.age = 70;
-        assert!(s.sky_quality().eye < 0.0);
+        assert_eq!(s.sky_quality(), SkyQuality::from_bortle(4));
         s.profile.sky.limit = 5.0;
         assert!((s.sky_quality().limit() - 5.0).abs() < 1e-6, "a measured limit wins");
         assert_eq!(InterfaceScale::P125.factor(), Some(1.25));

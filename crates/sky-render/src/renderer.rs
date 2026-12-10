@@ -65,6 +65,8 @@ const MAX_BODIES: usize = 9;
 /// Everything one frame draws, worked out on the CPU first.
 pub struct DrawList {
     pub uniforms: FrameUniforms,
+    /// Draw the stars at all.
+    stars: bool,
     glyphs: Vec<GlyphInstance>,
     discs: Vec<BodyInstance>,
     points: Vec<StarInstance>,
@@ -497,7 +499,13 @@ impl Renderer {
         let sky = |enu| self.lighting.sky_luminance(enu);
         let glyphs = self.labels.as_ref().map_or_else(Vec::new, |l| l.set.frame_glyphs(scene, size, &sky));
         let (discs, points) = body_instances(scene, size, pixel_ratio, &light, &self.lighting);
-        DrawList { uniforms: build_uniforms(scene, size, pixel_ratio, &light), glyphs, discs, points }
+        DrawList {
+            uniforms: build_uniforms(scene, size, pixel_ratio, &light),
+            stars: scene.toggles.stars,
+            glyphs,
+            discs,
+            points,
+        }
     }
 
     pub fn render(
@@ -553,8 +561,10 @@ impl Renderer {
         }
 
         pass.set_pipeline(&self.stars_pipeline);
-        pass.set_vertex_buffer(0, self.stars.slice(..));
-        pass.draw(0..4, 0..self.star_count);
+        if list.stars {
+            pass.set_vertex_buffer(0, self.stars.slice(..));
+            pass.draw(0..4, 0..self.star_count);
+        }
         if !points.is_empty() {
             pass.set_vertex_buffer(0, self.body_points.slice(..));
             pass.draw(0..4, 0..points.len() as u32);
@@ -601,7 +611,7 @@ fn body_instances(
 ) -> (Vec<BodyInstance>, Vec<StarInstance>) {
     let proj = scene.projector(size);
     let (mut discs, mut points) = (Vec::new(), Vec::new());
-    for v in scene.bodies {
+    for v in scene.bodies.iter().filter(|v| scene.shows(v.body())) {
         let body = v.body();
         let rgb = tint(body);
         let disc_px = proj.angle_to_pixels(v.observed, v.angular_radius) / pixel_ratio;

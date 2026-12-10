@@ -56,6 +56,9 @@ egui = { version = "0.38.0", default-features = false }
 egui-winit = { version = "0.38.0", default-features = false, features = ["clipboard", "wayland", "x11"] }
 # Time zones: the user's zone, its daylight-saving rules and abbreviation.
 jiff = "1.1.1"
+# Windows' location service, to find where the computer is when asked.
+# The same version the graphics stack already uses.
+windows = { version = "0.62.2", features = ["Devices_Geolocation", "Foundation"] }
 # Rasterises label glyphs from a font file; pure Rust.
 fontdue = "0.9.5"
 # Error types in libraries, and error reporting in the binary.

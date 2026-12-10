@@ -193,6 +193,13 @@ impl ViewState {
     pub fn toggles(&self) -> Toggles {
         let d = &self.settings.display;
         Toggles {
+            stars: d.stars,
+            planets: d.planets,
+            sun_and_moon: d.sun_and_moon,
+            star_names: d.star_names,
+            constellation_names: d.constellation_names,
+            planet_names: d.planet_names,
+            compass: d.compass,
             ground: d.ground,
             altaz_grid: d.altaz_grid,
             equatorial_grid: d.equatorial_grid,

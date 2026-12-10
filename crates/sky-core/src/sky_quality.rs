@@ -42,26 +42,15 @@ pub const BORTLE_NAMES: [&str; 9] = [
     "Inner city sky",
 ];
 
-/// The age the Bortle classes are taken to describe: an observer of this
-/// age needs no correction.
-pub const REFERENCE_AGE: f64 = 30.0;
-
-/// Diameter of a fully dark-adapted pupil at `age` years, in mm, as in
-/// B. E. Schaefer, "Telescopic limiting magnitudes", PASP 102, 212 (1990):
-/// 7 mm in youth, about 5.5 mm at 70.
-pub fn pupil_mm(age: f64) -> f64 {
-    7.0 * (-0.5 * (age.max(0.0) / 100.0).powi(2)).exp()
-}
-
 /// The observer's night sky and eyes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SkyQuality {
     /// Luminance of the moonless night sky at the zenith, cd/m²: the
     /// natural sky plus light pollution.
     pub zenith: f64,
-    /// Magnitudes added to the standard observer's limit: negative for
-    /// older eyes, positive for someone who sees fainter than the
-    /// standard observer under the darkest sky.
+    /// Magnitudes added to the standard observer's limit: positive for
+    /// someone who sees fainter than the standard observer under the
+    /// darkest sky.
     pub eye: f64,
 }
 
@@ -69,19 +58,16 @@ impl SkyQuality {
     /// A sky with no light pollution, seen by the standard observer.
     pub const NATURAL: Self = Self { zenith: NIGHT_SKY_ZENITH, eye: 0.0 };
 
-    /// The sky of a Bortle class (1 to 9), for an observer of `age` years
-    /// if given. A larger pupil gathers more light: the limit moves by
-    /// five times the logarithm of the pupil's diameter.
-    pub fn from_bortle(class: u8, age: Option<f64>) -> Self {
+    /// The sky of a Bortle class (1 to 9), seen by the standard observer.
+    pub fn from_bortle(class: u8) -> Self {
         let b = BORTLE_ZENITH[usize::from(class.clamp(1, 9) - 1)];
-        let eye = age.map_or(0.0, |a| 5.0 * (pupil_mm(a) / pupil_mm(REFERENCE_AGE)).log10());
-        Self { zenith: luminance_of_surface_brightness(b).max(NIGHT_SKY_ZENITH), eye }
+        Self { zenith: luminance_of_surface_brightness(b).max(NIGHT_SKY_ZENITH), eye: 0.0 }
     }
 
     /// The sky in which the faintest star seen overhead is of magnitude
-    /// `limit`. The observer measured it with their own eyes, so age plays
-    /// no part. A limit fainter than the darkest natural sky allows is
-    /// taken as keener eyes under a natural sky.
+    /// `limit`, as the observer measured it with their own eyes. A limit
+    /// fainter than the darkest natural sky allows is taken as keener eyes
+    /// under a natural sky.
     pub fn from_limit(limit: f64) -> Self {
         let dark = naked_eye_limit(NIGHT_SKY_ZENITH);
         if limit >= dark {
@@ -124,7 +110,7 @@ mod tests {
 
     #[test]
     fn bortle_classes_dim_the_stars_in_order() {
-        let limits: Vec<f64> = (1..=9).map(|c| SkyQuality::from_bortle(c, None).limit()).collect();
+        let limits: Vec<f64> = (1..=9).map(|c| SkyQuality::from_bortle(c).limit()).collect();
         assert!(limits.windows(2).all(|w| w[0] > w[1]), "{limits:?}");
         // Class 1 is the natural sky; a suburb sees to about 5.5; the inner
         // city to 3.5. (Bortle's own figures are half a magnitude to a
@@ -132,19 +118,9 @@ mod tests {
         assert!((limits[0] - naked_eye_limit(NIGHT_SKY_ZENITH)).abs() < 0.01);
         assert!((5.3..5.7).contains(&limits[4]), "{}", limits[4]);
         assert!((3.3..3.8).contains(&limits[8]), "{}", limits[8]);
-        assert!(SkyQuality::from_bortle(1, None).artificial() < 0.01 * NIGHT_SKY_ZENITH);
-        assert_eq!(SkyQuality::from_bortle(0, None), SkyQuality::from_bortle(1, None));
-        assert_eq!(SkyQuality::from_bortle(12, None), SkyQuality::from_bortle(9, None));
-    }
-
-    #[test]
-    fn older_eyes_see_less() {
-        assert!((pupil_mm(30.0) - 6.69).abs() < 0.01);
-        assert!((pupil_mm(70.0) - 5.48).abs() < 0.01);
-        let at = |age| SkyQuality::from_bortle(4, Some(age)).eye;
-        assert_eq!(at(REFERENCE_AGE), 0.0);
-        assert!((at(70.0) + 0.43).abs() < 0.01, "{}", at(70.0));
-        assert!(at(15.0) > 0.0 && at(15.0) < 0.2);
+        assert!(SkyQuality::from_bortle(1).artificial() < 0.01 * NIGHT_SKY_ZENITH);
+        assert_eq!(SkyQuality::from_bortle(0), SkyQuality::from_bortle(1));
+        assert_eq!(SkyQuality::from_bortle(12), SkyQuality::from_bortle(9));
     }
 
     #[test]

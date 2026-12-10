@@ -262,6 +262,9 @@ impl LabelSet {
         // gets no label: Neptune in a wide field, the young Moon by day.
         let field_limit = scene.camera.magnitude_limit();
         let body_anchor = |b: Body| {
+            if !scene.shows(b) {
+                return None;
+            }
             let v = scene.body(b)?;
             if v.magnitude > visible_limit(field_limit, sky(v.observed), eye) - LABEL_HEADROOM {
                 return None;
@@ -286,6 +289,7 @@ impl LabelSet {
             self.layout(&text, Align::Left, (17.0, -12.0))
         });
         if let (Some(star), Some(run)) = (selected, &selected_run)
+            && view.toggles.stars
             && let Some(p) = place(proj.star_observed(star))
         {
             candidates.push((-100.0, (p.0 as f32, p.1 as f32), run, u32::from_le_bytes(SELECTED_COLOR)));
@@ -293,10 +297,11 @@ impl LabelSet {
 
         for label in &self.labels {
             let priority = match label.kind {
-                Kind::Compass if !ground => continue,
+                Kind::Compass if !ground || !view.toggles.compass => continue,
                 Kind::Compass => -50.0,
-                Kind::Constellation if !view.toggles.figures => continue,
+                Kind::Constellation if !view.toggles.constellation_names => continue,
                 Kind::Constellation => 20.0,
+                Kind::Star { .. } if !view.toggles.stars || !view.toggles.star_names => continue,
                 Kind::Star { hip, .. } if selected.is_some_and(|s| s.hip == hip) => continue,
                 Kind::Star { mag, .. } if mag > star_limit => continue,
                 Kind::Star { mag, .. } => mag,
@@ -304,6 +309,8 @@ impl LabelSet {
             };
             let color = match label.anchor {
                 Anchor::Body(b) if selected_body == Some(b) => u32::from_le_bytes(SELECTED_COLOR),
+                // A body's name shows if names are on, or if it is selected.
+                Anchor::Body(_) if !view.toggles.planet_names => continue,
                 _ => label.color,
             };
             let priority = if color == label.color { priority } else { -100.0 };
