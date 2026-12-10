@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A reader for NAIF SPK files, the format JPL publishes DE440 in, written

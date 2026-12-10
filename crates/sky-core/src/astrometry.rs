@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! From a star's catalogue place to the direction its light arrives from:

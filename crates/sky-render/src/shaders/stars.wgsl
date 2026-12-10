@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Stars as instanced, camera-facing quads with a Gaussian profile.
@@ -61,8 +61,11 @@ fn vs_star(@builtin(vertex_index) vi: u32, star: StarIn) -> StarOut {
         vmag += EXTINCTION * (airmass - 1.0);
     }
 
-    // Magnitudes above the limit.
-    let t = frame.stars.y - vmag;
+    // Magnitudes above the limit: the field's limit, or the eye's limit
+    // against the sky behind the star if that is brighter (deepened by
+    // zooming in, as a telescope does). So at dusk stars near the bright
+    // horizon go first, and only the brightest show in daylight.
+    let t = visible_limit(frame.stars.y, luma(sky_luminance(enu))) - vmag;
     if t <= 0.0 {
         return out;
     }

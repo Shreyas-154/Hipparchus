@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Hipparchus: a planetarium and sky-planning app.
@@ -32,7 +32,8 @@ usage: hipparchus [options]
                         name or HIP number) or a constellation (name or
                         abbreviation)
   --show <list>         comma-separated: ground, figures, altaz, eq,
-                        refraction; prefix an item with no- to turn it off
+                        refraction, atmosphere; prefix an item with no- to
+                        turn it off
   --screenshot <file>   render one frame to a PNG and exit
   --size <W>x<H>        screenshot size (default 1600x1000)
   --data-dir <dir>      folder with stars.bin (default: HIPPARCHUS_DATA_DIR)
@@ -43,8 +44,8 @@ usage: hipparchus [options]
 In the window: drag to look around, scroll to zoom, click a star to
 identify it. Keys: space pause, [ ] slower/faster, N now, - = step a day,
 G ground, C constellations, A alt-az grid, E equatorial grid,
-R refraction, arrows look around, PgUp/PgDn zoom, F11 fullscreen,
-F12 screenshot.
+R refraction, D daylight (the lit sky), arrows look around, PgUp/PgDn
+zoom, F11 fullscreen, F12 screenshot.
 ";
 
 #[derive(Default)]
@@ -139,6 +140,7 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
             "altaz" => t.altaz_grid = *on,
             "eq" | "equatorial" => t.equatorial_grid = *on,
             "refraction" => view.refraction = *on,
+            "atmosphere" | "daylight" => t.atmosphere = *on,
             other => bail!("--show: unknown item '{other}'"),
         }
     }

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Shreyas 
+# Copyright (C) 2026 Shreyas
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Fuzz targets for every file parser. Needs a nightly compiler:
@@ -9,7 +9,7 @@ name = "hipparchus-fuzz"
 version = "0.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-authors = ["Shreyas "]
+authors = ["Shreyas"]
 publish = false
 
 [package.metadata]

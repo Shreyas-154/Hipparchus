@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Shreyas 
+# Copyright (C) 2026 Shreyas
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 [workspace]
@@ -23,7 +23,7 @@ version = "0.1.0-dev"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-or-later"
-authors = ["Shreyas "]
+authors = ["Shreyas"]
 repository = "https://github.com/Shreyas-154/Hipparchus"
 publish = false
 

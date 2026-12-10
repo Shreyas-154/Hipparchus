@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Shreyas 
+# Copyright (C) 2026 Shreyas
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Hipparchus sky-data pipeline.
 
@@ -519,7 +519,7 @@ def generate_nutation(_args=None) -> None:
         return out
 
     src = [
-        "// Copyright (C) 2026 Shreyas ",
+        "// Copyright (C) 2026 Shreyas",
         "// SPDX-License-Identifier: GPL-3.0-or-later",
         "",
         "//! IAU 2000A nutation series with the IAU 2006 adjustments (\"IAU 2000_R06\"),",

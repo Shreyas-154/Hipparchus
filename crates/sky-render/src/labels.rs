@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Text labels: the Sun, Moon and planets, star names, constellation names
@@ -9,6 +9,7 @@
 //! CPU (a few hundred at most), labels are taken in priority order, and
 //! any that would overlap one already placed is dropped.
 
+use crate::atmosphere::visible_limit;
 use crate::scene::{Scene, Selection};
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
@@ -21,6 +22,10 @@ use std::path::PathBuf;
 const TEXT_PX: f32 = 13.0;
 /// Empty space kept around each label, logical pixels.
 const LABEL_MARGIN: f32 = 2.0;
+/// A star gets a label only if it is this many magnitudes brighter than
+/// the faintest visible against the sky behind it, so the label never
+/// marks a star too faint to make out.
+const LABEL_HEADROOM: f64 = 0.3;
 
 const STAR_COLOR: [u8; 4] = [205, 212, 230, 215];
 const SELECTED_COLOR: [u8; 4] = [242, 200, 110, 255];
@@ -282,8 +287,9 @@ impl LabelSet {
         TextRun { glyphs, bbox: [left, top, left + width, top + ascent - descent] }
     }
 
-    /// The glyphs to draw this frame.
-    pub fn frame_glyphs(&self, scene: &Scene, size: (u32, u32)) -> Vec<GlyphInstance> {
+    /// The glyphs to draw this frame. `sky` gives the sky's luminance in a
+    /// direction (cd/m²): what the sky hides gets no label.
+    pub fn frame_glyphs(&self, scene: &Scene, size: (u32, u32), sky: &dyn Fn(Vec3) -> f64) -> Vec<GlyphInstance> {
         let (data, view) = (scene.data, scene);
         let proj = scene.projector(size);
         let years = proj.years();
@@ -294,16 +300,16 @@ impl LabelSet {
         let place = |enu: Vec3| if ground && enu.z < 0.0 { None } else { proj.enu_to_pixels(enu) };
 
         // Pixel position of a body's label anchor: the right edge of its disc.
-        // Like a star, a body too faint to be drawn gets no label.
-        let body_limit = scene.camera.magnitude_limit();
+        // Like a star, a body too faint to be seen against the sky behind it
+        // gets no label: Neptune in a wide field, the young Moon by day.
+        let field_limit = scene.camera.magnitude_limit();
         let body_anchor = |b: Body| {
             let v = scene.body(b)?;
-            let disc = proj.angle_to_pixels(v.observed, v.angular_radius);
-            if v.magnitude > body_limit && disc < 1.5 * f64::from(self.pixel_ratio) {
+            if v.magnitude > visible_limit(field_limit, sky(v.observed)) - LABEL_HEADROOM {
                 return None;
             }
             let p = place(v.observed)?;
-            Some((p.0 + disc, p.1))
+            Some((p.0 + proj.angle_to_pixels(v.observed, v.angular_radius), p.1))
         };
 
         // (priority, anchor in pixels, run, colour); lower priority wins.
@@ -344,7 +350,18 @@ impl LabelSet {
             };
             let priority = if color == label.color { priority } else { -100.0 };
             let px = match &label.anchor {
-                Anchor::Sky { dir, vel } => place(proj.observed((*dir + *vel * years).normalize())),
+                Anchor::Sky { dir, vel } => {
+                    let enu = proj.observed((*dir + *vel * years).normalize());
+                    // A named star is labelled only if it can be seen there:
+                    // against a bright sky, only the brightest.
+                    let hidden = match label.kind {
+                        Kind::Star { mag, .. } => {
+                            f64::from(mag) > visible_limit(field_limit, sky(enu)) - LABEL_HEADROOM
+                        }
+                        _ => false,
+                    };
+                    if hidden { None } else { place(enu) }
+                }
                 Anchor::Horizon(enu) => proj.enu_to_pixels(*enu),
                 Anchor::Body(b) => body_anchor(*b),
             };

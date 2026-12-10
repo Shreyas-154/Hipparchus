@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 Shreyas 
+Copyright (C) 2026 Shreyas
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
@@ -11,7 +11,7 @@ How Hipparchus is put together, and the rules that keep it that way.
 
 | Crate | Job | May use | Status |
 |---|---|---|---|
-| `sky-core` | time scales and calendars, Earth orientation, apparent places, refraction, coordinate frames, vector maths, star colours | nothing | part built |
+| `sky-core` | time scales and calendars, Earth orientation, apparent places, refraction, scattering of light by the air, coordinate frames, vector maths, star colours | nothing | part built |
 | `sky-ephem` | Sun, Moon and planets from JPL DE440 (SPK reader, sizes, magnitudes, phases); small bodies later | sky-core | part built |
 | `sky-catalog` | star and deep-sky file formats, tiles, validation | sky-core | part built |
 | `sky-render` | GPU drawing: stars, the Sun, Moon and planets, figures, grids, ground, labels; later atmosphere, 3D | sky-core, sky-catalog, sky-ephem | part built |
@@ -56,11 +56,17 @@ renderer can load only what is on screen.
    position and velocity for parallax and aberration (the Earth's orbit
    from DE440), and the refraction for the air at the observer's height.
    `sky-ephem` then places the Sun, Moon and planets: light time, light
-   bending, aberration, size, phase and magnitude.
+   bending, aberration, size, phase and magnitude. The renderer works out
+   the light of the sky on the CPU: the eye's adaptation and the light on
+   the ground, from the scattering model (recomputed only when the Sun or
+   Moon moves).
 3. The app builds a `Scene`; `sky-render` turns it into uniforms.
-4. Passes: sky background, constellation figures, stars (one instanced
+4. Passes: the sky-view table (the sky's luminance in every direction,
+   from the precomputed transmittance and multiple-scattering tables),
+   then sky background, constellation figures, stars (one instanced
    draw; proper motion, parallax, light bending, aberration, refraction,
-   horizon cut, extinction and brightness on the GPU), the discs of the
+   horizon cut, extinction, the limit set by the sky behind each star,
+   and brightness on the GPU), the discs of the
    Sun, Moon and planets (each pixel unrefracted and shaded by the Sun's
    direction, so phases and the flattening near the horizon are exact),
    overlay (grids,

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The app's state: where the observer is, when it is, what the camera
@@ -170,6 +170,7 @@ impl ViewState {
                 altaz_grid: s.display.altaz_grid,
                 equatorial_grid: s.display.equatorial_grid,
                 figures: s.display.constellations,
+                atmosphere: s.display.atmosphere,
             },
             star_brightness: s.display.star_brightness,
             star_saturation: s.display.star_saturation.clamp(0.0, 1.0),
@@ -285,6 +286,9 @@ pub fn status_line(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[Body
     }
     if !view.refraction {
         s += "  ·  refraction off";
+    }
+    if !view.toggles.atmosphere {
+        s += "  ·  atmosphere off";
     }
     if let (Some(spk), true) = (&sky.ephemeris, bodies.is_empty()) {
         let (first, last) = spk.coverage();

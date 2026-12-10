@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The observer's local frame and the chain from catalogue to horizon.
@@ -84,6 +84,8 @@ pub fn equatorial_to_enu(lst: f64, latitude: f64) -> Mat3 {
 #[derive(Clone, Copy, Debug)]
 pub struct SkyFrame {
     pub jd_utc: f64,
+    /// Where the sky is seen from.
+    pub observer: Observer,
     /// The instant on every time scale, and where Earth's rotation came from.
     pub times: TimeScales,
     /// Julian years (TT) since J2000.0, for proper motion.
@@ -141,6 +143,7 @@ impl SkyFrame {
 
         Self {
             jd_utc,
+            observer: *observer,
             times,
             years_since_j2000: years_since_j2000(times.tt),
             lst: (gast + observer.longitude).rem_euclid(TAU),

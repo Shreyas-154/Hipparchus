@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 Shreyas 
+Copyright (C) 2026 Shreyas
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
@@ -16,7 +16,7 @@ observing nights: what is up tonight, above your actual horizon, with the
 Moon and the weather taken into account. It works fully offline and sends
 nothing about you anywhere.
 
-Author: Shreyas . Licence: GPL-3.0-or-later.
+Author: Shreyas. Licence: GPL-3.0-or-later.
 
 > **Status: in development, no release yet.** The star renderer, the core
 > astronomy and the data pipeline work today. The first release, v0.1, is
@@ -81,6 +81,11 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
 **Working today**
 - 118,217 Hipparcos stars with real colours, sizes by brightness, and
   atmospheric dimming near the horizon.
+- A physical sky: sunlight and moonlight scattered by air, haze and
+  ozone, so the day is blue, sunsets red, twilight fades through every
+  stage and a moonlit night turns faintly blue. Stars appear as the sky
+  darkens behind each one, the brightest first; by day only the Sun,
+  Moon and sky remain (D turns the daylight off).
 - The Sun, Moon and planets from JPL's DE440 ephemeris: true sizes,
   phases lit from the right side, magnitudes, and discs flattened by
   refraction near the horizon. Click one for its distance, phase and size.
@@ -97,7 +102,7 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
 
 **v0.1, core sky** (in progress)
 - Gaia DR3 stars to magnitude 18, streamed in sky tiles.
-- Atmosphere with day, twilight and night colours; the Milky Way.
+- The Milky Way.
 - Original constellation figures and IAU boundaries; deep-sky objects.
 - The real interface: themes, search, object panel, night timeline,
   settings, red night mode.
@@ -281,6 +286,11 @@ network. More in [docs/architecture.md](docs/architecture.md).
   equinox offset is removed, distances to the millimetre (to a few
   hundred km for the giant planets, whose moons Horizons includes),
   phases within 0.01%, magnitudes within 0.02 (0.05 for Mars).
+- The sky's brightness follows a physical model (Bruneton's atmosphere,
+  Hillaire's multiple scattering): within 10 to 20% of the standard
+  daylight illuminance with the Sun high, and brighter than the tables in
+  deep twilight (2.5 times at −6°, nearly 4 at −12°), so the faintest
+  stars come out perhaps half a magnitude late at dusk.
 - Azimuth and altitude follow the IAU convention (ERFA): measured from
   the ground's own north. Horizons measures azimuth from the Earth's
   instantaneous pole instead; the two differ by up to the polar motion
@@ -331,4 +341,4 @@ terms of their sources.
 - Hipparchus is free software under the GNU General Public License,
   version 3 or later. See [LICENSE](LICENSE).
 
-Hipparchus is made by Shreyas .
+Hipparchus is made by Shreyas.

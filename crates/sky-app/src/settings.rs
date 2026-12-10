@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Where files live, and the user's settings file.
@@ -91,6 +91,7 @@ pub struct DisplaySettings {
     pub star_brightness: f32,
     pub star_saturation: f32,
     pub refraction: bool,
+    pub atmosphere: bool,
 }
 
 // The serde defaults mirror DEFAULT_CONFIG so a partial file still works.
@@ -116,6 +117,7 @@ impl Default for DisplaySettings {
             star_brightness: 1.0,
             star_saturation: 0.6,
             refraction: true,
+            atmosphere: true,
         }
     }
 }
@@ -150,6 +152,9 @@ star_saturation = 0.6
 # Bend starlight through the air as it really is (lifts stars near the
 # horizon by up to half a degree). Off shows the airless, geometric sky.
 refraction = true
+# Draw the lit sky of day and twilight, which hides the stars as the real
+# sky does. Off shows the stars at any hour.
+atmosphere = true
 "#;
 
 /// Puts the settings file back to its defaults, keeping the old one as

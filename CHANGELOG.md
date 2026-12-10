@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 Shreyas 
+Copyright (C) 2026 Shreyas
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
@@ -12,6 +12,20 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The day and twilight sky: single and multiple scattering by air
+  molecules, aerosols and ozone (Bruneton's atmosphere, Hillaire's
+  multiple-scattering approximation), lit by the Sun and the Moon,
+  computed as tables on the CPU and as a sky-view table on the GPU each
+  frame. The eye's adaptation sets the exposure; the ground is lit by sun
+  and sky; the Sun and Moon are reddened near the horizon and the day
+  Moon is pale.
+- Stars and planets fade as the sky brightens behind each one (Schaefer's
+  relation between sky brightness and naked-eye limiting magnitude), and
+  their labels with them. The D key, the `atmosphere` setting and
+  `--show no-atmosphere` turn the lit sky off.
+- Checked against the standard illuminance curve: 103,000 lux with the
+  Sun at 60° (table 95,000), 36,000 at 20° (30,000); deep twilight comes
+  out bright (7.8 lux at −6° against 3; 0.031 at −12° against 0.008).
 - The Sun, Moon and planets from JPL's DE440 ephemeris, read directly from
   JPL's SPK file by a new reader written from NAIF's specification and
   fuzzed. Light time, light bending, aberration and refraction applied;

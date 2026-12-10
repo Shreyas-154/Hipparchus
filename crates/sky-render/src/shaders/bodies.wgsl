@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Discs of the Sun, Moon and planets. Each is a screen-aligned quad around
@@ -6,6 +6,11 @@
 // unrefracted, then compared with the body's true direction, so a disc
 // near the horizon is squashed exactly as refraction squashes the real
 // Sun and Moon. The lit side follows the direction of the Sun.
+//
+// Light is physical: the disc's luminance (dimmed and reddened by the air
+// on the CPU) plus the sky in front of it, through the eye's exposure. So
+// the Moon is dazzling at night and pale by day. The glow around the Sun
+// and Moon is the sky's own, scattered by the air in the sky-view table.
 
 struct BodyIn {
     // Apparent direction in the local frame, before refraction.
@@ -16,30 +21,26 @@ struct BodyIn {
     @location(2) toward_sun: vec3<f32>,
     // 0 the Sun, 1 a rocky surface, 2 a cloudy one.
     @location(3) kind: f32,
-    // Linear colour of the lit surface.
-    @location(4) color: vec3<f32>,
-    // Strength of the glow around the disc.
-    @location(5) glow: f32,
+    // Luminance of the lit surface seen through the air, cd/m².
+    @location(4) luminance: vec3<f32>,
     // Fades the whole disc in as it grows.
-    @location(6) opacity: f32,
+    @location(5) opacity: f32,
 };
 
 struct BodyOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) @interpolate(flat) center: vec3<f32>,
     @location(1) @interpolate(flat) toward_sun: vec3<f32>,
-    // radius (rad), kind, pixels per radian, glow
+    // radius (rad), kind, pixels per radian, opacity
     @location(2) @interpolate(flat) params: vec4<f32>,
-    @location(3) @interpolate(flat) color: vec3<f32>,
-    @location(4) @interpolate(flat) opacity: f32,
+    @location(3) @interpolate(flat) luminance: vec3<f32>,
 };
 
 // Quad half-size in radii: the disc, plus room for its edge and for the
-// squash of refraction; more for a glow.
+// squash of refraction.
 const DISC_REACH: f32 = 1.4;
-const GLOW_REACH: f32 = 6.0;
 // Light on the night side: earthshine on the Moon, nothing much elsewhere.
-const NIGHT_SIDE: f32 = 0.006;
+const NIGHT_SIDE: f32 = 0.0004;
 
 @vertex
 fn vs_body(@builtin(vertex_index) vi: u32, b: BodyIn) -> BodyOut {
@@ -47,9 +48,8 @@ fn vs_body(@builtin(vertex_index) vi: u32, b: BodyIn) -> BodyOut {
     out.pos = CULLED;
     out.center = b.center;
     out.toward_sun = b.toward_sun;
-    out.color = b.color;
-    out.params = vec4<f32>(b.radius, b.kind, 1.0, b.glow);
-    out.opacity = b.opacity;
+    out.luminance = b.luminance;
+    out.params = vec4<f32>(b.radius, b.kind, 1.0, b.opacity);
 
     let v = enu_to_view(refract(b.center));
     let ndc = project(v);
@@ -58,8 +58,7 @@ fn vs_body(@builtin(vertex_index) vi: u32, b: BodyIn) -> BodyOut {
     }
     // Stereographic scale at this point, pixels per radian.
     let px_per_rad = frame.proj.x * frame.viewport.y / (1.0 - v.z);
-    let reach = select(DISC_REACH, GLOW_REACH, b.glow > 0.0);
-    let half_px = max(b.radius * px_per_rad * reach, 2.0 * frame.proj.w);
+    let half_px = max(b.radius * px_per_rad * DISC_REACH, 2.0 * frame.proj.w);
     let margin = half_px * 2.0 * frame.viewport.zw;
     if any(abs(ndc.xy) > vec2<f32>(1.0) + margin) {
         return out;
@@ -72,18 +71,16 @@ fn vs_body(@builtin(vertex_index) vi: u32, b: BodyIn) -> BodyOut {
 
 @fragment
 fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
-    // The true direction of this pixel.
-    let d = unrefract((frame.view_to_enu * vec4<f32>(unproject(in.pos.xy), 0.0)).xyz);
+    // The direction this pixel shows, and its true direction.
+    let seen = (frame.view_to_enu * vec4<f32>(unproject(in.pos.xy), 0.0)).xyz;
+    let d = unrefract(seen);
     let c = in.center;
     let r = in.params.x;
     // Angle from the centre; the cross product keeps it exact for the
     // tiny angles of planets (a dot product would lose them in f32).
     let angle = atan2(length(cross(d, c)), dot(d, c));
     let edge_px = (angle - r) * in.params.z;
-    let coverage = (1.0 - smoothstep(-0.5, 0.5, edge_px)) * in.opacity;
-    // Light scattered in our own air lies in front of the body as well as
-    // around it, so the glow covers the disc too.
-    let glow = in.params.w * in.color * exp(-max(angle - r, 0.0) / (0.7 * r));
+    let coverage = (1.0 - smoothstep(-0.5, 0.5, edge_px)) * in.params.w;
 
     // The point of the sphere seen here, in units of the radius: offset o
     // across the disc, and mu the cosine of the angle to the line of sight.
@@ -106,5 +103,13 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         }
         shade = max(shade, NIGHT_SIDE);
     }
-    return vec4<f32>(in.color * shade * coverage + glow, coverage);
+    // The air between us and the body adds its own light in front. Where
+    // that sky light dominates (the night side of the Moon by day) the
+    // pixel is toned exactly as the sky around it; where the body's own
+    // light dominates, its hue is kept (an orange setting Sun).
+    let own = in.luminance * shade;
+    let sky = sky_luminance(seen);
+    let l = own + sky;
+    let w = luma(own) / max(luma(l), 1e-12);
+    return vec4<f32>(mix(tone(l), tone_keep_hue(l), w) * coverage, coverage);
 }

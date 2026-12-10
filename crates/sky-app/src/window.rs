@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The interactive window: input, the redraw loop and the title-bar status.
@@ -210,6 +210,11 @@ impl App {
             KeyCode::KeyC if !ev.repeat => toggles.figures = !toggles.figures,
             KeyCode::KeyA if !ev.repeat => toggles.altaz_grid = !toggles.altaz_grid,
             KeyCode::KeyE if !ev.repeat => toggles.equatorial_grid = !toggles.equatorial_grid,
+            KeyCode::KeyD if !ev.repeat => {
+                toggles.atmosphere = !toggles.atmosphere;
+                let on = toggles.atmosphere;
+                self.notify(if on { "daylight on" } else { "daylight off: stars at any hour" });
+            }
             KeyCode::KeyR if !ev.repeat => {
                 self.view.refraction = !self.view.refraction;
                 self.notify(if self.view.refraction { "refraction on" } else { "refraction off: the airless sky" });

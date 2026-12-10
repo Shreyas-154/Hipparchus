@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Shared by every shader: the per-frame uniforms, the path from catalogue
@@ -31,6 +31,13 @@ struct Frame {
     parallax: vec4<f32>,
     // tan z and tan^3 z coefficients (rad), Bennett scale, 1 if on
     refraction: vec4<f32>,
+    // true direction of the Sun (local frame), its illuminance above the air (lux)
+    sun: vec4<f32>,
+    // the same for the Moon (zero illuminance without an ephemeris)
+    moon: vec4<f32>,
+    // exposure, observer's distance from the Earth's centre (km), ground
+    // luminance (cd/m²), 1 if the atmosphere is drawn
+    sky: vec4<f32>,
     flags: vec4<u32>,
 };
 

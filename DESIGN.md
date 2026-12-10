@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 Shreyas 
+Copyright (C) 2026 Shreyas
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 This file fixes how Hipparchus looks, moves and reads. Every screen
 follows it. A change to the app's look starts as a change here.
 
-Author: Shreyas .
+Author: Shreyas.
 
 ## 1. Principles
 

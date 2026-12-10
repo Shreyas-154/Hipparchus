@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Hipparchus sky renderer: stars, the Sun, Moon and planets,
@@ -10,6 +10,7 @@
 //! discs of the Sun, Moon and planets, overlay (grids, ground, selection),
 //! labels.
 
+mod atmosphere;
 pub mod camera;
 pub mod labels;
 mod renderer;
@@ -18,4 +19,4 @@ pub mod scene;
 pub use camera::{Camera, Projector};
 pub use labels::GlyphInstance;
 pub use renderer::{DrawList, Renderer, open_device};
-pub use scene::{FrameUniforms, Scene, Selection, Toggles, build_uniforms, pick};
+pub use scene::{FrameUniforms, Scene, Selection, SkyLight, Toggles, build_uniforms, pick};

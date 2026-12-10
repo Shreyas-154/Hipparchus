@@ -1,4 +1,4 @@
-; Copyright (C) 2026 Shreyas 
+; Copyright (C) 2026 Shreyas
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ;
 ; Inno Setup script for the Hipparchus installer. Per-user: needs no
@@ -22,7 +22,7 @@
 AppId={{A2A54D00-14EA-4705-A0DE-B56DE13A9094}
 AppName=Hipparchus
 AppVersion={#AppVersion}
-AppPublisher=Shreyas 
+AppPublisher=Shreyas
 AppPublisherURL=https://github.com/Shreyas-154/Hipparchus
 AppSupportURL=https://github.com/Shreyas-154/Hipparchus/issues
 AppUpdatesURL=https://github.com/Shreyas-154/Hipparchus/releases

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What to draw this frame, and the uniforms the shaders read.
@@ -25,6 +25,24 @@ pub struct Toggles {
     pub altaz_grid: bool,
     pub equatorial_grid: bool,
     pub figures: bool,
+    /// The lit sky of day and twilight; off shows the stars as if the air
+    /// were not there.
+    pub atmosphere: bool,
+}
+
+/// The light of the sky this frame, worked out on the CPU (atmosphere.rs).
+#[derive(Clone, Copy, Debug)]
+pub struct SkyLight {
+    /// Direction in the local frame (true, before refraction) and
+    /// illuminance above the air in lux, of the Sun and the Moon.
+    pub sun: (Vec3, f64),
+    pub moon: Option<(Vec3, f64)>,
+    /// The observer's distance from the Earth's centre, km.
+    pub radius_km: f64,
+    /// Display value per cd/m², for the brightness the eye has adapted to.
+    pub exposure: f64,
+    /// Luminance of the ground, cd/m².
+    pub ground: f64,
 }
 
 /// What the user has picked.
@@ -91,6 +109,13 @@ pub struct FrameUniforms {
     pub parallax: [f32; 4],
     /// tan z and tan³ z coefficients (rad), Bennett scale, 1 if on
     pub refraction: [f32; 4],
+    /// true direction of the Sun (local frame), illuminance above the air (lux)
+    pub sun: [f32; 4],
+    /// the same for the Moon; zero illuminance without one
+    pub moon: [f32; 4],
+    /// exposure, observer's distance from the Earth's centre (km), ground
+    /// luminance (cd/m²), 1 if the atmosphere is drawn
+    pub sky: [f32; 4],
     pub flags: [u32; 4],
 }
 
@@ -101,7 +126,7 @@ fn grid_step(fov_deg: f64, steps: &[f64]) -> f64 {
     steps.iter().copied().find(|&s| s <= target).or(steps.last().copied()).unwrap_or(1.0)
 }
 
-pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> FrameUniforms {
+pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: &SkyLight) -> FrameUniforms {
     let (w, h) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
     let camera = scene.camera;
     let frame = scene.frame;
@@ -162,6 +187,14 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> Fram
         bending: with_w(a.from_sun, a.bending),
         parallax: with_w(a.position, 0.0),
         refraction: [r.a as f32, r.b as f32, r.low as f32, on],
+        sun: with_w(light.sun.0, light.sun.1),
+        moon: light.moon.map_or([0.0; 4], |(d, e)| with_w(d, e)),
+        sky: [
+            light.exposure as f32,
+            light.radius_km as f32,
+            light.ground as f32,
+            if scene.toggles.atmosphere { 1.0 } else { 0.0 },
+        ],
         flags: [flags, 0, 0, 0],
     }
 }
@@ -219,8 +252,8 @@ mod tests {
 
     #[test]
     fn uniforms_have_the_layout_wgsl_expects() {
-        // Four matrices and ten vectors, with nothing between them.
-        assert_eq!(size_of::<FrameUniforms>(), 4 * 64 + 10 * 16);
+        // Four matrices and thirteen vectors, with nothing between them.
+        assert_eq!(size_of::<FrameUniforms>(), 4 * 64 + 13 * 16);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 Shreyas 
+Copyright (C) 2026 Shreyas
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
@@ -52,7 +52,7 @@ cargo test --workspace
 - **File header**: every source file starts with
 
   ```
-  // Copyright (C) 2026 Shreyas 
+  // Copyright (C) 2026 Shreyas
   // SPDX-License-Identifier: GPL-3.0-or-later
   ```
 

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Shreyas 
+# Copyright (C) 2026 Shreyas
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 [project]
@@ -7,7 +7,7 @@ version = "0.1.0.dev0"
 description = "Builds the Hipparchus data packs from public catalogues. Never shipped with the app."
 requires-python = ">=3.12"
 license = "GPL-3.0-or-later"
-authors = [{ name = "Shreyas " }]
+authors = [{ name = "Shreyas" }]
 # Standard library only for now. DuckDB, Polars and PyArrow are added
 # when the Gaia tiling step is written.
 dependencies = []

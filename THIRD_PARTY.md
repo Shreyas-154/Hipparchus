@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 Shreyas 
+Copyright (C) 2026 Shreyas
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
@@ -103,6 +103,6 @@ Stellarium or any other project are used.
 
 ## Logo
 
-The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas
-. Terms for reusing the logo outside the project are to be set by
-the author.
+The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas.
+Terms for reusing the logo outside the project are to be set by the
+author.

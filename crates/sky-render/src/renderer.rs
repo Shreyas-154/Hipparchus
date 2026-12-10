@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! GPU resources and the draw sequence: background, constellation
@@ -6,21 +6,28 @@
 //! ground, and labels. Used both for the window and for off-screen
 //! screenshots.
 
+use crate::atmosphere::{SkyGpu, SkyLighting};
 use crate::labels::{GlyphInstance, LabelSet};
-use crate::scene::{FrameUniforms, Scene, build_uniforms};
+use crate::scene::{FrameUniforms, Scene, SkyLight, build_uniforms};
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
 use sky_core::Body;
 use sky_core::color::bv_to_rgb;
+use sky_core::scattering::{SUNLIGHT, illuminance_of_magnitude};
 use sky_ephem::physical::tint;
+use std::f64::consts::PI;
 use wgpu::util::DeviceExt;
 
 const COMMON_WGSL: &str = include_str!("shaders/common.wgsl");
+const AIR_WGSL: &str = include_str!("shaders/air.wgsl");
+const SKY_INPUTS_WGSL: &str = include_str!("shaders/sky_inputs.wgsl");
 
-fn shader(device: &wgpu::Device, label: &str, body: &str) -> wgpu::ShaderModule {
+/// A shader module: the shared uniforms and projection, then `parts`.
+fn shader(device: &wgpu::Device, label: &str, parts: &[&str]) -> wgpu::ShaderModule {
+    let source = std::iter::once(COMMON_WGSL).chain(parts.iter().copied()).collect::<Vec<_>>().join("\n");
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(format!("{COMMON_WGSL}\n{body}").into()),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
     })
 }
 
@@ -45,8 +52,8 @@ struct BodyInstance {
     radius: f32,
     toward_sun: [f32; 3],
     kind: f32,
-    color: [f32; 3],
-    glow: f32,
+    /// Luminance of the lit surface seen through the air, cd/m².
+    luminance: [f32; 3],
     /// Fades the whole disc in as it grows, so a small one never darkens
     /// the bright point drawn beneath it.
     opacity: f32,
@@ -90,6 +97,8 @@ struct Labels {
 pub struct Renderer {
     uniforms: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    lighting: SkyLighting,
+    sky: SkyGpu,
     background: wgpu::RenderPipeline,
     overlay: wgpu::RenderPipeline,
     stars_pipeline: wgpu::RenderPipeline,
@@ -141,16 +150,23 @@ impl Renderer {
             layout: &layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniforms.as_entire_binding() }],
         });
+        let lighting = SkyLighting::new();
+        let sky_gpu = SkyGpu::new(device, queue, &layout, &lighting.scattering, |label, body| {
+            shader(device, label, &[AIR_WGSL, body])
+        });
+        // Group 0: the frame; group 1: the sky (labels use group 1 for their
+        // glyph atlas instead, with their own layout).
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hipparchus"),
-            bind_group_layouts: &[Some(&layout)],
+            bind_group_layouts: &[Some(&layout), Some(&sky_gpu.layout)],
             immediate_size: 0,
         });
 
-        let sky = shader(device, "sky.wgsl", include_str!("shaders/sky.wgsl"));
-        let stars_sh = shader(device, "stars.wgsl", include_str!("shaders/stars.wgsl"));
-        let figures_sh = shader(device, "figures.wgsl", include_str!("shaders/figures.wgsl"));
-        let bodies_sh = shader(device, "bodies.wgsl", include_str!("shaders/bodies.wgsl"));
+        let with_sky = |label: &str, body: &str| shader(device, label, &[AIR_WGSL, SKY_INPUTS_WGSL, body]);
+        let sky = with_sky("sky.wgsl", include_str!("shaders/sky.wgsl"));
+        let stars_sh = with_sky("stars.wgsl", include_str!("shaders/stars.wgsl"));
+        let bodies_sh = with_sky("bodies.wgsl", include_str!("shaders/bodies.wgsl"));
+        let figures_sh = shader(device, "figures.wgsl", &[include_str!("shaders/figures.wgsl")]);
 
         let additive = wgpu::BlendState {
             color: wgpu::BlendComponent {
@@ -197,8 +213,7 @@ impl Renderer {
             0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x3, 4 => Float32x2
         ];
         let body_attrs = wgpu::vertex_attr_array![
-            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32,
-            6 => Float32
+            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32
         ];
         let tri_list = wgpu::PrimitiveTopology::TriangleList;
 
@@ -308,6 +323,8 @@ impl Renderer {
         Self {
             uniforms,
             bind_group,
+            lighting,
+            sky: sky_gpu,
             background,
             overlay,
             stars_pipeline,
@@ -396,7 +413,7 @@ impl Renderer {
             bind_group_layouts: &[Some(frame_layout), Some(&atlas_layout)],
             immediate_size: 0,
         });
-        let module = shader(device, "labels.wgsl", include_str!("shaders/labels.wgsl"));
+        let module = shader(device, "labels.wgsl", &[include_str!("shaders/labels.wgsl")]);
         let attrs = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Unorm8x4];
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("labels"),
@@ -437,12 +454,14 @@ impl Renderer {
         Labels { set, pipeline, bind_group, glyphs, capacity }
     }
 
-    /// Works out everything this frame draws: uniforms, labels, and the
-    /// Sun, Moon and planets.
+    /// Works out everything this frame draws: the light of the sky,
+    /// uniforms, labels, and the Sun, Moon and planets.
     pub fn prepare(&self, scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> DrawList {
-        let glyphs = self.labels.as_ref().map_or_else(Vec::new, |l| l.set.frame_glyphs(scene, size));
-        let (discs, points) = body_instances(scene, size, pixel_ratio);
-        DrawList { uniforms: build_uniforms(scene, size, pixel_ratio), glyphs, discs, points }
+        let light = self.lighting.light(scene);
+        let sky = |enu| self.lighting.sky_luminance(enu);
+        let glyphs = self.labels.as_ref().map_or_else(Vec::new, |l| l.set.frame_glyphs(scene, size, &sky));
+        let (discs, points) = body_instances(scene, size, pixel_ratio, &light, &self.lighting);
+        DrawList { uniforms: build_uniforms(scene, size, pixel_ratio, &light), glyphs, discs, points }
     }
 
     pub fn render(
@@ -470,6 +489,8 @@ impl Renderer {
         if !discs.is_empty() {
             queue.write_buffer(&self.body_discs, 0, bytemuck::cast_slice(discs));
         }
+        // The sky-view table first: the main pass reads it.
+        self.sky.draw(encoder, &self.bind_group);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("sky"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -484,6 +505,7 @@ impl Renderer {
             multiview_mask: None,
         });
         pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_bind_group(1, &self.sky.group, &[]);
 
         pass.set_pipeline(&self.background);
         pass.draw(0..3, 0..1);
@@ -534,7 +556,13 @@ fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
 /// as it does in the sky. A planet's point gives way to its disc between
 /// 1.5 and 4 pixels; the Sun and Moon are always discs, and their points
 /// fade out between 4 and 16 pixels.
-fn body_instances(scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> (Vec<BodyInstance>, Vec<StarInstance>) {
+fn body_instances(
+    scene: &Scene,
+    size: (u32, u32),
+    pixel_ratio: f64,
+    light: &SkyLight,
+    lighting: &SkyLighting,
+) -> (Vec<BodyInstance>, Vec<StarInstance>) {
     let proj = scene.projector(size);
     let (mut discs, mut points) = (Vec::new(), Vec::new());
     for v in scene.bodies {
@@ -555,20 +583,36 @@ fn body_instances(scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> (Vec<Bod
             });
         }
         if fade > 0.0 || !planet {
-            let opacity = if planet { fade } else { smoothstep(2.0, 8.0, disc_px) };
-            let (kind, brightness, glow) = match body {
-                Body::Sun => (0.0, 1.0, 0.35),
-                Body::Moon => (1.0, 0.85, 0.06 * v.sighting.illuminated()),
-                Body::Mercury | Body::Mars => (1.0, 0.85, 0.0),
-                _ => (2.0, 0.9, 0.0),
+            // A small Sun or Moon disc fades in over its bright point at night.
+            // By day the point is faint (the sky hides points), and an extended
+            // body is seen by its contrast with the sky, so the disc shows fully.
+            let daylight = 1.0 - smoothstep(0.01, 0.044, light.exposure);
+            let opacity = if planet { fade } else { smoothstep(2.0, 8.0, disc_px).max(daylight) };
+            let kind = match body {
+                Body::Sun => 0.0,
+                Body::Moon | Body::Mercury | Body::Mars => 1.0,
+                _ => 2.0,
+            };
+            // Luminance of the lit surface: the body's illuminance (from its
+            // magnitude) spread over the lit part of its disc, then dimmed
+            // and reddened by the air on the way down.
+            let lux = illuminance_of_magnitude(v.magnitude);
+            let disc = PI * v.angular_radius * v.angular_radius;
+            let (colour, per_area) = match body {
+                Body::Sun => (SUNLIGHT, lux / disc),
+                _ => (rgb.map(f64::from), lux / (disc * v.sighting.illuminated().max(0.02))),
+            };
+            let through = if scene.toggles.atmosphere {
+                lighting.transmittance_seen(light.radius_km, v.topocentric.z)
+            } else {
+                [1.0; 3]
             };
             discs.push(BodyInstance {
                 center: v.topocentric.to_f32(),
                 radius: v.angular_radius as f32,
                 toward_sun: v.toward_sun.to_f32(),
                 kind,
-                color: rgb.map(|x| x * brightness),
-                glow: glow as f32,
+                luminance: std::array::from_fn(|c| (colour[c] * per_area * through[c]) as f32),
                 opacity: opacity as f32,
             });
         }

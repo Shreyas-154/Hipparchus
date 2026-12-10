@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Shreyas 
+// Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Full-screen passes: the sky background (drawn first) and the overlay of
@@ -13,12 +13,10 @@ fn vs_fullscreen(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32>
 
 @fragment
 fn fs_background(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    // The sky as the eye sees it: day, twilight, moonlight or the dark
+    // night sky, through the exposure the eye has adapted to.
     let enu = (frame.view_to_enu * vec4<f32>(unproject(pos.xy), 0.0)).xyz;
-    // A moonless night: near-black overhead, a faint glow at the horizon.
-    let zenith = vec3<f32>(0.0008, 0.0012, 0.004);
-    let horizon = vec3<f32>(0.010, 0.014, 0.028);
-    let t = pow(1.0 - clamp(enu.z, 0.0, 1.0), 6.0);
-    return vec4<f32>(mix(zenith, horizon, t), 1.0);
+    return vec4<f32>(tone(sky_luminance(enu)), 1.0);
 }
 
 // Coverage of grid lines every `step` degrees, `width` pixels wide, for a
@@ -84,9 +82,11 @@ fn fs_overlay(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     if has_flag(FLAG_GROUND) {
-        // Ground below the horizon, with an anti-aliased edge.
+        // Ground below the horizon, lit by the sky and the Sun or Moon, a
+        // little lighter toward the horizon; with an anti-aliased edge.
         let below = 1.0 - smoothstep(-0.5, 0.5, alt / max(w_alt, 1e-6));
-        let ground = mix(vec3<f32>(0.0015, 0.002, 0.0015), vec3<f32>(0.006, 0.007, 0.0055), clamp(1.0 + alt / 20.0, 0.0, 1.0));
+        let lit = vec3<f32>(0.85, 1.0, 0.78) * tone(vec3<f32>(frame.sky.z));
+        let ground = mix(lit * 0.55, lit, clamp(1.0 + alt / 20.0, 0.0, 1.0));
         out = over(out, ground, below);
         out = over(out, vec3<f32>(0.32, 0.38, 0.48), line_coverage(alt, w_alt, 1.5 * pr) * 0.8);
 
