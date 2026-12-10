@@ -208,6 +208,7 @@ impl App {
             KeyCode::Minus => clock.step_days(-1.0),
             KeyCode::KeyG if !ev.repeat => toggles.ground = !toggles.ground,
             KeyCode::KeyC if !ev.repeat => toggles.figures = !toggles.figures,
+            KeyCode::KeyB if !ev.repeat => toggles.boundaries = !toggles.boundaries,
             KeyCode::KeyA if !ev.repeat => toggles.altaz_grid = !toggles.altaz_grid,
             KeyCode::KeyE if !ev.repeat => toggles.equatorial_grid = !toggles.equatorial_grid,
             KeyCode::KeyD if !ev.repeat => {

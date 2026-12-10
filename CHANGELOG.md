@@ -12,6 +12,22 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The 88 constellations with figures made for Hipparchus
+  (`data/constellations.tsv`): written as Bayer and Flamsteed designations,
+  turned into HIP numbers by the pipeline, which refuses any star outside
+  its constellation (but for Alpheratz in Pegasus and Elnath in Auriga)
+  and any two lines that cross (but for the Southern Cross). A chart tool
+  draws each one for checking by eye.
+- The IAU constellation boundaries, as dim dashed lines (the B key, the
+  `boundaries` setting, `--show boundaries`), from Roman's table at the
+  equinox of 1875 and drawn within 2″ of the true arcs. The same table
+  names the constellation of any position: a star's or planet's readout
+  says which it is in. Checked with Roman's worked examples and against
+  every corner of Davenhall and Leggett's boundary file.
+- Bayer and Flamsteed designations (Kostjuk's cross-index): readouts show
+  "α Ori" or "61 Cyg", and search takes "alf Ori", "α Ori", "alpha
+  Orionis" or "58 Ori". Constellations are found by name, genitive or
+  abbreviation, with or without accents.
 - The day and twilight sky: single and multiple scattering by air
   molecules, aerosols and ozone (Bruneton's atmosphere, Hillaire's
   multiple-scattering approximation), lit by the Sun and the Moon,

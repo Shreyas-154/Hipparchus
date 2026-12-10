@@ -3,12 +3,13 @@
 
 //! Astronomy maths for Hipparchus: time scales and calendars, Earth
 //! orientation, apparent places of stars and of the Sun, Moon and
-//! planets, refraction, the scattering of light by the air, coordinate
-//! frames, star colours. No files, no graphics and no other crates, so all
-//! of it can be tested on its own.
+//! planets, the constellation boundaries, refraction, the scattering of
+//! light by the air, coordinate frames, star colours. No files, no
+//! graphics and no other crates, so all of it can be tested on its own.
 
 pub mod astrometry;
 pub mod color;
+pub mod constellations;
 pub mod earth;
 pub mod frames;
 pub mod math;

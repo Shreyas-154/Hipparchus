@@ -11,10 +11,10 @@ How Hipparchus is put together, and the rules that keep it that way.
 
 | Crate | Job | May use | Status |
 |---|---|---|---|
-| `sky-core` | time scales and calendars, Earth orientation, apparent places, refraction, scattering of light by the air, coordinate frames, vector maths, star colours | nothing | part built |
+| `sky-core` | time scales and calendars, Earth orientation, apparent places, refraction, scattering of light by the air, constellation boundaries, coordinate frames, vector maths, star colours | nothing | part built |
 | `sky-ephem` | Sun, Moon and planets from JPL DE440 (SPK reader, sizes, magnitudes, phases); small bodies later | sky-core | part built |
-| `sky-catalog` | star and deep-sky file formats, tiles, validation | sky-core | part built |
-| `sky-render` | GPU drawing: stars, the Sun, Moon and planets, figures, grids, ground, labels; later atmosphere, 3D | sky-core, sky-catalog, sky-ephem | part built |
+| `sky-catalog` | star, constellation and deep-sky file formats, tiles, validation | sky-core | part built |
+| `sky-render` | GPU drawing: the lit sky, stars, the Sun, Moon and planets, constellation figures and boundaries, grids, ground, labels; later 3D | sky-core, sky-catalog, sky-ephem | part built |
 | `sky-ui` | interface: panels, keys, timeline, settings, themes, red mode | sky-core | placeholder |
 | `sky-plan` | tonight ranking, horizon, weather scoring, equipment, log | sky-core, sky-ephem, sky-catalog | placeholder |
 | `sky-net` | opt-in downloads with verification | nothing in the workspace | placeholder |

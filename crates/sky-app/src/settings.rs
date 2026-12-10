@@ -86,6 +86,7 @@ pub struct ViewSettings {
 pub struct DisplaySettings {
     pub ground: bool,
     pub constellations: bool,
+    pub boundaries: bool,
     pub altaz_grid: bool,
     pub equatorial_grid: bool,
     pub star_brightness: f32,
@@ -112,6 +113,7 @@ impl Default for DisplaySettings {
         Self {
             ground: true,
             constellations: true,
+            boundaries: false,
             altaz_grid: false,
             equatorial_grid: false,
             star_brightness: 1.0,
@@ -142,7 +144,9 @@ fov = 100.0
 
 [display]
 ground = true
+# Constellation figures, and the IAU boundaries between constellations.
 constellations = true
+boundaries = false
 altaz_grid = false
 equatorial_grid = false
 # Multiplies star brightness.

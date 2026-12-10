@@ -96,6 +96,10 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
 - Correct sky for any date, time and place: proper motion, precession
   (IAU 2006), sidereal time. Dates from 4713 BC to AD 9999.
 - Alt-azimuth and equatorial grids, ground and horizon, compass points.
+- The 88 constellations: figures made for Hipparchus (C), the IAU
+  boundaries (B), and names. A star's readout gives its Bayer or
+  Flamsteed designation and the constellation it is in, and so does a
+  planet's; search takes designations (`--look "alf Ori"`, `"61 Cyg"`).
 - IAU star names with automatic label placement.
 - Click to identify a star; real-time, faster, reverse or paused time.
 - Rendering to PNG from the command line.
@@ -103,7 +107,7 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
 **v0.1, core sky** (in progress)
 - Gaia DR3 stars to magnitude 18, streamed in sky tiles.
 - The Milky Way.
-- Original constellation figures and IAU boundaries; deep-sky objects.
+- Deep-sky objects (OpenNGC).
 - The real interface: themes, search, object panel, night timeline,
   settings, red night mode.
 - Location detection and offline place search.
@@ -222,6 +226,7 @@ python tools/pipeline/skydata.py build   # raw/ to skydata/
 python tools/pipeline/skydata.py all     # both
 python tools/pipeline/skydata.py nutation   # regenerate sky-core's nutation series
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
+python tools/pipeline/figure_chart.py Ori   # chart a constellation's figure (needs Pillow)
 ```
 
 Folders come from `HIPPARCHUS_RAW_DIR` and `HIPPARCHUS_DATA_DIR`, or
@@ -291,6 +296,12 @@ network. More in [docs/architecture.md](docs/architecture.md).
   daylight illuminance with the Sun high, and brighter than the tables in
   deep twilight (2.5 times at −6°, nearly 4 at −12°), so the faintest
   stars come out perhaps half a magnitude late at dusk.
+- Constellation boundaries are the IAU's (Delporte 1930), from Roman's
+  table at the equinox of 1875. Positions are precessed there with the
+  same IAU 2006 model as everything else, so a star and the boundary
+  beside it never disagree. Roman's eight worked examples and all 1,562
+  corners of Davenhall and Leggett's independent boundary file check the
+  table.
 - Azimuth and altitude follow the IAU convention (ERFA): measured from
   the ground's own north. Horizons measures azimuth from the Earth's
   instantaneous pole instead; the two differ by up to the polar motion
@@ -318,7 +329,11 @@ site's coordinates because a forecast needs them, and the button says so.
 - **Stars**: ESA Hipparcos (ESA 1997, SP-1200), Tycho-2, ESA Gaia DR3
   (ESA/Gaia/DPAC); star names from the IAU Working Group on Star Names
   (CC BY 4.0).
-- **Deep sky**: OpenNGC (CC BY-SA 4.0); IAU constellation boundaries.
+- **Constellations**: the IAU boundaries from Roman 1987 (CDS VI/42),
+  checked against Davenhall and Leggett 1989 (CDS VI/49); Bayer and
+  Flamsteed designations from Kostjuk 2002 (CDS IV/27A); figures made for
+  Hipparchus.
+- **Deep sky**: OpenNGC (CC BY-SA 4.0).
 - **Solar system**: JPL DE440 and DE441; Minor Planet Center and JPL
   Small-Body Database; NASA and USGS maps.
 - **Earth**: IERS Earth orientation data; GeoNames (CC BY 4.0);

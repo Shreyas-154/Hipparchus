@@ -29,11 +29,12 @@ usage: hipparchus [options]
   --alt <deg>           initial view altitude
   --fov <deg>           initial vertical field of view
   --look <target>       centre on the Sun, Moon or a planet, a star (IAU
-                        name or HIP number) or a constellation (name or
+                        name, designation such as 'alf Ori' or '61 Cyg',
+                        or HIP number) or a constellation (name or
                         abbreviation)
-  --show <list>         comma-separated: ground, figures, altaz, eq,
-                        refraction, atmosphere; prefix an item with no- to
-                        turn it off
+  --show <list>         comma-separated: ground, figures, boundaries,
+                        altaz, eq, refraction, atmosphere; prefix an item
+                        with no- to turn it off
   --screenshot <file>   render one frame to a PNG and exit
   --size <W>x<H>        screenshot size (default 1600x1000)
   --data-dir <dir>      folder with stars.bin (default: HIPPARCHUS_DATA_DIR)
@@ -43,9 +44,9 @@ usage: hipparchus [options]
 
 In the window: drag to look around, scroll to zoom, click a star to
 identify it. Keys: space pause, [ ] slower/faster, N now, - = step a day,
-G ground, C constellations, A alt-az grid, E equatorial grid,
-R refraction, D daylight (the lit sky), arrows look around, PgUp/PgDn
-zoom, F11 fullscreen, F12 screenshot.
+G ground, C constellations, B constellation boundaries, A alt-az grid,
+E equatorial grid, R refraction, D daylight (the lit sky), arrows look
+around, PgUp/PgDn zoom, F11 fullscreen, F12 screenshot.
 ";
 
 #[derive(Default)]
@@ -137,6 +138,7 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
         match name.as_str() {
             "ground" => t.ground = *on,
             "figures" | "constellations" => t.figures = *on,
+            "boundaries" => t.boundaries = *on,
             "altaz" => t.altaz_grid = *on,
             "eq" | "equatorial" => t.equatorial_grid = *on,
             "refraction" => view.refraction = *on,

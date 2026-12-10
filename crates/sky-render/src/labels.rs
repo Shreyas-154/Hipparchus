@@ -425,11 +425,9 @@ fn label_specs(data: &SkyData) -> Vec<LabelSpec> {
     }
 
     // Constellation names at the mean direction of each figure's stars.
-    let mut members: HashMap<&str, (&str, HashSet<u32>)> = HashMap::new();
-    for f in &data.figures {
-        members.entry(&f.abbr).or_insert((&f.name, HashSet::new())).1.extend(&f.hips);
-    }
-    for (name, hips) in members.values() {
+    for c in &data.constellations {
+        let hips: HashSet<u32> = c.lines.iter().flatten().copied().collect();
+        let name = &c.name;
         let stars: Vec<_> = hips.iter().filter_map(|h| index.get(h)).map(|&i| &data.catalog.stars[i]).collect();
         if stars.is_empty() {
             continue;

@@ -42,7 +42,9 @@ reference values for the accuracy tests are generated with pyerfa
 (BSD-3-Clause, the Python interface to ERFA) and NumPy (BSD-3-Clause),
 and fetched from JPL Horizons (NASA JPL, public) for the Sun, Moon and
 planets. `tests/golden/de440_excerpt.bsp` holds a few records of DE440 so
-the tests run offline.
+the tests run offline. The figure charts
+(`tools/pipeline/figure_chart.py`, for checking constellation figures by
+eye) use Pillow (MIT-CMU).
 DuckDB (MIT), Polars (MIT) and PyArrow (Apache-2.0) are added with the
 Gaia tiling step.
 
@@ -62,8 +64,10 @@ is not redistributed.
 
 ## Data
 
-Downloaded and converted by the pipeline; not stored in this repository.
-Built data packs carry these credits in their `manifest.json`.
+Downloaded and converted by the pipeline; not stored in this repository,
+except `tests/golden/boundaries.tsv`, the pipeline's boundary file kept
+for the tests. Built data packs carry these credits in their
+`manifest.json`.
 
 | Data | Source | Licence or terms | Status |
 |---|---|---|---|
@@ -71,7 +75,8 @@ Built data packs carry these credits in their `manifest.json`.
 | IAU Catalog of Star Names | IAU Working Group on Star Names | CC BY 4.0 | in use |
 | Tycho-2 | Høg and others 2000, via CDS VizieR (I/259) | free use with credit | planned |
 | Gaia DR3 | ESA/Gaia/DPAC | credit required; licence to be confirmed before packs ship | planned |
-| IAU constellation boundaries | Davenhall and Leggett 1989, via CDS VizieR (VI/49) | free use with credit | planned |
+| IAU constellation boundaries (Delporte 1930) | Roman 1987, via CDS VizieR (VI/42); checked against Davenhall and Leggett 1989 (VI/49) | free use with credit | in use |
+| Bayer and Flamsteed designations | Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index, via CDS VizieR (IV/27A) | free use with credit | in use |
 | OpenNGC | Mattia Verga | CC BY-SA 4.0 | planned |
 | DE440 (`de440s.bsp`, 1849 to 2150) | NASA Jet Propulsion Laboratory; Park, Folkner, Williams and Boggs 2021 | US government work, public | in use |
 | DE441 (13,200 BC to AD 17,191) | NASA Jet Propulsion Laboratory | US government work, public | planned |
@@ -98,8 +103,10 @@ Fetched by the app only when the user asks, and not redistributed:
 ## Constellation figures
 
 Hipparchus ships its own constellation figures, made for this project and
-licensed like the code. No figures, textures or sky-culture data from
-Stellarium or any other project are used.
+licensed like the code: `data/constellations.tsv`, drawn by the rules in
+[docs/constellations.md](docs/constellations.md). The constellation names,
+genitives and abbreviations are the IAU's. No figures, textures or
+sky-culture data from Stellarium or any other project are used.
 
 ## Logo
 

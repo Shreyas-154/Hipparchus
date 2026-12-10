@@ -17,6 +17,7 @@ pub const FLAG_ALTAZ_GRID: u32 = 2;
 pub const FLAG_EQ_GRID: u32 = 4;
 pub const FLAG_FIGURES: u32 = 8;
 pub const FLAG_SELECTION: u32 = 16;
+pub const FLAG_BOUNDARIES: u32 = 32;
 
 /// What is shown on the sky.
 #[derive(Clone, Copy, Debug)]
@@ -25,6 +26,8 @@ pub struct Toggles {
     pub altaz_grid: bool,
     pub equatorial_grid: bool,
     pub figures: bool,
+    /// The IAU constellation boundaries.
+    pub boundaries: bool,
     /// The lit sky of day and twilight; off shows the stars as if the air
     /// were not there.
     pub atmosphere: bool,
@@ -140,6 +143,7 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
         (t.altaz_grid, FLAG_ALTAZ_GRID),
         (t.equatorial_grid, FLAG_EQ_GRID),
         (t.figures, FLAG_FIGURES),
+        (t.boundaries, FLAG_BOUNDARIES),
     ]
     .iter()
     .filter(|(on, _)| *on)

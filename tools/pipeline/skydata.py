@@ -33,6 +33,8 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+import constellations
+
 REPO = Path(__file__).resolve().parents[2]
 RAW_DIR = Path(os.environ.get("HIPPARCHUS_RAW_DIR", REPO / "raw"))
 DATA_DIR = Path(os.environ.get("HIPPARCHUS_DATA_DIR", REPO / "skydata"))
@@ -52,6 +54,15 @@ VIZIER_MIRRORS = [
 HIP_COLUMNS = ["HIP", "RAICRS", "DEICRS", "RAhms", "DEdms", "Vmag",
                "Plx", "pmRA", "pmDE", "B-V", "SpType"]
 HIP_ROWS_EXPECTED = 118_218  # rows in I/239/hip_main
+
+# Constellations: (VizieR table, rows expected, raw file, citation).
+ZONES_SOURCE = ("VI/42/data", 357, "constellations/zones.tsv",
+                "Roman 1987, PASP 99, 695: Identification of a Constellation from a Position")
+CORNERS_SOURCE = ("VI/49/bound_18", 1565, "constellations/corners.tsv",
+                  "Davenhall and Leggett 1989, Catalogue of Constellation Boundary Data")
+DESIGNATIONS_SOURCE = ("IV/27A/catalog", 3690, "designations/catalog.tsv",
+                       "Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index")
+FIGURES_SOURCE = REPO / "data" / "constellations.tsv"
 
 NAMES_URL = "https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt"
 
@@ -136,17 +147,17 @@ def write_source_note(path: Path, url: str, data: bytes, **extra) -> None:
                  (json.dumps(note, indent=2) + "\n").encode())
 
 
-def fetch_hipparcos() -> None:
-    dest = RAW_DIR / "hipparcos" / "hip_main.tsv"
-    query = urllib.parse.urlencode({
-        "-source": "I/239/hip_main",
-        "-out": ",".join(HIP_COLUMNS),
-        "-out.max": "unlimited",
-    }, safe="/,")
+def fetch_vizier(name: str, source: str, dest: Path, rows_expected: int, citation: str,
+                 columns: list[str] | None = None) -> None:
+    """Downloads a whole VizieR table as TSV, trying each mirror in turn."""
+    params = {"-source": source, "-out.max": "unlimited"}
+    if columns:
+        params["-out"] = ",".join(columns)
+    query = urllib.parse.urlencode(params, safe="/,") + ("" if columns else "&-out.all")
     errors = []
     for mirror in VIZIER_MIRRORS:
         url = f"{mirror}/viz-bin/asu-tsv?{query}"
-        log(f"hipparcos: trying {mirror}")
+        log(f"{name}: trying {mirror}")
         try:
             data = http_get(url)
         except (urllib.error.URLError, TimeoutError, OSError) as e:
@@ -157,15 +168,26 @@ def fetch_hipparcos() -> None:
             errors.append(f"{mirror}: answered with something other than VizieR TSV")
             continue
         rows = sum(1 for _ in parse_vizier_tsv(data.decode("latin-1")))
-        if rows != HIP_ROWS_EXPECTED:
-            errors.append(f"{mirror}: {rows} rows, expected {HIP_ROWS_EXPECTED}")
+        if rows != rows_expected:
+            errors.append(f"{mirror}: {rows} rows, expected {rows_expected}")
             continue
         write_atomic(dest, data)
-        write_source_note(dest, url, data, catalogue="I/239/hip_main", rows=rows,
-                          citation="ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200")
-        log(f"hipparcos: {rows} stars -> {dest}")
+        write_source_note(dest, url, data, catalogue=source, rows=rows, citation=citation)
+        log(f"{name}: {rows} rows -> {dest}")
         return
-    raise SystemExit("hipparcos: every mirror failed:\n  " + "\n  ".join(errors))
+    raise SystemExit(f"{name}: every mirror failed:\n  " + "\n  ".join(errors))
+
+
+def fetch_hipparcos() -> None:
+    fetch_vizier("hipparcos", "I/239/hip_main", RAW_DIR / "hipparcos" / "hip_main.tsv", HIP_ROWS_EXPECTED,
+                 "ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200", HIP_COLUMNS)
+
+
+def fetch_constellations() -> None:
+    for name, (source, rows, path, citation) in [("constellation zones", ZONES_SOURCE),
+                                                 ("constellation corners", CORNERS_SOURCE),
+                                                 ("designations", DESIGNATIONS_SOURCE)]:
+        fetch_vizier(name, source, RAW_DIR / path, rows, citation)
 
 
 def fetch_optional(name: str, url: str, dest: Path, **extra) -> None:
@@ -261,6 +283,7 @@ def fetch_ephemeris() -> None:
 
 def cmd_fetch(_args) -> None:
     fetch_hipparcos()
+    fetch_constellations()
     fetch_iers()
     fetch_ephemeris()
     fetch_optional("star names", NAMES_URL, RAW_DIR / "names" / "IAU-CSN.txt",
@@ -409,6 +432,44 @@ def build_names(known_hip: set[int]) -> dict | None:
     return {"file": "star_names.tsv", "count": len(names),
             "licence": "CC BY 4.0", "attribution": "IAU WGSN, IAU Catalog of Star Names"}
 
+
+
+def read_vizier(path: str) -> list[dict]:
+    src = RAW_DIR / path
+    if not src.exists():
+        raise SystemExit(f"{src} is missing; run 'fetch' first")
+    return list(parse_vizier_tsv(src.read_text(encoding="latin-1")))
+
+
+def build_constellations(stars: list[Star]) -> dict:
+    """Boundaries, designations, names and figures (see constellations.py)."""
+    zones = constellations.parse_zones(read_vizier(ZONES_SOURCE[2]))
+    edges = constellations.boundary_edges(zones)
+    corners = constellations.check_corners(zones, read_vizier(CORNERS_SOURCE[2]))
+    write_atomic(DATA_DIR / "boundaries.tsv", constellations.boundaries_text(zones, edges).encode())
+    log(f"boundaries: {len(zones)} zones, {len(edges)} arcs, all {corners} VI/49 corners on a boundary")
+
+    positions = {s.hip: s.pos for s in stars}
+    designations = constellations.parse_designations(read_vizier(DESIGNATIONS_SOURCE[2]), set(positions))
+    write_atomic(DATA_DIR / "designations.tsv", constellations.designations_text(designations).encode())
+    log(f"designations: {len(designations)} stars")
+
+    cons, errors = constellations.parse_figures(FIGURES_SOURCE.read_text(encoding="utf-8"),
+                                                designations, zones, positions)
+    if errors:
+        raise SystemExit("constellation figures:\n  " + "\n  ".join(errors))
+    write_atomic(DATA_DIR / "constellations.tsv", constellations.figures_text(cons).encode())
+    segments = sum(len(line) - 1 for c in cons for line in c.lines)
+    log(f"constellations: {len(cons)} names, {sum(1 for c in cons if c.lines)} figures, {segments} segments")
+    return {
+        "boundaries": {"file": "boundaries.tsv", "zones": len(zones), "arcs": len(edges),
+                       "source": "Roman 1987 (CDS VI/42), checked against CDS VI/49"},
+        "designations": {"file": "designations.tsv", "count": len(designations),
+                         "source": "Kostjuk 2002 (CDS IV/27A)"},
+        "constellations": {"file": "constellations.tsv", "names": len(cons),
+                           "figures": sum(1 for c in cons if c.lines), "segments": segments,
+                           "source": "made for Hipparchus (data/constellations.tsv)"},
+    }
 
 
 def parse_finals(text: str) -> list[tuple[int, float, float, float, str]]:
@@ -566,6 +627,7 @@ def cmd_build(_args) -> None:
         "built_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "stars": star_info,
         "star_names": build_names(known),
+        **build_constellations(stars),
         "earth_orientation": build_earth_orientation(),
         "ephemeris": build_ephemeris(),
     }

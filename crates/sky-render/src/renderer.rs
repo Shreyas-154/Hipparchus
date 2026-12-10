@@ -70,7 +70,8 @@ pub struct DrawList {
     points: Vec<StarInstance>,
 }
 
-/// One constellation segment. Mirrors `SegmentIn` in figures.wgsl.
+/// One line segment: part of a constellation figure (from star to star)
+/// or of a boundary. Mirrors `SegmentIn` in figures.wgsl.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct SegmentInstance {
@@ -80,7 +81,18 @@ struct SegmentInstance {
     b_vel: [f32; 3],
     /// Parallax of each end, radians.
     plx: [f32; 2],
+    /// SEGMENT_FIGURE or SEGMENT_BOUNDARY.
+    kind: u32,
+    /// Angle along the whole boundary arc to this segment's start,
+    /// radians, so dashes run on from one segment to the next.
+    start: f32,
 }
+
+const SEGMENT_FIGURE: u32 = 0; // KIND_FIGURE in figures.wgsl
+const SEGMENT_BOUNDARY: u32 = 1; // KIND_BOUNDARY
+/// Boundary arcs are drawn as great circles between points this close
+/// (radians, 2″) to the true arc.
+const BOUNDARY_TOLERANCE: f64 = 1e-5;
 
 const FIGURE_PIECES: u32 = 12; // PIECES in figures.wgsl
 
@@ -210,7 +222,8 @@ impl Renderer {
             0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Unorm8x4
         ];
         let segment_attrs = wgpu::vertex_attr_array![
-            0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x3, 4 => Float32x2
+            0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x3, 4 => Float32x2, 5 => Uint32,
+            6 => Float32
         ];
         let body_attrs = wgpu::vertex_attr_array![
             0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32
@@ -295,10 +308,11 @@ impl Renderer {
             .collect();
 
         let index = data.hip_index();
-        let segment_data: Vec<SegmentInstance> = data
-            .figures
+        let mut segment_data: Vec<SegmentInstance> = data
+            .constellations
             .iter()
-            .flat_map(|f| f.hips.windows(2))
+            .flat_map(|c| &c.lines)
+            .flat_map(|line| line.windows(2))
             .filter_map(|pair| {
                 let a = &data.catalog.stars[*index.get(&pair[0])?];
                 let b = &data.catalog.stars[*index.get(&pair[1])?];
@@ -308,12 +322,32 @@ impl Renderer {
                     b_dir: b.dir,
                     b_vel: b.vel,
                     plx: [a.parallax_rad() as f32, b.parallax_rad() as f32],
+                    kind: SEGMENT_FIGURE,
+                    start: 0.0,
                 })
             })
             .collect();
+        if let Some(boundaries) = &data.boundaries {
+            for arc in boundaries.arcs() {
+                let points = boundaries.arc_points(arc, BOUNDARY_TOLERANCE);
+                let mut start = 0.0;
+                for pair in points.windows(2) {
+                    segment_data.push(SegmentInstance {
+                        a_dir: pair[0].to_f32(),
+                        a_vel: [0.0; 3],
+                        b_dir: pair[1].to_f32(),
+                        b_vel: [0.0; 3],
+                        plx: [0.0; 2],
+                        kind: SEGMENT_BOUNDARY,
+                        start: start as f32,
+                    });
+                    start += pair[0].angle_to(pair[1]);
+                }
+            }
+        }
 
         let stars = buffer_with(device, "stars", &star_data);
-        let segments = buffer_with(device, "constellation segments", &segment_data);
+        let segments = buffer_with(device, "constellation figures and boundaries", &segment_data);
 
         let (labels, labels_problem) = match LabelSet::new(data, pixel_ratio) {
             Ok(set) => (Some(Self::create_labels(device, queue, format, &layout, set)), None),

@@ -64,6 +64,7 @@ Tokens are semantic roles. Code uses roles, never raw colours.
 | `state.caution` | marginal (always with a half square) | `#D9A441` | `#B89A5A` | `#E3A548` |
 | `state.nogo` | no-go, faults (always with a crossed square) | `#CB5E42` | `#C95C40` | `#D45A42` |
 | `sky.figure` | constellation figures | `#5C5240` | `#4A5866` | `#3F5754` |
+| `sky.boundary` | constellation boundaries, dashed | `#4A4232` | `#3C4652` | `#334744` |
 | `sky.grid.altaz` | altitude-azimuth grid | `#6B5A40` | `#4A4740` | `#3E5552` |
 | `sky.grid.eq` | equatorial grid | `#3F6B60` | `#3E4C5A` | `#3F5754` |
 | `sky.label.star` | star names | `#977F59` | `#ADA187` | `#9C8A66` |

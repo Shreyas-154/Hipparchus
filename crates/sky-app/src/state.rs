@@ -170,6 +170,7 @@ impl ViewState {
                 altaz_grid: s.display.altaz_grid,
                 equatorial_grid: s.display.equatorial_grid,
                 figures: s.display.constellations,
+                boundaries: s.display.boundaries,
                 atmosphere: s.display.atmosphere,
             },
             star_brightness: s.display.star_brightness,
@@ -205,9 +206,10 @@ impl ViewState {
     }
 }
 
-/// Points the camera at the Sun, Moon or a planet, or a star (IAU name or
-/// HIP number), which also selects it, or at a constellation (name or
-/// abbreviation). Returns the target's altitude in degrees.
+/// Points the camera at the Sun, Moon or a planet, or a star (IAU name,
+/// Bayer or Flamsteed designation, or HIP number), which also selects it,
+/// or at a constellation (name, genitive or abbreviation). Returns the
+/// target's altitude in degrees.
 pub fn look_at(view: &mut ViewState, sky: &Sky, query: &str) -> Result<f64> {
     let q = query.trim();
     let data = &sky.data;
@@ -232,7 +234,8 @@ pub fn look_at(view: &mut ViewState, sky: &Sky, query: &str) -> Result<f64> {
             .names
             .iter()
             .find(|(_, n)| n.eq_ignore_ascii_case(q))
-            .and_then(|(hip, _)| stars.iter().position(|s| s.hip == *hip)),
+            .and_then(|(hip, _)| stars.iter().position(|s| s.hip == *hip))
+            .or_else(|| data.find_designated(q)),
     };
 
     let target = match star.and_then(|i| stars.get(i).map(|s| (i, s))) {
@@ -242,12 +245,8 @@ pub fn look_at(view: &mut ViewState, sky: &Sky, query: &str) -> Result<f64> {
         }
         None => {
             let index = data.hip_index();
-            let members: std::collections::BTreeSet<u32> = data
-                .figures
-                .iter()
-                .filter(|f| f.name.eq_ignore_ascii_case(q) || f.abbr.eq_ignore_ascii_case(q))
-                .flat_map(|f| f.hips.iter().copied())
-                .collect();
+            let members: std::collections::BTreeSet<u32> =
+                data.constellation(q).map(|c| c.lines.iter().flatten().copied().collect()).unwrap_or_default();
             if members.is_empty() {
                 bail!("no star or constellation called '{q}'");
             }
@@ -306,7 +305,8 @@ pub fn status_line(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[Body
         }
         Some(Selection::Body(b)) => {
             if let Some(v) = bodies.iter().find(|v| v.body() == b) {
-                s += &format!("  ·  {}", describe_body(v, frame));
+                let place = data.constellation_at(v.sighting.geometric.normalize()).map(|c| c.name.as_str());
+                s += &format!("  ·  {}", describe_body(v, frame, place));
             }
         }
         None => {}
@@ -314,9 +314,9 @@ pub fn status_line(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[Body
     s
 }
 
-/// Name, brightness, place, distance, phase and size of the Sun, Moon or a
-/// planet.
-pub fn describe_body(v: &BodyView, frame: &SkyFrame) -> String {
+/// Name, the constellation it is in, brightness, place, distance, phase
+/// and size of the Sun, Moon or a planet.
+pub fn describe_body(v: &BodyView, frame: &SkyFrame, constellation: Option<&str>) -> String {
     let body = v.body();
     let (ra, dec) = (frame.npb * v.sighting.apparent).to_spherical();
     let (alt, az) = altaz_from_enu(v.observed);
@@ -324,8 +324,9 @@ pub fn describe_body(v: &BodyView, frame: &SkyFrame) -> String {
         Body::Moon => format!("{} km", thousands((v.sighting.distance() * AU_KM).round() as u64)),
         _ => format!("{:.3} AU", v.sighting.distance()),
     };
+    let place = constellation.map(|c| format!(", in {c}")).unwrap_or_default();
     let mut s = format!(
-        "{}, V {:.1}, RA {}, Dec {} (apparent), alt {:.2}°, az {:.2}°, {distance}",
+        "{}{place}, V {:.1}, RA {}, Dec {} (apparent), alt {:.2}°, az {:.2}°, {distance}",
         body.name(),
         v.magnitude,
         format_ra(ra),
@@ -358,15 +359,19 @@ fn thousands(n: u64) -> String {
     out
 }
 
-/// Name, brightness and place of a star: apparent right ascension and
-/// declination of date, and the altitude and azimuth it is seen at.
+/// Name, designation, constellation, brightness and place of a star:
+/// apparent right ascension and declination of date, and the altitude and
+/// azimuth it is seen at.
 pub fn describe_star(star: &Star, data: &SkyData, frame: &SkyFrame) -> String {
     let astrometric = star.astrometric(frame.years_since_j2000 + (2000.0 - data.catalog.epoch), &frame.astrometry);
     let (ra, dec) = (frame.npb * frame.apparent(astrometric)).to_spherical();
     let (alt, az) = altaz_from_enu(frame.observed(astrometric));
     let name = data.names.get(&star.hip).map(|n| format!("{n}, ")).unwrap_or_default();
+    let designation = data.designations.get(&star.hip).and_then(|d| d.short()).map(|d| format!("{d}, "));
+    let place = data.constellation_at(astrometric).map(|c| format!(", in {}", c.name)).unwrap_or_default();
     let mut s = format!(
-        "{name}HIP {}, V {:.2}, RA {}, Dec {} (apparent), alt {:.2}°, az {:.2}°",
+        "{name}{}HIP {}{place}, V {:.2}, RA {}, Dec {} (apparent), alt {:.2}°, az {:.2}°",
+        designation.unwrap_or_default(),
         star.hip,
         star.vmag,
         format_ra(ra),
@@ -411,20 +416,23 @@ mod tests {
 
     #[test]
     fn star_readout() {
-        use sky_catalog::StarCatalog;
+        use sky_catalog::{Designation, StarCatalog};
         let dir = Vec3::from_spherical(101.287_155f64.to_radians(), (-16.716_116f64).to_radians()).to_f32();
         let star = Star { dir, vmag: -1.46, vel: [0.0; 3], bv: 0.0, hip: 32349, parallax_mas: 379.21 };
         let data = SkyData {
             catalog: StarCatalog { epoch: 2000.0, source: String::new(), stars: vec![star] },
             names: [(32349, "Sirius".to_string())].into(),
-            figures: Vec::new(),
+            constellations: Vec::new(),
+            boundaries: None,
+            designations: [(32349, Designation { bayer: "alf".into(), flamsteed: 9, constellation: "CMa".into() })]
+                .into(),
             earth: sky_core::time::EarthOrientation::default(),
             warnings: Vec::new(),
         };
         let frame = SkyFrame::new(2_451_545.0, &Observer::from_degrees(51.4769, 0.0), &data.earth, None, None);
         let text = describe_star(&star, &data, &frame);
         // Within aberration and nutation (tens of arcseconds) of the J2000 place.
-        assert!(text.starts_with("Sirius, HIP 32349, V -1.46, RA 06h 45m "), "{text}");
+        assert!(text.starts_with("Sirius, α CMa, HIP 32349, V -1.46, RA 06h 45m "), "{text}");
         assert!(text.contains(", Dec −16° 4"), "{text}");
         assert!(text.contains("(apparent), alt "), "{text}");
     }
@@ -437,12 +445,13 @@ mod tests {
         let eop = sky_core::time::EarthOrientation::default();
         let frame = SkyFrame::new(2_461_383.875, &Observer::from_degrees(51.4769, 0.0), &eop, None, Some(&spk));
         let moon = sky_ephem::view(&frame, &spk, Body::Moon).unwrap();
-        let text = describe_body(&moon, &frame);
+        let text = describe_body(&moon, &frame, None);
         assert!(text.starts_with("Moon, V -"), "{text}");
+        assert!(describe_body(&moon, &frame, Some("Aquarius")).starts_with("Moon, in Aquarius, V -"));
         assert!(text.contains(" km, ") && text.contains("% lit, ") && text.ends_with("′ across"), "{text}");
-        let jupiter = describe_body(&sky_ephem::view(&frame, &spk, Body::Jupiter).unwrap(), &frame);
+        let jupiter = describe_body(&sky_ephem::view(&frame, &spk, Body::Jupiter).unwrap(), &frame, None);
         assert!(jupiter.contains(" AU, ") && jupiter.ends_with("″ across"), "{jupiter}");
-        let sun = describe_body(&sky_ephem::view(&frame, &spk, Body::Sun).unwrap(), &frame);
+        let sun = describe_body(&sky_ephem::view(&frame, &spk, Body::Sun).unwrap(), &frame, None);
         assert!(!sun.contains("lit"), "{sun}");
     }
 
