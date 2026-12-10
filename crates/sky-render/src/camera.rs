@@ -76,9 +76,11 @@ impl Camera {
 }
 
 /// The shaders' projection, on the CPU, for picking and label placement.
+/// It runs the same steps as the shaders: parallax, light bending,
+/// aberration, refraction, then the stereographic projection.
 pub struct Projector {
+    frame: SkyFrame,
     enu_to_view: Mat3,
-    icrs_to_view: Mat3,
     k: f64,
     aspect: f64,
     width: f64,
@@ -90,10 +92,9 @@ impl Projector {
     /// `years` is the time since the catalogue epoch, for proper motion.
     pub fn new(camera: &Camera, frame: &SkyFrame, size: (u32, u32), years: f64) -> Self {
         let (width, height) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
-        let enu_to_view = camera.enu_to_view();
         Self {
-            enu_to_view,
-            icrs_to_view: enu_to_view * frame.icrs_to_enu,
+            frame: *frame,
+            enu_to_view: camera.enu_to_view(),
             k: camera.proj_scale(),
             aspect: width / height,
             width,
@@ -107,12 +108,23 @@ impl Projector {
         self.years
     }
 
-    /// Pixel position of an ICRS direction, or None if it is behind the viewer.
-    pub fn to_pixels(&self, icrs: Vec3) -> Option<(f64, f64)> {
-        self.view_to_pixels(self.icrs_to_view * icrs)
+    /// Where an astrometric ICRS direction is seen in the local sky (ENU).
+    pub fn observed(&self, astrometric: Vec3) -> Vec3 {
+        self.frame.observed(astrometric)
     }
 
-    /// Pixel position of a local (east-north-up) direction.
+    /// Where a star is seen in the local sky (ENU) at this frame's date.
+    pub fn star_observed(&self, star: &sky_catalog::Star) -> Vec3 {
+        self.observed(star.astrometric(self.years, &self.frame.astrometry))
+    }
+
+    /// Pixel position of an astrometric ICRS direction, or None if it is
+    /// behind the viewer.
+    pub fn to_pixels(&self, astrometric: Vec3) -> Option<(f64, f64)> {
+        self.enu_to_pixels(self.observed(astrometric))
+    }
+
+    /// Pixel position of a direction in the local sky (east-north-up).
     pub fn enu_to_pixels(&self, enu: Vec3) -> Option<(f64, f64)> {
         self.view_to_pixels(self.enu_to_view * enu)
     }
@@ -128,7 +140,14 @@ impl Projector {
     }
 
     pub fn star_pixels(&self, star: &sky_catalog::Star) -> Option<(f64, f64)> {
-        self.to_pixels(star.direction_at(self.years))
+        self.enu_to_pixels(self.star_observed(star))
+    }
+
+    /// How many pixels a small angle at `enu` spans on screen: the
+    /// stereographic scale grows away from the centre as 1 / cos²(θ/2).
+    pub fn angle_to_pixels(&self, enu: Vec3, angle: f64) -> f64 {
+        let v = self.enu_to_view * enu;
+        angle * self.k * self.height / (1.0 - v.z).max(0.02)
     }
 
     pub fn to_ndc(&self, px: (f64, f64)) -> (f64, f64) {

@@ -1,18 +1,19 @@
 // Copyright (C) 2026 Shreyas 
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Text labels: star names, constellation names and compass points.
+//! Text labels: the Sun, Moon and planets, star names, constellation names
+//! and compass points.
 //!
 //! Glyphs are rasterised once from a system font into an atlas and every
 //! label is laid out once. Each frame the anchors are projected on the
 //! CPU (a few hundred at most), labels are taken in priority order, and
 //! any that would overlap one already placed is dropped.
 
-use crate::scene::Scene;
+use crate::scene::{Scene, Selection};
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
-use sky_core::Vec3;
 use sky_core::frames::enu_from_altaz;
+use sky_core::{Body, Vec3};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -24,6 +25,7 @@ const LABEL_MARGIN: f32 = 2.0;
 const STAR_COLOR: [u8; 4] = [205, 212, 230, 215];
 const SELECTED_COLOR: [u8; 4] = [242, 200, 110, 255];
 const CONSTELLATION_COLOR: [u8; 4] = [95, 135, 215, 200];
+const BODY_COLOR: [u8; 4] = [232, 214, 176, 235];
 
 /// Fonts tried in order; `HIPPARCHUS_FONT` overrides them.
 fn font_candidates() -> Vec<PathBuf> {
@@ -184,8 +186,13 @@ struct TextRun {
 }
 
 enum Anchor {
-    Sky { dir: Vec3, vel: Vec3 },
+    Sky {
+        dir: Vec3,
+        vel: Vec3,
+    },
     Horizon(Vec3),
+    /// Placed each frame just outside the body's disc.
+    Body(Body),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -193,6 +200,7 @@ enum Kind {
     Star { hip: u32, mag: f32 },
     Constellation,
     Compass,
+    Body,
 }
 
 struct Label {
@@ -276,29 +284,47 @@ impl LabelSet {
 
     /// The glyphs to draw this frame.
     pub fn frame_glyphs(&self, scene: &Scene, size: (u32, u32)) -> Vec<GlyphInstance> {
-        let (data, frame, view) = (scene.data, scene.frame, scene);
+        let (data, view) = (scene.data, scene);
         let proj = scene.projector(size);
         let years = proj.years();
         let (w, h) = (size.0 as f32, size.1 as f32);
         let star_limit = scene.camera.star_label_limit() as f32;
         let ground = scene.toggles.ground;
-        let above_ground = |icrs: Vec3| !ground || (frame.icrs_to_enu * icrs).z >= 0.0;
+        // Pixel position of something seen at `enu`, unless the ground hides it.
+        let place = |enu: Vec3| if ground && enu.z < 0.0 { None } else { proj.enu_to_pixels(enu) };
+
+        // Pixel position of a body's label anchor: the right edge of its disc.
+        // Like a star, a body too faint to be drawn gets no label.
+        let body_limit = scene.camera.magnitude_limit();
+        let body_anchor = |b: Body| {
+            let v = scene.body(b)?;
+            let disc = proj.angle_to_pixels(v.observed, v.angular_radius);
+            if v.magnitude > body_limit && disc < 1.5 * f64::from(self.pixel_ratio) {
+                return None;
+            }
+            let p = place(v.observed)?;
+            Some((p.0 + disc, p.1))
+        };
 
         // (priority, anchor in pixels, run, colour); lower priority wins.
         let mut candidates: Vec<(f32, (f32, f32), &TextRun, u32)> = Vec::new();
 
-        let selected = view.selected.and_then(|i| data.catalog.stars.get(i));
+        let selected_body = match view.selected {
+            Some(Selection::Body(b)) => Some(b),
+            _ => None,
+        };
+        let selected = match view.selected {
+            Some(Selection::Star(i)) => data.catalog.stars.get(i),
+            _ => None,
+        };
         let selected_run = selected.map(|s| {
             let text = data.names.get(&s.hip).cloned().unwrap_or_else(|| format!("HIP {}", s.hip));
             self.layout(&text, Align::Left, (17.0, -12.0))
         });
-        if let (Some(star), Some(run)) = (selected, &selected_run) {
-            let dir = star.direction_at(years);
-            if above_ground(dir)
-                && let Some(p) = proj.to_pixels(dir)
-            {
-                candidates.push((-100.0, (p.0 as f32, p.1 as f32), run, u32::from_le_bytes(SELECTED_COLOR)));
-            }
+        if let (Some(star), Some(run)) = (selected, &selected_run)
+            && let Some(p) = place(proj.star_observed(star))
+        {
+            candidates.push((-100.0, (p.0 as f32, p.1 as f32), run, u32::from_le_bytes(SELECTED_COLOR)));
         }
 
         for label in &self.labels {
@@ -310,16 +336,17 @@ impl LabelSet {
                 Kind::Star { hip, .. } if selected.is_some_and(|s| s.hip == hip) => continue,
                 Kind::Star { mag, .. } if mag > star_limit => continue,
                 Kind::Star { mag, .. } => mag,
+                Kind::Body => -40.0,
             };
+            let color = match label.anchor {
+                Anchor::Body(b) if selected_body == Some(b) => u32::from_le_bytes(SELECTED_COLOR),
+                _ => label.color,
+            };
+            let priority = if color == label.color { priority } else { -100.0 };
             let px = match &label.anchor {
-                Anchor::Sky { dir, vel } => {
-                    let icrs = (*dir + *vel * years).normalize();
-                    if !above_ground(icrs) {
-                        continue;
-                    }
-                    proj.to_pixels(icrs)
-                }
+                Anchor::Sky { dir, vel } => place(proj.observed((*dir + *vel * years).normalize())),
                 Anchor::Horizon(enu) => proj.enu_to_pixels(*enu),
+                Anchor::Body(b) => body_anchor(*b),
             };
             let Some(p) = px else { continue };
             let p = (p.0 as f32, p.1 as f32);
@@ -327,7 +354,7 @@ impl LabelSet {
             if p.0 + b[2] < 0.0 || p.0 + b[0] > w || p.1 + b[3] < 0.0 || p.1 + b[1] > h {
                 continue;
             }
-            candidates.push((priority, p, &label.run, label.color));
+            candidates.push((priority, p, &label.run, color));
         }
         candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
 
@@ -399,6 +426,18 @@ fn label_specs(data: &SkyData) -> Vec<LabelSpec> {
             align: Align::Centre,
             offset: (0.0, 0.0),
             color: CONSTELLATION_COLOR,
+        });
+    }
+
+    // The Sun, Moon and planets, just right of their discs.
+    for body in Body::IN_THE_SKY {
+        specs.push(LabelSpec {
+            text: body.name().to_string(),
+            anchor: Anchor::Body(body),
+            kind: Kind::Body,
+            align: Align::Left,
+            offset: (7.0, -6.0),
+            color: BODY_COLOR,
         });
     }
 

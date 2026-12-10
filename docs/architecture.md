@@ -11,10 +11,10 @@ How Hipparchus is put together, and the rules that keep it that way.
 
 | Crate | Job | May use | Status |
 |---|---|---|---|
-| `sky-core` | time scales and calendars, Earth orientation, coordinate frames, vector maths, star colours | nothing | part built |
-| `sky-ephem` | Sun, Moon and planets from JPL DE440; small bodies later | sky-core | placeholder |
+| `sky-core` | time scales and calendars, Earth orientation, apparent places, refraction, coordinate frames, vector maths, star colours | nothing | part built |
+| `sky-ephem` | Sun, Moon and planets from JPL DE440 (SPK reader, sizes, magnitudes, phases); small bodies later | sky-core | part built |
 | `sky-catalog` | star and deep-sky file formats, tiles, validation | sky-core | part built |
-| `sky-render` | GPU drawing: stars, figures, grids, ground, labels; later planets, atmosphere, 3D | sky-core, sky-catalog | part built |
+| `sky-render` | GPU drawing: stars, the Sun, Moon and planets, figures, grids, ground, labels; later atmosphere, 3D | sky-core, sky-catalog, sky-ephem | part built |
 | `sky-ui` | interface: panels, keys, timeline, settings, themes, red mode | sky-core | placeholder |
 | `sky-plan` | tonight ranking, horizon, weather scoring, equipment, log | sky-core, sky-ephem, sky-catalog | placeholder |
 | `sky-net` | opt-in downloads with verification | nothing in the workspace | placeholder |
@@ -50,13 +50,23 @@ renderer can load only what is on screen.
 ## One frame
 
 1. The clock gives a Julian date (real time, faster, reversed or paused).
-2. `sky-core` computes sidereal time and the precession matrix, and from
-   them one rotation from catalogue directions to the observer's horizon.
+2. `sky-core` builds a `SkyFrame`: the time scales, the Earth's
+   orientation (precession, nutation, sidereal time, polar motion) as one
+   rotation from the ICRS to the observer's horizon, the observer's
+   position and velocity for parallax and aberration (the Earth's orbit
+   from DE440), and the refraction for the air at the observer's height.
+   `sky-ephem` then places the Sun, Moon and planets: light time, light
+   bending, aberration, size, phase and magnitude.
 3. The app builds a `Scene`; `sky-render` turns it into uniforms.
 4. Passes: sky background, constellation figures, stars (one instanced
-   draw; proper motion, horizon cut, extinction and brightness on the
-   GPU), overlay (grids, ground, horizon, selection, per pixel), labels
-   (placed on the CPU with collision culling).
+   draw; proper motion, parallax, light bending, aberration, refraction,
+   horizon cut, extinction and brightness on the GPU), the discs of the
+   Sun, Moon and planets (each pixel unrefracted and shaded by the Sun's
+   direction, so phases and the flattening near the horizon are exact),
+   overlay (grids,
+   ground, horizon, selection, per pixel), labels (placed on the CPU with
+   collision culling). The CPU's `Projector` runs the same steps as the
+   shaders, so labels, the selection ring and clicks land on the stars.
 5. Present. At real-time speed with no input, the app redraws twice a
    second.
 

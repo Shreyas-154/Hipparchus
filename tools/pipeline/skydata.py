@@ -54,6 +54,29 @@ HIP_COLUMNS = ["HIP", "RAICRS", "DEICRS", "RAhms", "DEdms", "Vmag",
 HIP_ROWS_EXPECTED = 118_218  # rows in I/239/hip_main
 
 NAMES_URL = "https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt"
+
+# IERS: leap seconds, daily Earth orientation (Bulletin A, with about a
+# year of predictions), and the IAU 2000A nutation series as published in
+# the IERS Conventions (2010), tables 5.3a and 5.3b.
+IERS_LEAP_URL = "https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat"
+IERS_EOP_URLS = [
+    "https://datacenter.iers.org/data/9/finals2000A.all",
+    "https://maia.usno.navy.mil/ser7/finals2000A.all",
+]
+IERS_NUTATION_URLS = {
+    "tab5.3a.txt": "https://iers-conventions.obspm.fr/content/chapter5/additional_info/tab5.3a.txt",
+    "tab5.3b.txt": "https://iers-conventions.obspm.fr/content/chapter5/additional_info/tab5.3b.txt",
+}
+NUTATION_RS = REPO / "crates" / "sky-core" / "src" / "nutation_series.rs"
+
+# JPL's DE440 planetary ephemeris in NAIF's SPK format, as published. The
+# short file covers 1849-12-26 to 2150-01-22 (32 MB); the app reads it
+# directly. Both URLs serve the same file.
+EPHEMERIS_FILE = "de440s.bsp"
+EPHEMERIS_URLS = [
+    "https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440s.bsp",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp",
+]
 NAMES_TAIL = re.compile(
     r"\s(?P<mag>\S+)\s+(?P<band>\S+)\s+(?P<hip>\d+|_)\s+(?P<hd>\d+|_)"
     r"\s+-?\d+\.\d+\s+-?\d+\.\d+\s+\d{4}-\d{2}-\d{2}")
@@ -157,8 +180,89 @@ def fetch_optional(name: str, url: str, dest: Path, **extra) -> None:
     log(f"{name}: {len(data)} bytes -> {dest}")
 
 
+def fetch_iers() -> None:
+    """Leap seconds and Earth orientation are needed for 1″ accuracy; the
+    nutation tables only for regenerating sky-core's nutation series."""
+    iers = RAW_DIR / "iers"
+    data = http_get(IERS_LEAP_URL)
+    if b"MJD" not in data or b"TAI-UTC" not in data:
+        raise SystemExit("leap seconds: unexpected response from " + IERS_LEAP_URL)
+    write_atomic(iers / "Leap_Second.dat", data)
+    write_source_note(iers / "Leap_Second.dat", IERS_LEAP_URL, data, citation="IERS Bulletin C")
+    log(f"leap seconds: {len(data)} bytes")
+
+    errors = []
+    for url in IERS_EOP_URLS:
+        try:
+            data = http_get(url)
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            errors.append(f"{url}: {e}")
+            continue
+        rows = parse_finals(data.decode("ascii", "replace"))
+        if len(rows) < 10_000:
+            errors.append(f"{url}: only {len(rows)} usable rows")
+            continue
+        write_atomic(iers / "finals2000A.all", data)
+        write_source_note(iers / "finals2000A.all", url, data, rows=len(rows),
+                          citation="IERS Rapid Service/Prediction Center, Bulletin A (finals2000A)")
+        log(f"earth orientation: {len(rows)} days from {url}")
+        break
+    else:
+        raise SystemExit("earth orientation: every source failed:\n  " + "\n  ".join(errors))
+
+    for name, url in IERS_NUTATION_URLS.items():
+        data = http_get(url)
+        write_atomic(iers / name, data)
+        write_source_note(iers / name, url, data, citation="IERS Conventions (2010), Chapter 5")
+        log(f"nutation table {name}: {len(data)} bytes")
+
+
+def spk_segments(data: bytes) -> list[dict]:
+    """The segment list of a little-endian DAF/SPK file (NAIF's SPK and DAF
+    Required Reading); raises ValueError for anything else."""
+    if data[:8] != b"DAF/SPK " or data[88:96] != b"LTL-IEEE":
+        raise ValueError("not a little-endian DAF/SPK file")
+    nd, ni = struct.unpack_from("<ii", data, 8)
+    if (nd, ni) != (2, 6):
+        raise ValueError(f"unexpected summary layout ND={nd} NI={ni}")
+    record, seen, out = struct.unpack_from("<i", data, 76)[0], set(), []
+    while record and record not in seen:
+        seen.add(record)
+        base = (record - 1) * 1024
+        nxt, _prev, nsum = struct.unpack_from("<3d", data, base)
+        for k in range(int(nsum)):
+            start, end = struct.unpack_from("<2d", data, base + 24 + k * 40)
+            target, center, frame, kind, first, last = struct.unpack_from("<6i", data, base + 40 + k * 40)
+            out.append(dict(target=target, center=center, frame=frame, type=kind,
+                            start_et=start, end_et=end, first=first, last=last))
+        record = int(nxt)
+    return out
+
+
+def fetch_ephemeris() -> None:
+    errors = []
+    for url in EPHEMERIS_URLS:
+        log(f"ephemeris: downloading {url}")
+        try:
+            data = http_get(url, timeout=900.0)
+            segments = spk_segments(data)
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, struct.error) as e:
+            errors.append(f"{url}: {e}")
+            continue
+        dest = RAW_DIR / "ephemeris" / EPHEMERIS_FILE
+        write_atomic(dest, data)
+        write_source_note(dest, url, data, segments=len(segments),
+                          citation="Park, Folkner, Williams and Boggs (2021), AJ 161:105, "
+                                   "The JPL Planetary and Lunar Ephemerides DE440 and DE441")
+        log(f"ephemeris: {len(data)} bytes, {len(segments)} segments")
+        return
+    raise SystemExit("ephemeris: every source failed:\n  " + "\n  ".join(errors))
+
+
 def cmd_fetch(_args) -> None:
     fetch_hipparcos()
+    fetch_iers()
+    fetch_ephemeris()
     fetch_optional("star names", NAMES_URL, RAW_DIR / "names" / "IAU-CSN.txt",
                    licence="CC BY 4.0 (IAU)",
                    citation="IAU Working Group on Star Names (WGSN), IAU Catalog of Star Names")
@@ -307,6 +411,153 @@ def build_names(known_hip: set[int]) -> dict | None:
 
 
 
+def parse_finals(text: str) -> list[tuple[int, float, float, float, str]]:
+    """Daily rows of finals2000A.all: (MJD, x_p ″, y_p ″, UT1−UTC s, flag).
+
+    Fixed columns (IERS readme.finals2000A): MJD 8-15, polar motion flag
+    17, x 19-27, y 38-46, UT1 flag 58, UT1−UTC 59-68 (Bulletin A values).
+    Rows past the end of the predictions have blank fields and end the list.
+    """
+    rows = []
+    for line in text.splitlines():
+        if len(line) < 68:
+            continue
+        try:
+            mjd = int(float(line[7:15]))
+            xp, yp, dut1 = float(line[18:27]), float(line[37:46]), float(line[58:68])
+        except ValueError:
+            if rows:
+                break
+            continue
+        flag = "P" if "P" in (line[16], line[57]) else "I"
+        if not (-1.0 < xp < 1.0 and -1.0 < yp < 1.0 and -1.0 < dut1 < 1.0):
+            raise SystemExit(f"earth orientation: implausible values at MJD {mjd}")
+        if rows and mjd != rows[-1][0] + 1:
+            raise SystemExit(f"earth orientation: gap before MJD {mjd}")
+        rows.append((mjd, xp, yp, dut1, flag))
+    return rows
+
+
+def parse_leap_seconds(text: str) -> list[tuple[int, int]]:
+    """(MJD from which it applies, TAI−UTC in whole seconds)."""
+    out = []
+    for line in text.splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        parts = line.split()
+        out.append((int(float(parts[0])), int(parts[4])))
+    if not out or out[0] != (41317, 10):
+        raise SystemExit("leap seconds: table does not start at 1972-01-01 with 10 s")
+    return out
+
+
+def build_earth_orientation() -> dict | None:
+    iers = RAW_DIR / "iers"
+    leap_path, eop_path = iers / "Leap_Second.dat", iers / "finals2000A.all"
+    if not (leap_path.exists() and eop_path.exists()):
+        log("earth orientation: no source files, skipped (the app falls back to a Delta T model)")
+        return None
+    leaps = parse_leap_seconds(leap_path.read_text(encoding="ascii", errors="replace"))
+    rows = parse_finals(eop_path.read_text(encoding="ascii", errors="replace"))
+    lines = [
+        "# Earth orientation for Hipparchus, from the IERS (Leap_Second.dat, finals2000A.all).",
+        "# leap<TAB>MJD from which it applies<TAB>TAI-UTC (s)",
+    ]
+    lines += [f"leap\t{mjd}\t{s}" for mjd, s in leaps]
+    lines.append("# MJD (0h UTC)<TAB>x_p (arcsec)<TAB>y_p (arcsec)<TAB>UT1-UTC (s)<TAB>I measured, P predicted")
+    lines += [f"{mjd}\t{xp:.6f}\t{yp:.6f}\t{dut1:.7f}\t{flag}" for mjd, xp, yp, dut1, flag in rows]
+    out = ("\n".join(lines) + "\n").encode()
+    dest = DATA_DIR / "earth_orientation.tsv"
+    write_atomic(dest, out)
+    measured = sum(1 for r in rows if r[4] == "I")
+    log(f"earth orientation: {len(rows)} days (MJD {rows[0][0]} to {rows[-1][0]}, "
+        f"{measured} measured), {len(leaps)} leap-second steps -> {dest}")
+    return {"file": "earth_orientation.tsv", "days": len(rows), "first_mjd": rows[0][0],
+            "last_mjd": rows[-1][0], "sha256": hashlib.sha256(out).hexdigest(),
+            "attribution": "IERS Earth Orientation Centre and Rapid Service/Prediction Center"}
+
+
+def parse_nutation_table(text: str) -> dict[int, list[tuple[list[int], float, float]]]:
+    """Rows of an IERS table 5.3a/5.3b, grouped by j (0: constant, 1: times t).
+
+    Each row is (14 argument multipliers, first coefficient, second
+    coefficient) in the column order of the table.
+    """
+    groups: dict[int, list] = {}
+    j = None
+    for line in text.splitlines():
+        m = re.match(r"\s*j\s*=\s*(\d)\s+Number\s+of\s+terms\s*=\s*(\d+)", line)
+        if m:
+            j = int(m.group(1))
+            groups[j] = []
+            groups[j + 10] = [int(m.group(2))]  # expected count, checked below
+            continue
+        parts = line.split()
+        if j is None or len(parts) != 17 or not parts[0].isdigit():
+            continue
+        groups[j].append(([int(p) for p in parts[3:17]], float(parts[1]), float(parts[2])))
+    for k in (0, 1):
+        if len(groups.get(k, [])) != groups.get(k + 10, [None])[0]:
+            raise SystemExit("nutation: row count does not match the table header")
+    return {0: groups[0], 1: groups[1]}
+
+
+def generate_nutation(_args=None) -> None:
+    """Writes sky-core's nutation series from the IERS tables. Run after
+    `fetch`; the generated file is committed, so builds need no data."""
+    iers = RAW_DIR / "iers"
+    a = parse_nutation_table((iers / "tab5.3a.txt").read_text(encoding="utf-8", errors="replace"))
+    b = parse_nutation_table((iers / "tab5.3b.txt").read_text(encoding="utf-8", errors="replace"))
+
+    def rows(name: str, terms) -> list[str]:
+        # Both tables list the sine coefficient first (5.3a: A, A"; 5.3b:
+        # B", B), so terms are stored as (multipliers, sine, cosine).
+        out = ["#[rustfmt::skip]", f"pub(crate) static {name}: &[Term] = &["]
+        for k, s, c in terms:
+            out.append(f"    ([{', '.join(map(str, k))}], {s!r}, {c!r}),")
+        out.append("];")
+        return out
+
+    src = [
+        "// Copyright (C) 2026 Shreyas ",
+        "// SPDX-License-Identifier: GPL-3.0-or-later",
+        "",
+        "//! IAU 2000A nutation series with the IAU 2006 adjustments (\"IAU 2000_R06\"),",
+        "//! from the IERS Conventions (2010), tables 5.3a and 5.3b.",
+        "//!",
+        "//! Generated by `python tools/pipeline/skydata.py nutation`; do not edit.",
+        "//! Each term is (multipliers of l, l', F, D, Ω, L_Me, L_Ve, L_E, L_Ma, L_J,",
+        "//! L_Sa, L_U, L_Ne, p_A; sine coefficient; cosine coefficient), in",
+        "//! microarcseconds. The `_T` series are multiplied by t (Julian centuries TT).",
+        "",
+        "// Coefficients such as 6.28 µas are data, not approximations of 2π.",
+        "#![allow(clippy::approx_constant)]",
+        "",
+        "pub(crate) type Term = ([i8; 14], f64, f64);",
+        "",
+    ]
+    src += rows("PSI", a[0]) + [""] + rows("PSI_T", a[1]) + [""]
+    src += rows("EPS", b[0]) + [""] + rows("EPS_T", b[1])
+    write_atomic(NUTATION_RS, ("\n".join(src) + "\n").encode())
+    log(f"nutation: {len(a[0])}+{len(a[1])} longitude and {len(b[0])}+{len(b[1])} obliquity terms -> {NUTATION_RS}")
+
+
+def build_ephemeris() -> dict | None:
+    src = RAW_DIR / "ephemeris" / EPHEMERIS_FILE
+    if not src.exists():
+        log(f"ephemeris: {src} missing; the app will run without the Sun, Moon and planets")
+        return None
+    data = src.read_bytes()
+    segments = spk_segments(data)
+    write_atomic(DATA_DIR / EPHEMERIS_FILE, data)
+    j2000 = 2_451_545.0
+    start = max(s["start_et"] for s in segments) / 86_400.0 + j2000
+    end = min(s["end_et"] for s in segments) / 86_400.0 + j2000
+    log(f"ephemeris: {EPHEMERIS_FILE}, JD {start:.1f} to {end:.1f} (TDB)")
+    return {"file": EPHEMERIS_FILE, "source": "JPL DE440 (SPK)", "segments": len(segments),
+            "first_jd_tdb": start, "last_jd_tdb": end, "sha256": hashlib.sha256(data).hexdigest()}
+
+
 def cmd_build(_args) -> None:
     stars, star_info = build_stars()
     known = {s.hip for s in stars}
@@ -315,6 +566,8 @@ def cmd_build(_args) -> None:
         "built_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "stars": star_info,
         "star_names": build_names(known),
+        "earth_orientation": build_earth_orientation(),
+        "ephemeris": build_ephemeris(),
     }
     write_atomic(DATA_DIR / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
     log(f"manifest -> {DATA_DIR / 'manifest.json'}")
@@ -326,12 +579,15 @@ def main(argv=None) -> None:
     sub.add_parser("fetch", help="download source catalogues into the raw folder")
     sub.add_parser("build", help="convert raw catalogues into app data")
     sub.add_parser("all", help="fetch, then build")
+    sub.add_parser("nutation", help="regenerate sky-core's nutation series from the IERS tables")
     args = ap.parse_args(argv)
     log(f"raw folder:  {RAW_DIR}\ndata folder: {DATA_DIR}")
     if args.cmd in ("fetch", "all"):
         cmd_fetch(args)
     if args.cmd in ("build", "all"):
         cmd_build(args)
+    if args.cmd == "nutation":
+        generate_nutation(args)
 
 
 if __name__ == "__main__":

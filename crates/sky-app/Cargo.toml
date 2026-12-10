@@ -19,6 +19,7 @@ path = "src/main.rs"
 [dependencies]
 sky-core.workspace = true
 sky-catalog.workspace = true
+sky-ephem.workspace = true
 sky-render.workspace = true
 wgpu.workspace = true
 winit.workspace = true

@@ -6,13 +6,45 @@
 //! `sky_render::Scene`.
 
 use crate::settings::Settings;
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
 use sky_catalog::{SkyData, Star};
+use sky_core::astrometry::AU_KM;
+use sky_core::earth::ARCSEC;
 use sky_core::frames::altaz_from_enu;
-use sky_core::time::{DateTime, SECONDS_PER_DAY, now_jd};
-use sky_core::{Observer, SkyFrame, Vec3};
-use sky_render::{Camera, Scene, Toggles};
+use sky_core::time::{DateTime, RotationSource, SECONDS_PER_DAY, now_jd};
+use sky_core::{Atmosphere, Body, Ephemeris, Observer, SkyFrame, Vec3};
+use sky_ephem::{BodyView, EPHEMERIS_FILE, Spk, solar_system};
+use sky_render::{Camera, Scene, Selection, Toggles};
+use std::path::Path;
 use std::time::Instant;
+
+/// Everything loaded from the sky-data folder.
+pub struct Sky {
+    pub data: SkyData,
+    /// JPL DE440 for the Sun, Moon and planets; None if the file is missing
+    /// or unreadable (a warning says why).
+    pub ephemeris: Option<Spk>,
+}
+
+impl Sky {
+    pub fn load(dir: &Path) -> Result<Self> {
+        let mut data = SkyData::load(dir)?;
+        let ephemeris = match Spk::load(&dir.join(EPHEMERIS_FILE)) {
+            Ok(spk) => Some(spk),
+            Err(e) => {
+                data.warnings.push(format!(
+                    "no Sun, Moon or planets ({e}); build {EPHEMERIS_FILE} with: python tools/pipeline/skydata.py all"
+                ));
+                None
+            }
+        };
+        Ok(Self { data, ephemeris })
+    }
+
+    pub fn ephemeris(&self) -> Option<&dyn Ephemeris> {
+        self.ephemeris.as_ref().map(|e| e as &dyn Ephemeris)
+    }
+}
 
 /// Julian dates outside this range are refused: the calendar code needs
 /// JD ≥ 0, and precession is meaningless far beyond a few millennia.
@@ -120,14 +152,16 @@ pub struct ViewState {
     pub toggles: Toggles,
     pub star_brightness: f32,
     pub star_saturation: f32,
-    /// Index into the catalogue.
-    pub selected: Option<usize>,
+    /// Refract starlight through a standard atmosphere for the observer's
+    /// height; off shows the geometric sky.
+    pub refraction: bool,
+    pub selected: Option<Selection>,
 }
 
 impl ViewState {
     pub fn from_settings(s: &Settings) -> Self {
         Self {
-            observer: Observer::from_degrees(s.observer.latitude, s.observer.longitude),
+            observer: Observer::from_degrees(s.observer.latitude, s.observer.longitude).at_height(s.observer.elevation),
             observer_name: s.observer.name.clone(),
             camera: Camera::from_degrees(s.view.azimuth, s.view.altitude, s.view.fov),
             clock: Clock::real_time(),
@@ -139,19 +173,28 @@ impl ViewState {
             },
             star_brightness: s.display.star_brightness,
             star_saturation: s.display.star_saturation.clamp(0.0, 1.0),
+            refraction: s.display.refraction,
             selected: None,
         }
     }
 
-    pub fn sky_frame(&self) -> SkyFrame {
-        SkyFrame::new(self.clock.jd(), &self.observer)
+    pub fn sky_frame(&self, sky: &Sky) -> SkyFrame {
+        let air = self.refraction.then(|| Atmosphere::standard(self.observer.height));
+        SkyFrame::new(self.clock.jd(), &self.observer, &sky.data.earth, air.as_ref(), sky.ephemeris())
+    }
+
+    /// The Sun, Moon and planets for this frame; empty without an
+    /// ephemeris for the date.
+    pub fn bodies(&self, sky: &Sky, frame: &SkyFrame) -> Vec<BodyView> {
+        sky.ephemeris().map(|e| solar_system(frame, e)).unwrap_or_default()
     }
 
     /// Everything the renderer needs for one frame.
-    pub fn scene<'a>(&'a self, data: &'a SkyData, frame: &'a SkyFrame) -> Scene<'a> {
+    pub fn scene<'a>(&'a self, sky: &'a Sky, frame: &'a SkyFrame, bodies: &'a [BodyView]) -> Scene<'a> {
         Scene {
-            data,
+            data: &sky.data,
             frame,
+            bodies,
             camera: &self.camera,
             toggles: self.toggles,
             star_brightness: self.star_brightness,
@@ -161,14 +204,25 @@ impl ViewState {
     }
 }
 
-/// Points the camera at a star (IAU name or HIP number, which also selects
-/// it) or a constellation (name or abbreviation). Returns the target's
-/// altitude in degrees.
-pub fn look_at(view: &mut ViewState, data: &SkyData, query: &str) -> Result<f64> {
+/// Points the camera at the Sun, Moon or a planet, or a star (IAU name or
+/// HIP number), which also selects it, or at a constellation (name or
+/// abbreviation). Returns the target's altitude in degrees.
+pub fn look_at(view: &mut ViewState, sky: &Sky, query: &str) -> Result<f64> {
     let q = query.trim();
-    let frame = view.sky_frame();
+    let data = &sky.data;
+    let frame = view.sky_frame(sky);
+    if let Some(body) = Body::from_name(q).filter(|&b| b != Body::Earth) {
+        let ephemeris = sky.ephemeris().ok_or_else(|| anyhow!("{} needs {EPHEMERIS_FILE}", body.name()))?;
+        let seen = sky_ephem::view(&frame, ephemeris, body)
+            .ok_or_else(|| anyhow!("the ephemeris does not cover this date, so {} cannot be placed", body.name()))?;
+        view.selected = Some(Selection::Body(body));
+        let (alt, az) = altaz_from_enu(seen.observed);
+        view.camera.set(az, alt, view.camera.fov);
+        return Ok(alt.to_degrees());
+    }
     let years = frame.years_since_j2000 + (2000.0 - data.catalog.epoch);
     let stars = &data.catalog.stars;
+    let astrometry = &frame.astrometry;
 
     let digits = q.strip_prefix("HIP").or_else(|| q.strip_prefix("hip")).unwrap_or(q).trim();
     let star = match digits.parse::<u32>() {
@@ -182,8 +236,8 @@ pub fn look_at(view: &mut ViewState, data: &SkyData, query: &str) -> Result<f64>
 
     let target = match star.and_then(|i| stars.get(i).map(|s| (i, s))) {
         Some((i, s)) => {
-            view.selected = Some(i);
-            s.direction_at(years)
+            view.selected = Some(Selection::Star(i));
+            s.astrometric(years, astrometry)
         }
         None => {
             let index = data.hip_index();
@@ -199,17 +253,18 @@ pub fn look_at(view: &mut ViewState, data: &SkyData, query: &str) -> Result<f64>
             members
                 .iter()
                 .filter_map(|h| index.get(h).and_then(|&i| stars.get(i)))
-                .fold(Vec3::default(), |a, s| a + s.direction_at(years))
+                .fold(Vec3::default(), |a, s| a + s.astrometric(years, astrometry))
                 .normalize()
         }
     };
-    let (alt, az) = altaz_from_enu(frame.icrs_to_enu * target);
+    let (alt, az) = altaz_from_enu(frame.observed(target));
     view.camera.set(az, alt, view.camera.fov);
     Ok(alt.to_degrees())
 }
 
 /// One-line status for the title bar.
-pub fn status_line(view: &ViewState, data: &SkyData, frame: &SkyFrame) -> String {
+pub fn status_line(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> String {
+    let data = &sky.data;
     let lat = view.observer.latitude.to_degrees();
     let lon = view.observer.longitude.to_degrees();
     let mut s = format!(
@@ -225,25 +280,93 @@ pub fn status_line(view: &ViewState, data: &SkyData, frame: &SkyFrame) -> String
         view.camera.altitude.to_degrees(),
         view.camera.fov.to_degrees(),
     );
-    if let Some(star) = view.selected.and_then(|i| data.catalog.stars.get(i)) {
-        s += &format!("  ·  {}", describe_star(star, data, frame));
+    if frame.times.source == RotationSource::Model {
+        s += "  ·  Earth rotation from a model";
+    }
+    if !view.refraction {
+        s += "  ·  refraction off";
+    }
+    if let (Some(spk), true) = (&sky.ephemeris, bodies.is_empty()) {
+        let (first, last) = spk.coverage();
+        s += &format!(
+            "  ·  no Sun, Moon or planets for this date (the ephemeris covers {} to {})",
+            DateTime::from_jd(first).year + 1,
+            DateTime::from_jd(last).year
+        );
+    }
+    match view.selected {
+        Some(Selection::Star(i)) => {
+            if let Some(star) = data.catalog.stars.get(i) {
+                s += &format!("  ·  {}", describe_star(star, data, frame));
+            }
+        }
+        Some(Selection::Body(b)) => {
+            if let Some(v) = bodies.iter().find(|v| v.body() == b) {
+                s += &format!("  ·  {}", describe_body(v, frame));
+            }
+        }
+        None => {}
     }
     s
 }
 
+/// Name, brightness, place, distance, phase and size of the Sun, Moon or a
+/// planet.
+pub fn describe_body(v: &BodyView, frame: &SkyFrame) -> String {
+    let body = v.body();
+    let (ra, dec) = (frame.npb * v.sighting.apparent).to_spherical();
+    let (alt, az) = altaz_from_enu(v.observed);
+    let distance = match body {
+        Body::Moon => format!("{} km", thousands((v.sighting.distance() * AU_KM).round() as u64)),
+        _ => format!("{:.3} AU", v.sighting.distance()),
+    };
+    let mut s = format!(
+        "{}, V {:.1}, RA {}, Dec {} (apparent), alt {:.2}°, az {:.2}°, {distance}",
+        body.name(),
+        v.magnitude,
+        format_ra(ra),
+        format_dec(dec),
+        alt.to_degrees(),
+        az.to_degrees(),
+    );
+    if body != Body::Sun {
+        s += &format!(", {:.0}% lit", v.sighting.illuminated() * 100.0);
+    }
+    let diameter = 2.0 * v.angular_radius / ARCSEC;
+    s += &if diameter >= 60.0 {
+        format!(", {:.1}′ across", diameter / 60.0)
+    } else {
+        format!(", {diameter:.1}″ across")
+    };
+    s
+}
+
+/// 384400 → "384,400".
+fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Name, brightness and place of a star: apparent right ascension and
+/// declination of date, and the altitude and azimuth it is seen at.
 pub fn describe_star(star: &Star, data: &SkyData, frame: &SkyFrame) -> String {
-    let icrs = star.direction_at(frame.years_since_j2000 + (2000.0 - data.catalog.epoch));
-    let (ra, dec) = (frame.precession * icrs).to_spherical();
-    let (alt, az) = altaz_from_enu(frame.icrs_to_enu * icrs);
-    let ra_h = ra.to_degrees() / 15.0;
+    let astrometric = star.astrometric(frame.years_since_j2000 + (2000.0 - data.catalog.epoch), &frame.astrometry);
+    let (ra, dec) = (frame.npb * frame.apparent(astrometric)).to_spherical();
+    let (alt, az) = altaz_from_enu(frame.observed(astrometric));
     let name = data.names.get(&star.hip).map(|n| format!("{n}, ")).unwrap_or_default();
     let mut s = format!(
-        "{name}HIP {}, V {:.2}, RA {:02}h {:04.1}m, Dec {:+.2}° (of date), alt {:.1}°, az {:.1}°",
+        "{name}HIP {}, V {:.2}, RA {}, Dec {} (apparent), alt {:.2}°, az {:.2}°",
         star.hip,
         star.vmag,
-        ra_h.floor() as u32,
-        ra_h.fract() * 60.0,
-        dec.to_degrees(),
+        format_ra(ra),
+        format_dec(dec),
         alt.to_degrees(),
         az.to_degrees(),
     );
@@ -253,9 +376,79 @@ pub fn describe_star(star: &Star, data: &SkyData, frame: &SkyFrame) -> String {
     s
 }
 
+/// Right ascension in hours, minutes and seconds of time, to a tenth of a
+/// second. Whole-number arithmetic, so rounding never shows 60 seconds.
+fn format_ra(ra: f64) -> String {
+    let tenths = (ra.to_degrees() / 15.0 * 36_000.0).round().rem_euclid(864_000.0) as u32;
+    format!("{:02}h {:02}m {:02}.{}s", tenths / 36_000, tenths / 600 % 60, tenths / 10 % 60, tenths % 10)
+}
+
+/// Declination in degrees, minutes and seconds of arc.
+fn format_dec(dec: f64) -> String {
+    let arcsec = (dec.to_degrees().abs() * 3600.0).round() as u32;
+    let sign = if dec < 0.0 && arcsec > 0 { "−" } else { "+" };
+    format!("{sign}{:02}° {:02}′ {:02}″", arcsec / 3600, arcsec / 60 % 60, arcsec % 60)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coordinates_read_like_a_catalogue() {
+        let hms = |h: f64, m: f64, s: f64| (h + m / 60.0 + s / 3600.0) * 15f64.to_radians();
+        assert_eq!(format_ra(hms(6.0, 45.0, 8.917)), "06h 45m 08.9s");
+        assert_eq!(format_ra(hms(1.0, 59.0, 59.96)), "02h 00m 00.0s");
+        assert_eq!(format_ra(hms(23.0, 59.0, 59.99)), "00h 00m 00.0s");
+        assert_eq!(format_dec((-16.716_116f64).to_radians()), "−16° 42′ 58″");
+        assert_eq!(format_dec(89.999_99f64.to_radians()), "+90° 00′ 00″");
+        assert_eq!(format_dec(-1e-9), "+00° 00′ 00″");
+    }
+
+    #[test]
+    fn star_readout() {
+        use sky_catalog::StarCatalog;
+        let dir = Vec3::from_spherical(101.287_155f64.to_radians(), (-16.716_116f64).to_radians()).to_f32();
+        let star = Star { dir, vmag: -1.46, vel: [0.0; 3], bv: 0.0, hip: 32349, parallax_mas: 379.21 };
+        let data = SkyData {
+            catalog: StarCatalog { epoch: 2000.0, source: String::new(), stars: vec![star] },
+            names: [(32349, "Sirius".to_string())].into(),
+            figures: Vec::new(),
+            earth: sky_core::time::EarthOrientation::default(),
+            warnings: Vec::new(),
+        };
+        let frame = SkyFrame::new(2_451_545.0, &Observer::from_degrees(51.4769, 0.0), &data.earth, None, None);
+        let text = describe_star(&star, &data, &frame);
+        // Within aberration and nutation (tens of arcseconds) of the J2000 place.
+        assert!(text.starts_with("Sirius, HIP 32349, V -1.46, RA 06h 45m "), "{text}");
+        assert!(text.contains(", Dec −16° 4"), "{text}");
+        assert!(text.contains("(apparent), alt "), "{text}");
+    }
+
+    #[test]
+    fn body_readout() {
+        // The Moon from Greenwich on 2026-12-09 21:00 UTC, from the DE440
+        // excerpt the ephemeris tests use: a thin crescent 370,000 km away.
+        let spk = Spk::parse(include_bytes!("../../../tests/golden/de440_excerpt.bsp")).unwrap();
+        let eop = sky_core::time::EarthOrientation::default();
+        let frame = SkyFrame::new(2_461_383.875, &Observer::from_degrees(51.4769, 0.0), &eop, None, Some(&spk));
+        let moon = sky_ephem::view(&frame, &spk, Body::Moon).unwrap();
+        let text = describe_body(&moon, &frame);
+        assert!(text.starts_with("Moon, V -"), "{text}");
+        assert!(text.contains(" km, ") && text.contains("% lit, ") && text.ends_with("′ across"), "{text}");
+        let jupiter = describe_body(&sky_ephem::view(&frame, &spk, Body::Jupiter).unwrap(), &frame);
+        assert!(jupiter.contains(" AU, ") && jupiter.ends_with("″ across"), "{jupiter}");
+        let sun = describe_body(&sky_ephem::view(&frame, &spk, Body::Sun).unwrap(), &frame);
+        assert!(!sun.contains("lit"), "{sun}");
+    }
+
+    #[test]
+    fn distances_read_easily() {
+        assert_eq!(thousands(384_400), "384,400");
+        assert_eq!(thousands(999), "999");
+        assert_eq!(thousands(1_000), "1,000");
+        assert_eq!(thousands(0), "0");
+    }
 
     #[test]
     fn rates_step_through_zero() {

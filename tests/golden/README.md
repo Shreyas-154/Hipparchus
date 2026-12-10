@@ -9,12 +9,29 @@ Reference positions used by the accuracy tests. They are generated once by
 the pipeline, committed here, and read by the tests offline.
 
 - **Planets, Moon, Sun**: JPL Horizons, apparent topocentric right
-  ascension and declination (and altitude and azimuth without
-  refraction) for a fixed set of dates and sites.
-- **Stars**: ERFA through astropy, apparent places of a set of stars
-  chosen to cover the sky, high proper motion and large parallax.
+  ascension and declination, azimuth and elevation without refraction,
+  distance, phase, magnitude and angular size for a fixed set of dates
+  and sites, with an excerpt of DE440 holding just the records those
+  dates need.
+- **Stars**: ERFA through pyerfa, observed and apparent places of stars
+  chosen to cover the sky, high proper motion, large parallax and a close
+  pass by the Sun, from observatories at every latitude.
 
-Each file records the source, the request, the date it was fetched and
-the tolerance the tests apply (1 arcsecond, refraction excluded).
-Nothing here yet; the first files arrive with nutation and aberration in
-v0.1.
+Each file records its source, the date it was generated and the
+tolerance the tests apply.
+
+| File | From | Checked by |
+|---|---|---|
+| `earth_orientation.tsv` | ERFA: precession-nutation, sidereal time, polar motion for ten dates, 1900 to 2100 | `sky-core` (`earth::tests::matches_erfa`), within 1 mas |
+| `leap_seconds.tsv` | ERFA: TAI − UTC on thirteen dates | `sky-catalog`, against the IERS table in the built data |
+| `observed_places.tsv` | ERFA (`atco13`; `apco13` with `atciq`): where eight stars are seen from five observatories on five dates, without air and through it, and their apparent places of date | `sky-core` (`tests/apparent_places.rs`), within 0.05″, and 0.25″ refracted from 15° up |
+| `earth_orbit.tsv` | ERFA (`epv00`): the Earth's position and velocity, 1600 to 2400 | `sky-core` (`tests/apparent_places.rs`), within 2 × 10⁻⁴ AU and 35 m/s |
+| `sun_moon_planets.tsv` | JPL Horizons: nine bodies from four observatories on five dates, 1987 to 2026 | `sky-ephem` (`tests/horizons.rs`): positions within 0.1″ after the 53 mas equinox offset, distances, phases, sizes and magnitudes |
+| `de440_excerpt.bsp` | DE440: the 122 Chebyshev records around the test dates, as a valid SPK file | the `sky-ephem` tests, and the seed for fuzzing the SPK reader |
+
+Regenerate with:
+
+```
+pip install pyerfa
+python tools/pipeline/golden.py
+```

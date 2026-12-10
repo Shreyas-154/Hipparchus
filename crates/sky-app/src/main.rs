@@ -9,11 +9,10 @@ mod state;
 mod window;
 
 use anyhow::{Context, Result, anyhow, bail};
-use sky_catalog::SkyData;
 use sky_core::Observer;
 use sky_core::time::DateTime;
 use sky_render::Camera;
-use state::{Clock, ViewState};
+use state::{Clock, Sky, ViewState};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -25,13 +24,15 @@ usage: hipparchus [options]
   --time <UTC>          start at this time: YYYY-MM-DD[THH:MM[:SS]], UTC
   --lat <deg>           observer latitude, north positive
   --lon <deg>           observer longitude, east positive
+  --elev <m>            observer height above sea level, metres
   --az <deg>            initial view azimuth, from north through east
   --alt <deg>           initial view altitude
   --fov <deg>           initial vertical field of view
-  --look <target>       centre on a star (IAU name or HIP number) or a
-                        constellation (name or abbreviation)
-  --show <list>         comma-separated: ground, figures, altaz, eq;
-                        prefix an item with no- to hide it
+  --look <target>       centre on the Sun, Moon or a planet, a star (IAU
+                        name or HIP number) or a constellation (name or
+                        abbreviation)
+  --show <list>         comma-separated: ground, figures, altaz, eq,
+                        refraction; prefix an item with no- to turn it off
   --screenshot <file>   render one frame to a PNG and exit
   --size <W>x<H>        screenshot size (default 1600x1000)
   --data-dir <dir>      folder with stars.bin (default: HIPPARCHUS_DATA_DIR)
@@ -42,7 +43,8 @@ usage: hipparchus [options]
 In the window: drag to look around, scroll to zoom, click a star to
 identify it. Keys: space pause, [ ] slower/faster, N now, - = step a day,
 G ground, C constellations, A alt-az grid, E equatorial grid,
-arrows look around, PgUp/PgDn zoom, F11 fullscreen, F12 screenshot.
+R refraction, arrows look around, PgUp/PgDn zoom, F11 fullscreen,
+F12 screenshot.
 ";
 
 #[derive(Default)]
@@ -50,6 +52,7 @@ struct Args {
     time: Option<f64>,
     lat: Option<f64>,
     lon: Option<f64>,
+    elev: Option<f64>,
     az: Option<f64>,
     alt: Option<f64>,
     fov: Option<f64>,
@@ -78,6 +81,7 @@ fn parse_args() -> Result<Option<Args>> {
             }
             "--lat" => args.lat = Some(number(value()?)?),
             "--lon" => args.lon = Some(number(value()?)?),
+            "--elev" => args.elev = Some(number(value()?)?),
             "--az" => args.az = Some(number(value()?)?),
             "--alt" => args.alt = Some(number(value()?)?),
             "--fov" => args.fov = Some(number(value()?)?),
@@ -115,8 +119,11 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
     if args.lat.is_some() || args.lon.is_some() {
         let lat = args.lat.unwrap_or(view.observer.latitude.to_degrees());
         let lon = args.lon.unwrap_or(view.observer.longitude.to_degrees());
-        view.observer = Observer::from_degrees(lat, lon);
+        view.observer = Observer::from_degrees(lat, lon).at_height(view.observer.height);
         view.observer_name = "Custom location".into();
+    }
+    if let Some(elev) = args.elev {
+        view.observer = view.observer.at_height(elev);
     }
     let c = view.camera;
     view.camera = Camera::from_degrees(
@@ -131,6 +138,7 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
             "figures" | "constellations" => t.figures = *on,
             "altaz" => t.altaz_grid = *on,
             "eq" | "equatorial" => t.equatorial_grid = *on,
+            "refraction" => view.refraction = *on,
             other => bail!("--show: unknown item '{other}'"),
         }
     }
@@ -154,7 +162,7 @@ fn run() -> Result<()> {
     }
 
     let data_dir = args.data_dir.clone().unwrap_or_else(settings::data_dir);
-    let data = SkyData::load(&data_dir).with_context(|| {
+    let sky = Sky::load(&data_dir).with_context(|| {
         format!(
             "could not load the star data from {}\n\
              Build it with:  python tools/pipeline/skydata.py all\n\
@@ -162,14 +170,19 @@ fn run() -> Result<()> {
             data_dir.display()
         )
     })?;
-    for w in &data.warnings {
+    for w in &sky.data.warnings {
         eprintln!("warning: {w}");
     }
 
     let mut view = ViewState::from_settings(&loaded.settings);
     apply_args(&mut view, &args)?;
+    if args.screenshot.is_some() {
+        // A screenshot shows one instant: the camera is aimed and the sky
+        // drawn for the same time, however long the GPU takes to start.
+        view.clock.toggle_pause();
+    }
     if let Some(target) = &args.look {
-        let alt = state::look_at(&mut view, &data, target)?;
+        let alt = state::look_at(&mut view, &sky, target)?;
         if alt < 0.0 {
             eprintln!("note: {target} is {:.0}° below the horizon at this time and place", -alt);
         }
@@ -177,11 +190,11 @@ fn run() -> Result<()> {
 
     match &args.screenshot {
         Some(path) => {
-            headless::screenshot(&view, &data, args.size.unwrap_or((1600, 1000)), path)?;
+            headless::screenshot(&view, &sky, args.size.unwrap_or((1600, 1000)), path)?;
             eprintln!("wrote {}", path.display());
             Ok(())
         }
-        None => window::run(view, data),
+        None => window::run(view, sky),
     }
 }
 

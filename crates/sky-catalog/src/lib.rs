@@ -8,13 +8,16 @@
 //! allocated, every read is in bounds, impossible values are refused, and
 //! nothing here panics on a bad file.
 
-use sky_core::Vec3;
+use sky_core::earth::ARCSEC;
+use sky_core::time::{EarthOrientation, EopDay};
+use sky_core::{Astrometry, Vec3};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub const STARS_FILE: &str = "stars.bin";
 pub const NAMES_FILE: &str = "star_names.tsv";
 pub const FIGURES_FILE: &str = "constellations.tsv";
+pub const EARTH_FILE: &str = "earth_orientation.tsv";
 
 const STAR_MAGIC: &[u8; 8] = b"HIPSTARS";
 const STAR_VERSION: u32 = 1;
@@ -94,6 +97,19 @@ impl Star {
     /// ICRS direction `years` Julian years after the catalogue epoch.
     pub fn direction_at(&self, years: f64) -> Vec3 {
         (Vec3::from_f32(self.dir) + Vec3::from_f32(self.vel) * years).normalize()
+    }
+
+    /// Parallax in radians; zero when unknown or not positive (a negative
+    /// measured parallax is noise around a small true one).
+    pub fn parallax_rad(&self) -> f64 {
+        let mas = f64::from(self.parallax_mas);
+        if mas > 0.0 { mas * ARCSEC / 1000.0 } else { 0.0 }
+    }
+
+    /// Direction from the observer, `years` after the catalogue epoch:
+    /// proper motion, then annual parallax.
+    pub fn astrometric(&self, years: f64, astrometry: &Astrometry) -> Vec3 {
+        astrometry.parallax(self.direction_at(years), self.parallax_rad())
     }
 }
 
@@ -183,6 +199,8 @@ pub struct SkyData {
     pub catalog: StarCatalog,
     pub names: HashMap<u32, String>,
     pub figures: Vec<FigureLine>,
+    /// IERS leap seconds and Earth orientation; empty if the file is missing.
+    pub earth: EarthOrientation,
     /// Problems with the optional files, worth telling the user about.
     pub warnings: Vec<String>,
 }
@@ -207,7 +225,24 @@ impl SkyData {
                 Vec::new()
             }
         };
-        Ok(Self { catalog, names, figures, warnings })
+        let earth = match read_optional(&dir.join(EARTH_FILE)) {
+            Ok(Some(text)) => parse_earth_orientation(&text).unwrap_or_else(|e| {
+                warnings.push(format!("{}: {e}", dir.join(EARTH_FILE).display()));
+                EarthOrientation::default()
+            }),
+            Ok(None) => {
+                warnings.push(format!(
+                    "{} not found: Earth's rotation comes from a model, so positions may be off by up to 15″",
+                    dir.join(EARTH_FILE).display()
+                ));
+                EarthOrientation::default()
+            }
+            Err(e) => {
+                warnings.push(e.to_string());
+                EarthOrientation::default()
+            }
+        };
+        Ok(Self { catalog, names, figures, earth, warnings })
     }
 
     /// Map from HIP number to index in `catalog.stars`.
@@ -237,6 +272,42 @@ pub fn parse_names(text: &str) -> HashMap<u32, String> {
             Some((hip.trim().parse().ok()?, name.trim().to_string()))
         })
         .collect()
+}
+
+/// Leap seconds and daily Earth orientation (docs/skydata-format.md).
+/// Rejects the whole file on any implausible value, so a damaged file can
+/// never shift the sky; the app then falls back to the model.
+pub fn parse_earth_orientation(text: &str) -> Result<EarthOrientation, String> {
+    let mut eop = EarthOrientation::default();
+    for (n, line) in data_lines(text).enumerate() {
+        let cols: Vec<&str> = line.split('\t').map(str::trim).collect();
+        let num = |i: usize| -> Result<f64, String> {
+            cols.get(i)
+                .and_then(|c| c.parse::<f64>().ok())
+                .filter(|v| v.is_finite())
+                .ok_or_else(|| format!("line {}: bad number", n + 1))
+        };
+        if cols.first() == Some(&"leap") {
+            let (mjd, seconds) = (num(1)?, num(2)?);
+            if eop.leap_seconds.last().is_some_and(|&(m, s)| mjd <= m || seconds <= s)
+                || !(0.0..100.0).contains(&seconds)
+            {
+                return Err(format!("line {}: leap seconds out of order or implausible", n + 1));
+            }
+            eop.leap_seconds.push((mjd, seconds));
+            continue;
+        }
+        let day =
+            EopDay { mjd: num(0)?, xp: num(1)?, yp: num(2)?, dut1: num(3)?, predicted: cols.get(4) == Some(&"P") };
+        if day.xp.abs() > 1.0 || day.yp.abs() > 1.0 || day.dut1.abs() > 1.0 {
+            return Err(format!("line {}: implausible Earth orientation values", n + 1));
+        }
+        if eop.days.last().is_some_and(|d| day.mjd != d.mjd + 1.0) {
+            return Err(format!("line {}: days are not consecutive", n + 1));
+        }
+        eop.days.push(day);
+    }
+    Ok(eop)
 }
 
 pub fn parse_figures(text: &str) -> Vec<FigureLine> {
@@ -296,6 +367,10 @@ mod tests {
     fn rejects_impossible_values() {
         let good = Star { dir: [1.0, 0.0, 0.0], vmag: 0.0, vel: [0.0; 3], bv: 0.0, hip: 1, parallax_mas: f32::NAN };
         assert!(StarCatalog::parse(&sample_file(&[good])).is_ok(), "unknown parallax is allowed");
+        assert_eq!(good.parallax_rad(), 0.0);
+        assert_eq!(Star { parallax_mas: -2.0, ..good }.parallax_rad(), 0.0);
+        let one_arcsec = Star { parallax_mas: 1000.0, ..good }.parallax_rad();
+        assert!((one_arcsec - ARCSEC).abs() < 1e-18);
         for (bad, what) in [
             (Star { dir: [f32::NAN, 0.0, 0.0], ..good }, "direction"),
             (Star { dir: [3.0, 0.0, 0.0], ..good }, "direction"),
@@ -347,5 +422,31 @@ mod tests {
         assert_eq!(data.names.get(&32349).map(String::as_str), Some("Sirius"));
         let index = data.hip_index();
         assert!(data.figures.iter().all(|f| f.hips.iter().all(|h| index.contains_key(h))));
+        if !data.earth.days.is_empty() {
+            check_leap_seconds_against_erfa(&data.earth);
+        }
+    }
+
+    /// The IERS leap-second table in the data agrees with ERFA.
+    fn check_leap_seconds_against_erfa(earth: &EarthOrientation) {
+        let golden = include_str!("../../../tests/golden/leap_seconds.tsv");
+        for line in golden.lines().filter(|l| !l.starts_with('#') && !l.starts_with("year")) {
+            let c: Vec<f64> = line.split('\t').map(|v| v.parse().unwrap()).collect();
+            let jd = sky_core::time::jd_from_calendar(c[0] as i64, c[1] as u32, c[2] + 0.5);
+            assert_eq!(earth.tai_minus_utc(jd), Some(c[3]), "{line}");
+        }
+    }
+
+    #[test]
+    fn earth_orientation_file() {
+        let text = "# c\nleap\t41317\t10\nleap\t41499\t11\n# days\n41684\t0.1\t0.2\t0.8\tI\n41685\t0.1\t0.2\t0.79\tP\n";
+        let eop = parse_earth_orientation(text).unwrap();
+        assert_eq!(eop.leap_seconds, vec![(41317.0, 10.0), (41499.0, 11.0)]);
+        assert_eq!(eop.days.len(), 2);
+        assert!(eop.days[1].predicted);
+        assert!(parse_earth_orientation("41684\t0.1\t0.2\t0.8\tI\n41690\t0.1\t0.2\t0.8\tI\n").is_err(), "gap");
+        assert!(parse_earth_orientation("41684\t5\t0.2\t0.8\tI\n").is_err(), "implausible");
+        assert!(parse_earth_orientation("leap\t41499\t11\nleap\t41317\t10\n").is_err(), "order");
+        assert!(parse_earth_orientation("41684\tNaN\t0.2\t0.8\tI\n").is_err(), "NaN");
     }
 }

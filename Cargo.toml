@@ -30,8 +30,9 @@ publish = false
 [workspace.dependencies]
 sky-core = { path = "crates/sky-core" }
 sky-catalog = { path = "crates/sky-catalog" }
+sky-ephem = { path = "crates/sky-ephem" }
 sky-render = { path = "crates/sky-render" }
-# sky-ephem, sky-ui, sky-plan and sky-net join this list when they have code.
+# sky-ui, sky-plan and sky-net join this list when they have code.
 
 # Every dependency is listed here with the reason it is needed.
 # GPU access on Vulkan, Direct3D 12 and Metal.

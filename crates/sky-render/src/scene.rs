@@ -9,7 +9,8 @@
 use crate::camera::{Camera, Projector};
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
-use sky_core::SkyFrame;
+use sky_core::{Body, SkyFrame, Vec3};
+use sky_ephem::BodyView;
 
 pub const FLAG_GROUND: u32 = 1;
 pub const FLAG_ALTAZ_GRID: u32 = 2;
@@ -26,20 +27,33 @@ pub struct Toggles {
     pub figures: bool,
 }
 
+/// What the user has picked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Selection {
+    /// Index into the star catalogue.
+    Star(usize),
+    Body(Body),
+}
+
 /// One frame's worth of everything the renderer needs.
 #[derive(Clone, Copy)]
 pub struct Scene<'a> {
     pub data: &'a SkyData,
     pub frame: &'a SkyFrame,
+    /// The Sun, Moon and planets this frame (empty without an ephemeris).
+    pub bodies: &'a [BodyView],
     pub camera: &'a Camera,
     pub toggles: Toggles,
     pub star_brightness: f32,
     pub star_saturation: f32,
-    /// Index into the catalogue.
-    pub selected: Option<usize>,
+    pub selected: Option<Selection>,
 }
 
 impl Scene<'_> {
+    pub fn body(&self, body: Body) -> Option<&BodyView> {
+        self.bodies.iter().find(|b| b.body() == body)
+    }
+
     /// Julian years since the catalogue's epoch, for proper motion.
     pub fn years(&self) -> f64 {
         self.frame.years_since_j2000 + (2000.0 - self.data.catalog.epoch)
@@ -54,10 +68,11 @@ impl Scene<'_> {
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct FrameUniforms {
-    pub icrs_to_view: [[f32; 4]; 4],
     pub icrs_to_enu: [[f32; 4]; 4],
+    pub enu_to_view: [[f32; 4]; 4],
     pub view_to_enu: [[f32; 4]; 4],
-    pub view_to_eqd: [[f32; 4]; 4],
+    /// Local frame → true equator and equinox of date, for the grid.
+    pub enu_to_eqd: [[f32; 4]; 4],
     /// width, height, 1/width, 1/height (pixels)
     pub viewport: [f32; 4],
     /// stereographic scale, aspect (w/h), fov (rad), pixel ratio
@@ -68,6 +83,14 @@ pub struct FrameUniforms {
     pub grid: [f32; 4],
     /// selected star NDC x, y, ring radius (px), unused
     pub selection: [f32; 4],
+    /// observer's velocity over c (ICRS axes), √(1 − v²/c²)
+    pub aberration: [f32; 4],
+    /// unit vector from the Sun to the observer, light-bending scale (rad)
+    pub bending: [f32; 4],
+    /// observer's position from the Sun in AU (ICRS axes), unused
+    pub parallax: [f32; 4],
+    /// tan z and tan³ z coefficients (rad), Bennett scale, 1 if on
+    pub refraction: [f32; 4],
     pub flags: [u32; 4],
 }
 
@@ -98,20 +121,32 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> Fram
     .fold(0, |acc, (_, bit)| acc | bit);
 
     let mut selection = [0.0; 4];
-    if let Some(star) = scene.selected.and_then(|i| scene.data.catalog.stars.get(i)) {
-        let proj = scene.projector(size);
-        if let Some(px) = proj.star_pixels(star) {
-            let (nx, ny) = proj.to_ndc(px);
-            selection = [nx as f32, ny as f32, (14.0 * pixel_ratio) as f32, 0.0];
-            flags |= FLAG_SELECTION;
+    let proj = scene.projector(size);
+    // The ring sits 14 px out from a star, and just outside a body's disc.
+    let ring = match scene.selected {
+        Some(Selection::Star(i)) => scene.data.catalog.stars.get(i).map(|s| (proj.star_observed(s), 0.0)),
+        Some(Selection::Body(b)) => {
+            scene.body(b).map(|v| (v.observed, proj.angle_to_pixels(v.observed, v.angular_radius)))
         }
+        None => None,
+    };
+    if let Some((enu, disc_px)) = ring
+        && let Some(px) = proj.enu_to_pixels(enu)
+    {
+        let (nx, ny) = proj.to_ndc(px);
+        let radius = (14.0 * pixel_ratio).max(disc_px + 8.0 * pixel_ratio);
+        selection = [nx as f32, ny as f32, radius as f32, 0.0];
+        flags |= FLAG_SELECTION;
     }
 
+    let a = &frame.astrometry;
+    let r = &frame.refraction;
+    let on = if r.is_none() { 0.0 } else { 1.0 };
     FrameUniforms {
-        icrs_to_view: (enu_to_view * frame.icrs_to_enu).to_gpu_mat4(),
         icrs_to_enu: frame.icrs_to_enu.to_gpu_mat4(),
+        enu_to_view: enu_to_view.to_gpu_mat4(),
         view_to_enu: view_to_enu.to_gpu_mat4(),
-        view_to_eqd: (frame.eq_to_enu.transpose() * view_to_enu).to_gpu_mat4(),
+        enu_to_eqd: frame.eq_to_enu.transpose().to_gpu_mat4(),
         viewport: [w as f32, h as f32, (1.0 / w) as f32, (1.0 / h) as f32],
         proj: [camera.proj_scale() as f32, (w / h) as f32, camera.fov as f32, pixel_ratio as f32],
         stars: [scene.years() as f32, camera.magnitude_limit() as f32, scene.star_brightness, scene.star_saturation],
@@ -123,34 +158,70 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> Fram
             0.0,
         ],
         selection,
+        aberration: with_w(a.velocity, a.inv_lorentz),
+        bending: with_w(a.from_sun, a.bending),
+        parallax: with_w(a.position, 0.0),
+        refraction: [r.a as f32, r.b as f32, r.low as f32, on],
         flags: [flags, 0, 0, 0],
     }
 }
 
-/// Nearest drawn star to a pixel, within `radius` pixels. Brighter stars
-/// win ties within a few pixels so a click near a bright star selects it.
-pub fn pick_star(scene: &Scene, size: (u32, u32), at: (f64, f64), radius: f64) -> Option<usize> {
+fn with_w(v: Vec3, w: f64) -> [f32; 4] {
+    let [x, y, z] = v.to_f32();
+    [x, y, z, w as f32]
+}
+
+/// What a click at a pixel picks: a body whose disc (or `radius` pixels
+/// around it) contains the point, else the nearest drawn star within
+/// `radius` pixels. Brighter stars win ties within a few pixels, so a
+/// click near a bright star selects it.
+pub fn pick(scene: &Scene, size: (u32, u32), at: (f64, f64), radius: f64) -> Option<Selection> {
     let proj = scene.projector(size);
+    let distance = |p: (f64, f64)| ((p.0 - at.0).powi(2) + (p.1 - at.1).powi(2)).sqrt();
+    let body = scene
+        .bodies
+        .iter()
+        .filter(|v| !(scene.toggles.ground && v.observed.z < 0.0))
+        .filter_map(|v| {
+            let d = distance(proj.enu_to_pixels(v.observed)?);
+            let disc = proj.angle_to_pixels(v.observed, v.angular_radius);
+            (d <= radius.max(disc + 4.0)).then_some((d - disc, v.body()))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, b)) = body {
+        return Some(Selection::Body(b));
+    }
+
     let limit = scene.camera.magnitude_limit() as f32;
     let mut best: Option<(f64, usize)> = None;
     for (i, star) in scene.data.catalog.stars.iter().enumerate() {
         if star.vmag > limit {
             break; // sorted brightest first
         }
-        let Some((x, y)) = proj.star_pixels(star) else { continue };
-        let d = ((x - at.0).powi(2) + (y - at.1).powi(2)).sqrt();
+        let enu = proj.star_observed(star);
+        if scene.toggles.ground && enu.z < 0.0 {
+            continue; // hidden by the ground, as in the shader
+        }
+        let Some(p) = proj.enu_to_pixels(enu) else { continue };
+        let d = distance(p);
         // Favour bright stars: each magnitude brighter counts as 1.5 px closer.
         let score = d + 1.5 * f64::from(star.vmag);
         if d <= radius && best.is_none_or(|(s, _)| score < s) {
             best = Some((score, i));
         }
     }
-    best.map(|(_, i)| i)
+    best.map(|(_, i)| Selection::Star(i))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uniforms_have_the_layout_wgsl_expects() {
+        // Four matrices and ten vectors, with nothing between them.
+        assert_eq!(size_of::<FrameUniforms>(), 4 * 64 + 10 * 16);
+    }
 
     #[test]
     fn grid_steps_shrink_with_the_field() {

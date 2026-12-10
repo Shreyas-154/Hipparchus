@@ -3,21 +3,20 @@
 
 //! Off-screen rendering to a PNG, without opening a window.
 
-use crate::state::ViewState;
+use crate::state::{Sky, ViewState};
 use anyhow::{Context, Result, anyhow};
-use sky_catalog::SkyData;
-use sky_render::{Renderer, build_uniforms, open_device};
+use sky_render::{Renderer, open_device};
 use std::path::Path;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
-pub fn screenshot(view: &ViewState, data: &SkyData, size: (u32, u32), out: &Path) -> Result<()> {
+pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path) -> Result<()> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let (adapter, device, queue) = pollster::block_on(open_device(&instance, None)).map_err(|e| anyhow!(e))?;
     let info = adapter.get_info();
     eprintln!("rendering on {} ({:?})", info.name, info.backend);
 
-    let renderer = Renderer::new(&device, &queue, FORMAT, data, 1.0);
+    let renderer = Renderer::new(&device, &queue, FORMAT, &sky.data, 1.0);
     if let Some(problem) = &renderer.labels_problem {
         eprintln!("warning: {problem}");
     }
@@ -34,9 +33,10 @@ pub fn screenshot(view: &ViewState, data: &SkyData, size: (u32, u32), out: &Path
     });
     let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-    let frame = view.sky_frame();
-    let scene = view.scene(data, &frame);
-    let uniforms = build_uniforms(&scene, size, 1.0);
+    let frame = view.sky_frame(sky);
+    let bodies = view.bodies(sky, &frame);
+    let scene = view.scene(sky, &frame, &bodies);
+    let list = renderer.prepare(&scene, size, 1.0);
 
     // Rows in a texture-to-buffer copy must be 256-byte aligned.
     let row_bytes = size.0 * 4;
@@ -48,9 +48,8 @@ pub fn screenshot(view: &ViewState, data: &SkyData, size: (u32, u32), out: &Path
         mapped_at_creation: false,
     });
 
-    let glyphs = renderer.label_glyphs(&scene, size);
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("screenshot") });
-    renderer.render(&queue, &mut encoder, &target, &uniforms, &glyphs);
+    renderer.render(&queue, &mut encoder, &target, &list);
     encoder.copy_texture_to_buffer(
         wgpu::TexelCopyTextureInfo {
             texture: &texture,

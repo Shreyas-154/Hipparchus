@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! GPU resources and the draw sequence: background, constellation
-//! figures, stars, then the overlay of grids and ground. Used both for the
-//! window and for off-screen screenshots.
+//! figures, stars, the Sun, Moon and planets, then the overlay of grids and
+//! ground, and labels. Used both for the window and for off-screen
+//! screenshots.
 
 use crate::labels::{GlyphInstance, LabelSet};
-use crate::scene::{FrameUniforms, Scene};
+use crate::scene::{FrameUniforms, Scene, build_uniforms};
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
+use sky_core::Body;
 use sky_core::color::bv_to_rgb;
+use sky_ephem::physical::tint;
 use wgpu::util::DeviceExt;
 
 const COMMON_WGSL: &str = include_str!("shaders/common.wgsl");
@@ -28,8 +31,36 @@ struct StarInstance {
     dir: [f32; 3],
     vmag: f32,
     vel: [f32; 3],
+    /// Parallax, radians.
+    plx: f32,
     /// Linear RGB as RGBA8, read as Unorm8x4.
     color: u32,
+}
+
+/// One disc of the Sun, Moon or a planet. Mirrors `BodyIn` in bodies.wgsl.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct BodyInstance {
+    center: [f32; 3],
+    radius: f32,
+    toward_sun: [f32; 3],
+    kind: f32,
+    color: [f32; 3],
+    glow: f32,
+    /// Fades the whole disc in as it grows, so a small one never darkens
+    /// the bright point drawn beneath it.
+    opacity: f32,
+}
+
+/// Room for every body in the sky.
+const MAX_BODIES: usize = 9;
+
+/// Everything one frame draws, worked out on the CPU first.
+pub struct DrawList {
+    pub uniforms: FrameUniforms,
+    glyphs: Vec<GlyphInstance>,
+    discs: Vec<BodyInstance>,
+    points: Vec<StarInstance>,
 }
 
 /// One constellation segment. Mirrors `SegmentIn` in figures.wgsl.
@@ -40,6 +71,8 @@ struct SegmentInstance {
     a_vel: [f32; 3],
     b_dir: [f32; 3],
     b_vel: [f32; 3],
+    /// Parallax of each end, radians.
+    plx: [f32; 2],
 }
 
 const FIGURE_PIECES: u32 = 12; // PIECES in figures.wgsl
@@ -61,7 +94,12 @@ pub struct Renderer {
     overlay: wgpu::RenderPipeline,
     stars_pipeline: wgpu::RenderPipeline,
     figures_pipeline: wgpu::RenderPipeline,
+    bodies_pipeline: wgpu::RenderPipeline,
     stars: wgpu::Buffer,
+    /// Rewritten each frame: planets too small for a disc, drawn as stars,
+    /// and the discs of the rest.
+    body_points: wgpu::Buffer,
+    body_discs: wgpu::Buffer,
     star_count: u32,
     segments: wgpu::Buffer,
     segment_count: u32,
@@ -112,6 +150,7 @@ impl Renderer {
         let sky = shader(device, "sky.wgsl", include_str!("shaders/sky.wgsl"));
         let stars_sh = shader(device, "stars.wgsl", include_str!("shaders/stars.wgsl"));
         let figures_sh = shader(device, "figures.wgsl", include_str!("shaders/figures.wgsl"));
+        let bodies_sh = shader(device, "bodies.wgsl", include_str!("shaders/bodies.wgsl"));
 
         let additive = wgpu::BlendState {
             color: wgpu::BlendComponent {
@@ -152,10 +191,14 @@ impl Renderer {
         };
 
         let star_attrs = wgpu::vertex_attr_array![
-            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Unorm8x4
+            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Unorm8x4
         ];
         let segment_attrs = wgpu::vertex_attr_array![
-            0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x3
+            0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x3, 4 => Float32x2
+        ];
+        let body_attrs = wgpu::vertex_attr_array![
+            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32,
+            6 => Float32
         ];
         let tri_list = wgpu::PrimitiveTopology::TriangleList;
 
@@ -196,6 +239,30 @@ impl Renderer {
             Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         );
 
+        let bodies_pipeline = make(
+            "bodies",
+            &bodies_sh,
+            "vs_body",
+            "fs_body",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<BodyInstance>() as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &body_attrs,
+            })],
+            wgpu::PrimitiveTopology::TriangleStrip,
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        );
+        let dynamic = |label: &str, size: usize| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: (size * MAX_BODIES) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let body_points = dynamic("planet points", size_of::<StarInstance>());
+        let body_discs = dynamic("body discs", size_of::<BodyInstance>());
+
         let star_data: Vec<StarInstance> = data
             .catalog
             .stars
@@ -206,6 +273,7 @@ impl Renderer {
                     dir: s.dir,
                     vmag: s.vmag,
                     vel: s.vel,
+                    plx: s.parallax_rad() as f32,
                     color: u32::from_le_bytes([rgb[0], rgb[1], rgb[2], 255]),
                 }
             })
@@ -219,7 +287,13 @@ impl Renderer {
             .filter_map(|pair| {
                 let a = &data.catalog.stars[*index.get(&pair[0])?];
                 let b = &data.catalog.stars[*index.get(&pair[1])?];
-                Some(SegmentInstance { a_dir: a.dir, a_vel: a.vel, b_dir: b.dir, b_vel: b.vel })
+                Some(SegmentInstance {
+                    a_dir: a.dir,
+                    a_vel: a.vel,
+                    b_dir: b.dir,
+                    b_vel: b.vel,
+                    plx: [a.parallax_rad() as f32, b.parallax_rad() as f32],
+                })
             })
             .collect();
 
@@ -238,7 +312,10 @@ impl Renderer {
             overlay,
             stars_pipeline,
             figures_pipeline,
+            bodies_pipeline,
             stars,
+            body_points,
+            body_discs,
             star_count: star_data.len() as u32,
             segments,
             segment_count: segment_data.len() as u32,
@@ -360,9 +437,12 @@ impl Renderer {
         Labels { set, pipeline, bind_group, glyphs, capacity }
     }
 
-    /// Places this frame's labels. Empty when labels are unavailable.
-    pub fn label_glyphs(&self, scene: &Scene, size: (u32, u32)) -> Vec<GlyphInstance> {
-        self.labels.as_ref().map_or_else(Vec::new, |l| l.set.frame_glyphs(scene, size))
+    /// Works out everything this frame draws: uniforms, labels, and the
+    /// Sun, Moon and planets.
+    pub fn prepare(&self, scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> DrawList {
+        let glyphs = self.labels.as_ref().map_or_else(Vec::new, |l| l.set.frame_glyphs(scene, size));
+        let (discs, points) = body_instances(scene, size, pixel_ratio);
+        DrawList { uniforms: build_uniforms(scene, size, pixel_ratio), glyphs, discs, points }
     }
 
     pub fn render(
@@ -370,10 +450,10 @@ impl Renderer {
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
-        frame: &FrameUniforms,
-        glyphs: &[GlyphInstance],
+        list: &DrawList,
     ) {
-        queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(frame));
+        queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&list.uniforms));
+        let glyphs = &list.glyphs;
         let glyph_count = match &self.labels {
             Some(l) if !glyphs.is_empty() => {
                 let n = glyphs.len().min(l.capacity);
@@ -382,6 +462,14 @@ impl Renderer {
             }
             _ => 0,
         };
+        let points = &list.points[..list.points.len().min(MAX_BODIES)];
+        let discs = &list.discs[..list.discs.len().min(MAX_BODIES)];
+        if !points.is_empty() {
+            queue.write_buffer(&self.body_points, 0, bytemuck::cast_slice(points));
+        }
+        if !discs.is_empty() {
+            queue.write_buffer(&self.body_discs, 0, bytemuck::cast_slice(discs));
+        }
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("sky"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -409,6 +497,17 @@ impl Renderer {
         pass.set_pipeline(&self.stars_pipeline);
         pass.set_vertex_buffer(0, self.stars.slice(..));
         pass.draw(0..4, 0..self.star_count);
+        if !points.is_empty() {
+            pass.set_vertex_buffer(0, self.body_points.slice(..));
+            pass.draw(0..4, 0..points.len() as u32);
+        }
+
+        // Discs after the stars, so the Moon hides the stars behind it.
+        if !discs.is_empty() {
+            pass.set_pipeline(&self.bodies_pipeline);
+            pass.set_vertex_buffer(0, self.body_discs.slice(..));
+            pass.draw(0..4, 0..discs.len() as u32);
+        }
 
         pass.set_pipeline(&self.overlay);
         pass.draw(0..3, 0..1);
@@ -422,6 +521,59 @@ impl Renderer {
             pass.draw(0..4, 0..glyph_count);
         }
     }
+}
+
+/// Hermite step from 0 at `a` to 1 at `b`.
+fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Every body is also drawn as a bright star-like point while its disc is
+/// small, so a Moon four pixels wide still outshines everything around it,
+/// as it does in the sky. A planet's point gives way to its disc between
+/// 1.5 and 4 pixels; the Sun and Moon are always discs, and their points
+/// fade out between 4 and 16 pixels.
+fn body_instances(scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> (Vec<BodyInstance>, Vec<StarInstance>) {
+    let proj = scene.projector(size);
+    let (mut discs, mut points) = (Vec::new(), Vec::new());
+    for v in scene.bodies {
+        let body = v.body();
+        let rgb = tint(body);
+        let disc_px = proj.angle_to_pixels(v.observed, v.angular_radius) / pixel_ratio;
+        let planet = !matches!(body, Body::Sun | Body::Moon);
+        let fade = if planet { smoothstep(1.5, 4.0, disc_px) } else { smoothstep(4.0, 16.0, disc_px) };
+        if fade < 1.0 {
+            let c = rgb.map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u8);
+            points.push(StarInstance {
+                dir: v.sighting.astrometric().to_f32(),
+                // Fainter as the disc takes over: five magnitudes at the end.
+                vmag: (v.magnitude + 5.0 * fade) as f32,
+                vel: [0.0; 3],
+                plx: 0.0,
+                color: u32::from_le_bytes([c[0], c[1], c[2], 255]),
+            });
+        }
+        if fade > 0.0 || !planet {
+            let opacity = if planet { fade } else { smoothstep(2.0, 8.0, disc_px) };
+            let (kind, brightness, glow) = match body {
+                Body::Sun => (0.0, 1.0, 0.35),
+                Body::Moon => (1.0, 0.85, 0.06 * v.sighting.illuminated()),
+                Body::Mercury | Body::Mars => (1.0, 0.85, 0.0),
+                _ => (2.0, 0.9, 0.0),
+            };
+            discs.push(BodyInstance {
+                center: v.topocentric.to_f32(),
+                radius: v.angular_radius as f32,
+                toward_sun: v.toward_sun.to_f32(),
+                kind,
+                color: rgb.map(|x| x * brightness),
+                glow: glow as f32,
+                opacity: opacity as f32,
+            });
+        }
+    }
+    (discs, points)
 }
 
 fn buffer_with<T: Pod>(device: &wgpu::Device, label: &str, items: &[T]) -> wgpu::Buffer {

@@ -1671,6 +1671,7 @@ dependencies = [
  "serde",
  "sky-catalog",
  "sky-core",
+ "sky-ephem",
  "sky-render",
  "toml",
  "wgpu",
@@ -1692,6 +1693,10 @@ version = "0.1.0-dev"
 [[package]]
 name = "sky-ephem"
 version = "0.1.0-dev"
+dependencies = [
+ "sky-core",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "sky-net"
@@ -1709,6 +1714,7 @@ dependencies = [
  "fontdue",
  "sky-catalog",
  "sky-core",
+ "sky-ephem",
  "wgpu",
 ]
 

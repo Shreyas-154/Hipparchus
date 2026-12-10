@@ -15,6 +15,7 @@ publish.workspace = true
 [dependencies]
 sky-core.workspace = true
 sky-catalog.workspace = true
+sky-ephem.workspace = true
 wgpu.workspace = true
 bytemuck.workspace = true
 fontdue.workspace = true

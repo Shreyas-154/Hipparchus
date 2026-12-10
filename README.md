@@ -81,6 +81,13 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
 **Working today**
 - 118,217 Hipparcos stars with real colours, sizes by brightness, and
   atmospheric dimming near the horizon.
+- The Sun, Moon and planets from JPL's DE440 ephemeris: true sizes,
+  phases lit from the right side, magnitudes, and discs flattened by
+  refraction near the horizon. Click one for its distance, phase and size.
+- Where stars really appear: annual parallax, the bending of starlight by
+  the Sun, aberration from the Earth's orbit and spin, and refraction by
+  the air for the observer's height (R turns it off). Within 0.02″ of
+  ERFA.
 - Correct sky for any date, time and place: proper motion, precession
   (IAU 2006), sidereal time. Dates from 4713 BC to AD 9999.
 - Alt-azimuth and equatorial grids, ground and horizon, compass points.
@@ -89,11 +96,8 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
 - Rendering to PNG from the command line.
 
 **v0.1, core sky** (in progress)
-- Positions to 1″: nutation, aberration, parallax, refraction, IERS
-  Earth rotation data.
 - Gaia DR3 stars to magnitude 18, streamed in sky tiles.
-- Sun, Moon with phases, planets (JPL DE440); atmosphere with day,
-  twilight and night colours; the Milky Way.
+- Atmosphere with day, twilight and night colours; the Milky Way.
 - Original constellation figures and IAU boundaries; deep-sky objects.
 - The real interface: themes, search, object panel, night timeline,
   settings, red night mode.
@@ -211,6 +215,8 @@ the app reads. It runs on the developer's machine and is never shipped.
 python tools/pipeline/skydata.py fetch   # download sources into raw/
 python tools/pipeline/skydata.py build   # raw/ to skydata/
 python tools/pipeline/skydata.py all     # both
+python tools/pipeline/skydata.py nutation   # regenerate sky-core's nutation series
+python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
 ```
 
 Folders come from `HIPPARCHUS_RAW_DIR` and `HIPPARCHUS_DATA_DIR`, or
@@ -256,15 +262,29 @@ network. More in [docs/architecture.md](docs/architecture.md).
 - Planet and Moon positions are compared with JPL Horizons, and star
   positions with ERFA (the open version of the IAU's SOFA software), for
   many dates and places. The reference values live in `tests/golden/`,
-  and the tests fail if any position is off by more than 1 arcsecond.
-- Refraction is tested separately with a looser limit, because real
-  refraction near the horizon changes with the weather.
+  and the tests fail well before any position is off by 1 arcsecond.
+- Refraction is compared with ERFA from 15° altitude up. Nearer the
+  horizon Hipparchus uses Bennett's formula, good to about 0.1′ for
+  standard air; real refraction there changes with the weather by more.
 - The 1″ promise covers dates with measured Earth rotation data; far in
   the past or future, uncertainty in Delta T limits accuracy, and the app
   says so.
-- Today the core maths is tested against worked examples in Meeus,
-  *Astronomical Algorithms*. Current accuracy is better than an
-  arcminute; nutation, aberration and refraction arrive in v0.1.
+- Today star positions (proper motion, parallax, light bending,
+  aberration and Earth orientation together) agree with ERFA within
+  0.02″ in 200 cases: eight stars, five observatories from the Arctic to
+  the South Pole, five dates from 1985 to 2041. With refraction, within
+  0.15″ from 15° up. Earth orientation alone agrees within
+  0.03 milliarcseconds.
+- The Sun, Moon and planets agree with JPL Horizons in 180 cases (nine
+  bodies, four observatories, five dates from 1987 to 2026): declination
+  within 0.02″, right ascension within 0.06″ once Horizons' stated 53 mas
+  equinox offset is removed, distances to the millimetre (to a few
+  hundred km for the giant planets, whose moons Horizons includes),
+  phases within 0.01%, magnitudes within 0.02 (0.05 for Mars).
+- Azimuth and altitude follow the IAU convention (ERFA): measured from
+  the ground's own north. Horizons measures azimuth from the Earth's
+  instantaneous pole instead; the two differ by up to the polar motion
+  divided by the cosine of the latitude, 2″ at 78° north.
 
 ## Privacy
 

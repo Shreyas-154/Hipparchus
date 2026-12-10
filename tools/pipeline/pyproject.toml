@@ -11,3 +11,8 @@ authors = [{ name = "Shreyas " }]
 # Standard library only for now. DuckDB, Polars and PyArrow are added
 # when the Gaia tiling step is written.
 dependencies = []
+
+[project.optional-dependencies]
+# For tools/pipeline/golden.py, which writes the reference values in
+# tests/golden/ from ERFA.
+golden = ["pyerfa>=2.0"]

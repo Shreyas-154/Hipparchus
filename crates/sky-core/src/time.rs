@@ -1,13 +1,13 @@
 // Copyright (C) 2026 Shreyas 
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Julian dates and calendar conversion.
+//! Julian dates, calendars and time scales.
 //!
-//! Hipparchus keeps one time scale: UTC as a Julian date. UT1 (for Earth
-//! rotation) and TT (for precession) are taken equal to it. The resulting
-//! errors are under a second of sidereal time and a few milliarcseconds of
-//! precession for present-day dates; for dates centuries away, ΔT reaches
-//! minutes to hours and shifts the sky's rotation by that much.
+//! The app's clock runs in UTC. [`TimeScales`] turns it into TT (for
+//! precession and orbits), TDB and UT1 (for the Earth's rotation), using
+//! the IERS leap seconds and daily UT1 − UTC where they exist and a model
+//! of ΔT = TT − UT1 elsewhere. For dates centuries away ΔT is uncertain by
+//! minutes to hours, which turns the sky by that much.
 //!
 //! Calendar dates are Gregorian from 1582-10-15 and Julian before, as in
 //! Meeus, *Astronomical Algorithms*, ch. 7. Years use astronomical
@@ -143,6 +143,239 @@ impl std::fmt::Display for DateTime {
     }
 }
 
+/// MJD = JD − 2400000.5.
+pub const MJD_ZERO: f64 = 2_400_000.5;
+/// TT − TAI, exact by definition.
+pub const TT_MINUS_TAI: f64 = 32.184;
+
+/// One day of IERS Earth orientation data, at 0h UTC.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EopDay {
+    pub mjd: f64,
+    /// Polar motion, arcseconds.
+    pub xp: f64,
+    pub yp: f64,
+    /// UT1 − UTC, seconds.
+    pub dut1: f64,
+    /// True for IERS predictions rather than measurements.
+    pub predicted: bool,
+}
+
+/// Leap seconds and daily Earth orientation from the IERS. Empty when the
+/// data file is missing; times then come from the Delta T model.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EarthOrientation {
+    /// (MJD from which it applies, TAI − UTC in seconds), ascending.
+    pub leap_seconds: Vec<(f64, f64)>,
+    /// Consecutive days, ascending.
+    pub days: Vec<EopDay>,
+}
+
+/// Earth orientation interpolated to one instant.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EopValues {
+    pub xp: f64,
+    pub yp: f64,
+    pub dut1: f64,
+    pub predicted: bool,
+}
+
+impl EarthOrientation {
+    /// TAI − UTC in seconds, or None before 1972 (or with no table).
+    pub fn tai_minus_utc(&self, jd_utc: f64) -> Option<f64> {
+        let mjd = jd_utc - MJD_ZERO;
+        self.leap_seconds.iter().rev().find(|&&(from, _)| mjd >= from).map(|&(_, s)| s)
+    }
+
+    /// Daily values interpolated linearly, or None outside the table.
+    pub fn at(&self, jd_utc: f64) -> Option<EopValues> {
+        let mjd = jd_utc - MJD_ZERO;
+        let (first, last) = (self.days.first()?, self.days.last()?);
+        if !(first.mjd..=last.mjd).contains(&mjd) {
+            return None;
+        }
+        let i = ((mjd - first.mjd).floor() as usize).min(self.days.len() - 1);
+        let a = self.days.get(i)?;
+        let Some(b) = self.days.get(i + 1) else {
+            return Some(EopValues { xp: a.xp, yp: a.yp, dut1: a.dut1, predicted: a.predicted });
+        };
+        let f = mjd - a.mjd;
+        // UT1 − UTC jumps by a whole second at a leap second. The jump
+        // happens at 0h UTC of day b, so the whole interval is on a's side.
+        let mut b_dut1 = b.dut1;
+        if b_dut1 - a.dut1 > 0.5 {
+            b_dut1 -= 1.0;
+        } else if a.dut1 - b_dut1 > 0.5 {
+            b_dut1 += 1.0;
+        }
+        Some(EopValues {
+            xp: a.xp + f * (b.xp - a.xp),
+            yp: a.yp + f * (b.yp - a.yp),
+            dut1: a.dut1 + f * (b_dut1 - a.dut1),
+            predicted: a.predicted || b.predicted,
+        })
+    }
+
+    /// TT − UT1 in seconds at the first and last day, where the measured
+    /// series meets the Delta T model.
+    fn delta_t_edges(&self) -> Option<((f64, f64), (f64, f64))> {
+        let edge = |d: &EopDay| {
+            let jd = d.mjd + MJD_ZERO;
+            self.tai_minus_utc(jd).map(|l| (julian_year(jd), l + TT_MINUS_TAI - d.dut1))
+        };
+        Some((edge(self.days.first()?)?, edge(self.days.last()?)?))
+    }
+}
+
+/// Where Earth's rotation angle came from for a given instant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RotationSource {
+    /// IERS measurements: positions good to the arcsecond.
+    Measured,
+    /// IERS predictions (up to about a year ahead): good to a few arcseconds.
+    Predicted,
+    /// The Delta T model: uncertain by seconds to hours of rotation,
+    /// depending on how far the date is from today.
+    Model,
+}
+
+/// One instant on the time scales Hipparchus uses, all as Julian dates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TimeScales {
+    pub utc: f64,
+    pub tt: f64,
+    pub ut1: f64,
+    pub tdb: f64,
+    /// TT − UT1, seconds.
+    pub delta_t: f64,
+    /// Polar motion, radians (zero outside the IERS table).
+    pub xp: f64,
+    pub yp: f64,
+    pub source: RotationSource,
+}
+
+impl TimeScales {
+    /// From a UTC Julian date. Before 1972, when UTC did not exist in its
+    /// present form, the given time is taken as UT1 (civil time then
+    /// followed the Earth's rotation).
+    pub fn from_utc(jd_utc: f64, eop: &EarthOrientation) -> Self {
+        let leap = eop.tai_minus_utc(jd_utc);
+        let (tt, ut1, xp, yp, source) = match (leap, eop.at(jd_utc)) {
+            (Some(l), Some(v)) => {
+                let source = if v.predicted { RotationSource::Predicted } else { RotationSource::Measured };
+                let arcsec = std::f64::consts::PI / 648_000.0;
+                (
+                    jd_utc + (l + TT_MINUS_TAI) / SECONDS_PER_DAY,
+                    jd_utc + v.dut1 / SECONDS_PER_DAY,
+                    v.xp * arcsec,
+                    v.yp * arcsec,
+                    source,
+                )
+            }
+            (Some(l), None) => {
+                // After 1972 but beyond the daily table: no further leap
+                // seconds are assumed, and UT1 follows the model.
+                let tt = jd_utc + (l + TT_MINUS_TAI) / SECONDS_PER_DAY;
+                (tt, tt - delta_t_blended(julian_year(tt), eop) / SECONDS_PER_DAY, 0.0, 0.0, RotationSource::Model)
+            }
+            (None, _) => {
+                let ut1 = jd_utc;
+                (ut1 + delta_t_blended(julian_year(ut1), eop) / SECONDS_PER_DAY, ut1, 0.0, 0.0, RotationSource::Model)
+            }
+        };
+        Self {
+            utc: jd_utc,
+            tt,
+            ut1,
+            tdb: tt + tdb_minus_tt(tt) / SECONDS_PER_DAY,
+            delta_t: (tt - ut1) * SECONDS_PER_DAY,
+            xp,
+            yp,
+            source,
+        }
+    }
+}
+
+/// Julian year (2000.0 at J2000) of a Julian date.
+pub fn julian_year(jd: f64) -> f64 {
+    2000.0 + years_since_j2000(jd)
+}
+
+/// TDB − TT in seconds: the main periodic terms, good to about 30 µs.
+pub fn tdb_minus_tt(jd_tt: f64) -> f64 {
+    let g = (357.53 + 0.985_600_28 * (jd_tt - J2000)).to_radians();
+    0.001_657 * g.sin() + 0.000_014 * (2.0 * g).sin()
+}
+
+/// Delta T (TT − UT1) in seconds from the polynomials of Espenak and Meeus
+/// (2006), which follow Morrison and Stephenson (2004). Uncertain by
+/// minutes in the Middle Ages and hours in antiquity; used only outside
+/// the IERS data.
+pub fn delta_t_model(year: f64) -> f64 {
+    let y = year;
+    let parabola = |y: f64| {
+        let u = (y - 1820.0) / 100.0;
+        -20.0 + 32.0 * u * u
+    };
+    let poly = |t: f64, c: &[f64]| c.iter().rev().fold(0.0, |acc, &k| acc * t + k);
+    let early =
+        |y: f64| poly(y / 100.0, &[10583.6, -1014.41, 33.78311, -5.952053, -0.1798452, 0.022174192, 0.0090316521]);
+    let medieval = |y: f64| {
+        poly((y - 1000.0) / 100.0, &[1574.2, -556.01, 71.23472, 0.319781, -0.8503463, -0.005050998, 0.0083572073])
+    };
+    match y {
+        y if y < -500.0 => parabola(y),
+        y if y < 500.0 => early(y),
+        // The two published pieces disagree by about four minutes at 500,
+        // well inside the uncertainty of that era; blend instead of jumping.
+        y if y < 600.0 => {
+            let w = (y - 500.0) / 100.0;
+            early(y) * (1.0 - w) + medieval(y) * w
+        }
+        y if y < 1600.0 => medieval(y),
+        y if y < 1700.0 => {
+            let t = y - 1600.0;
+            120.0 - 0.9808 * t - 0.01532 * t * t + t * t * t / 7129.0
+        }
+        y if y < 1800.0 => {
+            let t = y - 1700.0;
+            8.83 + 0.1603 * t - 0.0059285 * t * t + 0.00013336 * t * t * t - t.powi(4) / 1_174_000.0
+        }
+        y if y < 1860.0 => poly(
+            y - 1800.0,
+            &[13.72, -0.332447, 0.0068612, 0.0041116, -0.00037436, 0.0000121272, -0.0000001699, 0.000000000875],
+        ),
+        y if y < 1900.0 => {
+            let t = y - 1860.0;
+            poly(t, &[7.62, 0.5737, -0.251754, 0.01680668, -0.0004473624]) + t.powi(5) / 233_174.0
+        }
+        y if y < 1920.0 => poly(y - 1900.0, &[-2.79, 1.494119, -0.0598939, 0.0061966, -0.000197]),
+        y if y < 1941.0 => poly(y - 1920.0, &[21.20, 0.84493, -0.076100, 0.0020936]),
+        y if y < 1961.0 => {
+            let t = y - 1950.0;
+            29.07 + 0.407 * t - t * t / 233.0 + t * t * t / 2547.0
+        }
+        y if y < 1986.0 => {
+            let t = y - 1975.0;
+            45.45 + 1.067 * t - t * t / 260.0 - t * t * t / 718.0
+        }
+        y if y < 2005.0 => poly(y - 2000.0, &[63.86, 0.3345, -0.060374, 0.0017275, 0.000651814, 0.00002373599]),
+        y if y < 2050.0 => poly(y - 2000.0, &[62.92, 0.32217, 0.005589]),
+        y if y < 2150.0 => parabola(y) - 0.5628 * (2150.0 - y),
+        y => parabola(y),
+    }
+}
+
+/// The model, shifted to meet the IERS series at whichever end is nearer;
+/// the shift fades out over a century so far dates follow the model.
+fn delta_t_blended(year: f64, eop: &EarthOrientation) -> f64 {
+    let model = delta_t_model(year);
+    let Some(((y0, dt0), (y1, dt1))) = eop.delta_t_edges() else { return model };
+    let (edge_year, edge_dt) = if year < y0 { (y0, dt0) } else { (y1, dt1) };
+    let w = (1.0 - (year - edge_year).abs() / 100.0).clamp(0.0, 1.0);
+    model + (edge_dt - delta_t_model(edge_year)) * w
+}
+
 /// Julian date of a calendar date; `day` may carry a fraction of a day.
 pub fn jd_from_calendar(year: i64, month: u32, day: f64) -> f64 {
     let (mut y, mut m) = (year as f64, month as f64);
@@ -213,5 +446,88 @@ mod tests {
         assert!(DateTime::parse("2026-13-01").is_none());
         assert!(DateTime::parse("2026-12-08T24:00").is_none());
         assert!(DateTime::parse("yesterday").is_none());
+    }
+
+    #[test]
+    fn delta_t_matches_published_values() {
+        // Espenak and Meeus' table, from Morrison and Stephenson (2004).
+        for (year, want, tol) in [
+            (-500.0, 17190.0, 20.0),
+            (0.0, 10580.0, 10.0),
+            (1000.0, 1570.0, 10.0),
+            (1500.0, 200.0, 5.0),
+            (1700.0, 9.0, 1.0),
+            (1800.0, 13.7, 0.5),
+            (1900.0, -2.8, 0.5),
+            (1950.0, 29.1, 0.5),
+            (2000.0, 63.8, 0.5),
+        ] {
+            let got = delta_t_model(year);
+            assert!((got - want).abs() <= tol, "{year}: {got} vs {want}");
+        }
+    }
+
+    #[test]
+    fn delta_t_has_no_jumps() {
+        // Each piece of the model meets the next within a second.
+        for boundary in [
+            -500.0, 500.0, 600.0, 1600.0, 1700.0, 1800.0, 1860.0, 1900.0, 1920.0, 1941.0, 1961.0, 1986.0, 2005.0,
+            2050.0, 2150.0,
+        ] {
+            let (before, after) = (delta_t_model(boundary - 1e-9), delta_t_model(boundary));
+            assert!((after - before).abs() < 1.0, "step at {boundary}: {before} -> {after}");
+        }
+        // And year to year it changes no faster than the Earth really did:
+        // up to about 17 s a year in antiquity, under 2 s a year since 1600.
+        let mut prev = delta_t_model(-500.0);
+        for y in -499..=2150 {
+            let next = delta_t_model(f64::from(y));
+            let limit = if y < 1600 { 20.0 } else { 3.0 };
+            assert!((next - prev).abs() < limit, "{y}: {prev} -> {next}");
+            prev = next;
+        }
+    }
+
+    fn sample_eop() -> EarthOrientation {
+        EarthOrientation {
+            leap_seconds: vec![(41317.0, 10.0), (57754.0, 37.0)],
+            days: vec![
+                EopDay { mjd: 57752.0, xp: 0.10, yp: 0.30, dut1: -0.40, predicted: false },
+                EopDay { mjd: 57753.0, xp: 0.11, yp: 0.31, dut1: -0.41, predicted: false },
+                // The leap second at the end of 2016-12-31 (MJD 57753).
+                EopDay { mjd: 57754.0, xp: 0.12, yp: 0.32, dut1: 0.59, predicted: true },
+            ],
+        }
+    }
+
+    #[test]
+    fn eop_interpolates_across_a_leap_second() {
+        let eop = sample_eop();
+        let v = eop.at(57753.5 + MJD_ZERO).unwrap();
+        // UT1 − UTC stays continuous across the leap: −0.41 s on both sides.
+        assert!((v.xp - 0.115).abs() < 1e-12 && (v.dut1 + 0.41).abs() < 1e-12, "{v:?}");
+        assert!(v.predicted);
+        assert_eq!(eop.tai_minus_utc(57753.9 + MJD_ZERO), Some(10.0));
+        assert_eq!(eop.tai_minus_utc(57754.0 + MJD_ZERO), Some(37.0));
+        assert!(eop.at(57751.0 + MJD_ZERO).is_none());
+    }
+
+    #[test]
+    fn time_scales() {
+        let eop = sample_eop();
+        let t = TimeScales::from_utc(57752.0 + MJD_ZERO, &eop);
+        assert!(((t.tt - t.utc) * SECONDS_PER_DAY - (10.0 + TT_MINUS_TAI)).abs() < 1e-4);
+        assert!(((t.ut1 - t.utc) * SECONDS_PER_DAY + 0.40).abs() < 1e-4);
+        assert_eq!(t.source, RotationSource::Measured);
+        // Beyond the table: still after 1972, so TT follows the last leap
+        // second, and UT1 the model, joined to the table's last value.
+        let later = TimeScales::from_utc(57754.0 + 30.0 + MJD_ZERO, &eop);
+        assert_eq!(later.source, RotationSource::Model);
+        assert!((later.delta_t - (37.0 + TT_MINUS_TAI - 0.59)).abs() < 0.5, "{}", later.delta_t);
+        // Before 1972 the given time is UT1.
+        let old = TimeScales::from_utc(jd_from_calendar(1900, 1, 1.0), &EarthOrientation::default());
+        assert_eq!(old.ut1, old.utc);
+        assert!((old.delta_t - delta_t_model(1900.0)).abs() < 0.01);
+        assert!((old.tdb - old.tt).abs() * SECONDS_PER_DAY < 0.002);
     }
 }

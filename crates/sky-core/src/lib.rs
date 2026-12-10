@@ -2,14 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Astronomy maths for Hipparchus: time scales and calendars, Earth
-//! orientation, coordinate frames, star colours. No files, no graphics and
-//! no other crates, so all of it can be tested on its own.
+//! orientation, apparent places of stars and of the Sun, Moon and
+//! planets, refraction, coordinate frames, star colours. No files, no
+//! graphics and no other crates, so all of it can be tested on its own.
 
+pub mod astrometry;
 pub mod color;
 pub mod earth;
 pub mod frames;
 pub mod math;
+mod nutation_series;
+pub mod refraction;
+pub mod solar_system;
 pub mod time;
 
+pub use astrometry::Astrometry;
 pub use frames::{Observer, SkyFrame};
 pub use math::{Mat3, Vec3};
+pub use refraction::{Atmosphere, Refraction};
+pub use solar_system::{Body, Ephemeris, Sighting};

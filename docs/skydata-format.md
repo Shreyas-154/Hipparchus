@@ -70,6 +70,38 @@ usually spans several lines. The figures are made for Hipparchus and are
 not built yet; until they exist the file is absent and no figures are
 drawn.
 
+## earth_orientation.tsv
+
+UTF-8, tab-separated, `#` comments. From the IERS: `Leap_Second.dat` and
+Bulletin A (`finals2000A.all`), which includes about a year of
+predictions.
+
+- `leap<TAB>MJD<TAB>TAI−UTC`: the leap-second table, ascending; each value
+  applies from 0h UTC of that MJD.
+- `MJD<TAB>x_p<TAB>y_p<TAB>UT1−UTC<TAB>flag`: one row per day at 0h UTC,
+  consecutive. Polar motion in arcseconds, UT1−UTC in seconds, flag `I`
+  for measured or `P` for predicted.
+
+The app interpolates linearly between days, carrying UT1−UTC across leap
+seconds. Outside the table it uses the Delta T model in `sky-core`.
+
+## de440s.bsp
+
+JPL's DE440 planetary and lunar ephemeris (Park and others, 2021) in
+NAIF's SPK format, exactly as JPL publishes it, covering 1849-12-26 to
+2150-01-22 TDB. `sky-ephem` reads it directly (`Spk`), following NAIF's
+"DAF Required Reading" and "SPK Required Reading": little-endian DAF,
+Chebyshev segments of type 2 (and 3) in the J2000 frame, which for DE440
+is aligned with the ICRF. It holds 14 segments: the barycentres of the
+planetary systems and the Sun relative to the solar-system barycentre,
+the Earth and Moon relative to the Earth-Moon barycentre, and the
+(zero) offsets of Mercury and Venus from their barycentres.
+
+The pipeline checks the header and segment list after download and
+records the file's size, SHA-256 and coverage in `manifest.json`. Without
+the file the app runs without the Sun, Moon and planets, and takes the
+Earth's orbit from mean elements (0.02″ in aberration).
+
 ## manifest.json
 
 What was built, when, from which sources, with counts, checksums and the

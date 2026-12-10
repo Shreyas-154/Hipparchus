@@ -4,10 +4,9 @@
 //! The interactive window: input, the redraw loop and the title-bar status.
 
 use crate::headless;
-use crate::state::{ViewState, status_line};
+use crate::state::{Sky, ViewState, status_line};
 use anyhow::{Context, Result, anyhow};
-use sky_catalog::SkyData;
-use sky_render::{Camera, Renderer, build_uniforms, open_device, pick_star};
+use sky_render::{Camera, Renderer, open_device, pick};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,17 +20,17 @@ use winit::window::{Fullscreen, Window, WindowId};
 
 /// A press that moves less than this is a click, not a drag (logical px).
 const CLICK_SLOP: f64 = 4.0;
-/// How close a click must be to a star to select it (logical px).
+/// How close a click must be to a star or body to select it (logical px).
 const PICK_RADIUS: f64 = 14.0;
 const TITLE_INTERVAL: Duration = Duration::from_millis(250);
 const IDLE_REDRAW: Duration = Duration::from_millis(500);
 
-pub fn run(view: ViewState, data: SkyData) -> Result<()> {
+pub fn run(view: ViewState, sky: Sky) -> Result<()> {
     let event_loop = EventLoop::new().context("cannot start the window system")?;
     let mut app = App {
         home: view.camera,
         view,
-        data,
+        sky,
         instance: wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env()),
         window: None,
         gpu: None,
@@ -66,7 +65,7 @@ struct Drag {
 
 struct App {
     view: ViewState,
-    data: SkyData,
+    sky: Sky,
     /// Camera to return to with Home.
     home: Camera,
     instance: wgpu::Instance,
@@ -106,7 +105,7 @@ impl App {
         config.present_mode = wgpu::PresentMode::AutoVsync;
         surface.configure(&device, &config);
 
-        let renderer = Renderer::new(&device, &queue, config.format, &self.data, window.scale_factor());
+        let renderer = Renderer::new(&device, &queue, config.format, &self.sky.data, window.scale_factor());
         if let Some(problem) = &renderer.labels_problem {
             eprintln!("warning: {problem}");
         }
@@ -146,9 +145,10 @@ impl App {
     }
 
     fn click(&mut self, at: (f64, f64)) {
-        let frame = self.view.sky_frame();
+        let frame = self.view.sky_frame(&self.sky);
+        let bodies = self.view.bodies(&self.sky, &frame);
         let radius = PICK_RADIUS * self.scale();
-        let picked = pick_star(&self.view.scene(&self.data, &frame), self.size(), at, radius);
+        let picked = pick(&self.view.scene(&self.sky, &frame, &bodies), self.size(), at, radius);
         self.view.selected = picked;
         self.last_title = long_ago();
     }
@@ -210,6 +210,10 @@ impl App {
             KeyCode::KeyC if !ev.repeat => toggles.figures = !toggles.figures,
             KeyCode::KeyA if !ev.repeat => toggles.altaz_grid = !toggles.altaz_grid,
             KeyCode::KeyE if !ev.repeat => toggles.equatorial_grid = !toggles.equatorial_grid,
+            KeyCode::KeyR if !ev.repeat => {
+                self.view.refraction = !self.view.refraction;
+                self.notify(if self.view.refraction { "refraction on" } else { "refraction off: the airless sky" });
+            }
             KeyCode::Home if !ev.repeat => self.view.camera = self.home,
             KeyCode::Escape if !ev.repeat => {
                 if self.view.selected.take().is_none()
@@ -240,7 +244,7 @@ impl App {
         let stamp = sky_core::time::DateTime::from_jd(sky_core::time::now_jd()).to_string().replace([' ', ':'], "-");
         let path = dir.join(format!("hipparchus-{stamp}.png"));
         let result = std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display())).and_then(|_| {
-            headless::screenshot(&self.view, &self.data, self.size(), &path).map_err(|e| format!("{e:#}"))
+            headless::screenshot(&self.view, &self.sky, self.size(), &path).map_err(|e| format!("{e:#}"))
         });
         match result {
             Ok(()) => self.notify(format!("saved {}", path.display())),
@@ -255,16 +259,17 @@ impl App {
         self.apply_held_keys(dt);
 
         let size = self.size();
-        let frame = self.view.sky_frame();
-        let uniforms = build_uniforms(&self.view.scene(&self.data, &frame), size, self.scale());
+        let frame = self.view.sky_frame(&self.sky);
+        let bodies = self.view.bodies(&self.sky, &frame);
+        let scale = self.scale();
 
         if now - self.last_title >= TITLE_INTERVAL
             && let Some(w) = &self.window
         {
-            let mut title = status_line(&self.view, &self.data, &frame);
+            let mut title = status_line(&self.view, &self.sky, &frame, &bodies);
             if let Some((msg, at)) = &self.notice {
                 if now - *at < Duration::from_secs(4) {
-                    title = format!("{msg} — {title}");
+                    title = format!("{msg}  ·  {title}");
                 } else {
                     self.notice = None;
                 }
@@ -292,10 +297,10 @@ impl App {
                 return;
             }
         };
-        let glyphs = g.renderer.label_glyphs(&self.view.scene(&self.data, &frame), size);
+        let list = g.renderer.prepare(&self.view.scene(&self.sky, &frame, &bodies), size, scale);
         let target = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = g.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
-        g.renderer.render(&g.queue, &mut encoder, &target, &uniforms, &glyphs);
+        g.renderer.render(&g.queue, &mut encoder, &target, &list);
         g.queue.submit([encoder.finish()]);
         if let Some(w) = &self.window {
             w.pre_present_notify();

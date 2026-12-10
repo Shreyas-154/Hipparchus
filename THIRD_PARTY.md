@@ -37,9 +37,14 @@ Fuzzing only (not shipped): libfuzzer-sys (MIT OR Apache-2.0 OR NCSA).
 
 ## Python (data pipeline, not shipped)
 
-The pipeline currently uses only the Python standard library (PSF
-licence). DuckDB (MIT), Polars (MIT) and PyArrow (Apache-2.0) are added
-with the Gaia tiling step.
+The pipeline uses the Python standard library (PSF licence). The
+reference values for the accuracy tests are generated with pyerfa
+(BSD-3-Clause, the Python interface to ERFA) and NumPy (BSD-3-Clause),
+and fetched from JPL Horizons (NASA JPL, public) for the Sun, Moon and
+planets. `tests/golden/de440_excerpt.bsp` holds a few records of DE440 so
+the tests run offline.
+DuckDB (MIT), Polars (MIT) and PyArrow (Apache-2.0) are added with the
+Gaia tiling step.
 
 ## Fonts
 
@@ -68,8 +73,11 @@ Built data packs carry these credits in their `manifest.json`.
 | Gaia DR3 | ESA/Gaia/DPAC | credit required; licence to be confirmed before packs ship | planned |
 | IAU constellation boundaries | Davenhall and Leggett 1989, via CDS VizieR (VI/49) | free use with credit | planned |
 | OpenNGC | Mattia Verga | CC BY-SA 4.0 | planned |
-| DE440, DE441 | NASA Jet Propulsion Laboratory | US government work, public | planned |
-| IERS Earth orientation data | IERS | free use | planned |
+| DE440 (`de440s.bsp`, 1849 to 2150) | NASA Jet Propulsion Laboratory; Park, Folkner, Williams and Boggs 2021 | US government work, public | in use |
+| DE441 (13,200 BC to AD 17,191) | NASA Jet Propulsion Laboratory | US government work, public | planned |
+| IERS leap seconds and Earth orientation (Bulletin A) | IERS | free use | in use |
+| IAU 2000A nutation series, IERS Conventions (2010) tables 5.3a and 5.3b | IERS | free use; compiled into `sky-core` as a generated table | in use |
+| Keplerian elements for approximate positions of the major planets, table 1 (the Earth-Moon barycentre) | E. M. Standish, NASA JPL Solar System Dynamics | published constants, cited in `sky-core` | in use, when no ephemeris covers the date |
 | GeoNames | geonames.org | CC BY 4.0 | planned |
 | IANA time zone database | IANA | public domain | planned |
 | Copernicus DEM | European Union, ESA | free with attribution | planned |

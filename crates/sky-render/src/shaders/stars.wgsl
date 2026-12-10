@@ -13,7 +13,9 @@ struct StarIn {
     @location(0) dir: vec3<f32>,
     @location(1) vmag: f32,
     @location(2) vel: vec3<f32>,
-    @location(3) color: vec4<f32>,
+    // Parallax, radians.
+    @location(3) plx: f32,
+    @location(4) color: vec4<f32>,
 };
 
 struct StarOut {
@@ -44,11 +46,13 @@ fn vs_star(@builtin(vertex_index) vi: u32, star: StarIn) -> StarOut {
     out.color = vec3<f32>(0.0);
     out.halo = vec2<f32>(0.0, 1.0);
 
-    let p = normalize(star.dir + star.vel * frame.stars.x);
+    // Where the star is seen: parallax, light bending, aberration and
+    // refraction all applied.
+    let enu = observed(astrometric(star.dir, star.vel, star.plx));
     var vmag = star.vmag;
 
     if has_flag(FLAG_GROUND) {
-        let up = (frame.icrs_to_enu * vec4<f32>(p, 0.0)).z;
+        let up = enu.z;
         if up < 0.0 {
             return out;
         }
@@ -63,7 +67,7 @@ fn vs_star(@builtin(vertex_index) vi: u32, star: StarIn) -> StarOut {
         return out;
     }
 
-    let ndc = project((frame.icrs_to_view * vec4<f32>(p, 0.0)).xyz);
+    let ndc = project(enu_to_view(enu));
     if ndc.z == 0.0 {
         return out;
     }

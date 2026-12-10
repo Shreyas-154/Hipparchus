@@ -18,6 +18,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 sky-catalog = { path = "../crates/sky-catalog" }
+sky-core = { path = "../crates/sky-core" }
+sky-ephem = { path = "../crates/sky-ephem" }
 
 [[bin]]
 name = "star_file"
@@ -29,6 +31,13 @@ bench = false
 [[bin]]
 name = "text_files"
 path = "fuzz_targets/text_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spk_file"
+path = "fuzz_targets/spk_file.rs"
 test = false
 doc = false
 bench = false

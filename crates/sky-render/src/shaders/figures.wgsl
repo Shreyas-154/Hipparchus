@@ -10,6 +10,8 @@ struct SegmentIn {
     @location(1) a_vel: vec3<f32>,
     @location(2) b_dir: vec3<f32>,
     @location(3) b_vel: vec3<f32>,
+    // Parallax of each end, radians.
+    @location(4) plx: vec2<f32>,
 };
 
 struct LineOut {
@@ -33,14 +35,15 @@ fn vs_figure(@builtin(vertex_index) vi: u32, seg: SegmentIn) -> LineOut {
         return out;
     }
 
-    let years = frame.stars.x;
-    let a = normalize(seg.a_dir + seg.a_vel * years);
-    let b = normalize(seg.b_dir + seg.b_vel * years);
+    let a = astrometric(seg.a_dir, seg.a_vel, seg.plx.x);
+    let b = astrometric(seg.b_dir, seg.b_vel, seg.plx.y);
     let piece = vi / 6u;
     let t0 = f32(piece) / f32(PIECES);
     let t1 = f32(piece + 1u) / f32(PIECES);
-    let n0 = project((frame.icrs_to_view * vec4<f32>(normalize(mix(a, b, t0)), 0.0)).xyz);
-    let n1 = project((frame.icrs_to_view * vec4<f32>(normalize(mix(a, b, t1)), 0.0)).xyz);
+    // Each piece end goes through aberration and refraction like a star,
+    // so lines meet their stars and bend with the sky near the horizon.
+    let n0 = project(enu_to_view(observed(normalize(mix(a, b, t0)))));
+    let n1 = project(enu_to_view(observed(normalize(mix(a, b, t1)))));
     if n0.z == 0.0 || n1.z == 0.0 {
         return out;
     }

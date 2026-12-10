@@ -52,8 +52,10 @@ fn meridian_fade(step: f32, w: f32) -> f32 {
 @fragment
 fn fs_overlay(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let v = unproject(pos.xy);
+    // The pixel shows the observed sky; the equatorial grid is drawn where
+    // apparent places of date are seen, so it is unrefracted first.
     let enu = (frame.view_to_enu * vec4<f32>(v, 0.0)).xyz;
-    let eqd = (frame.view_to_eqd * vec4<f32>(v, 0.0)).xyz;
+    let eqd = (frame.enu_to_eqd * vec4<f32>(unrefract(enu), 0.0)).xyz;
     let alt = degrees(asin(clamp(enu.z, -1.0, 1.0)));
     let az = degrees(atan2(enu.x, enu.y));
     let dec = degrees(asin(clamp(eqd.z, -1.0, 1.0)));

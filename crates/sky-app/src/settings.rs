@@ -70,6 +70,7 @@ pub struct ObserverSettings {
     pub name: String,
     pub latitude: f64,
     pub longitude: f64,
+    pub elevation: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -89,12 +90,13 @@ pub struct DisplaySettings {
     pub equatorial_grid: bool,
     pub star_brightness: f32,
     pub star_saturation: f32,
+    pub refraction: bool,
 }
 
 // The serde defaults mirror DEFAULT_CONFIG so a partial file still works.
 impl Default for ObserverSettings {
     fn default() -> Self {
-        Self { name: "Royal Observatory, Greenwich".into(), latitude: 51.4769, longitude: -0.0005 }
+        Self { name: "Royal Observatory, Greenwich".into(), latitude: 51.4769, longitude: -0.0005, elevation: 46.0 }
     }
 }
 
@@ -113,6 +115,7 @@ impl Default for DisplaySettings {
             equatorial_grid: false,
             star_brightness: 1.0,
             star_saturation: 0.6,
+            refraction: true,
         }
     }
 }
@@ -125,6 +128,8 @@ name = "Royal Observatory, Greenwich"
 # Degrees. North and east are positive.
 latitude = 51.4769
 longitude = -0.0005
+# Metres above sea level. Sets the air pressure used for refraction.
+elevation = 46.0
 
 [view]
 # Where the view starts. Azimuth is measured from north through east.
@@ -142,6 +147,9 @@ equatorial_grid = false
 star_brightness = 1.0
 # 0 draws every star white, 1 gives full black-body colour.
 star_saturation = 0.6
+# Bend starlight through the air as it really is (lifts stars near the
+# horizon by up to half a degree). Off shows the airless, geometric sky.
+refraction = true
 "#;
 
 /// Puts the settings file back to its defaults, keeping the old one as

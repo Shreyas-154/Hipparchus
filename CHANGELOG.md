@@ -12,6 +12,37 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The Sun, Moon and planets from JPL's DE440 ephemeris, read directly from
+  JPL's SPK file by a new reader written from NAIF's specification and
+  fuzzed. Light time, light bending, aberration and refraction applied;
+  discs at true size with phases lit from the Sun's direction, flattened
+  by refraction near the horizon; magnitudes from Mallama and Hilton
+  (2018); labels, clicking, `--look Moon` and a readout of distance,
+  phase, magnitude and size.
+- Checked against JPL Horizons for nine bodies from four observatories on
+  five dates: positions within 0.06″, phases within 0.01%, magnitudes
+  within 0.02 (Mars 0.05).
+- The Earth's position and velocity now come from DE440 where it covers
+  the date (stars then agree with ERFA within 0.0003″), and from mean
+  elements elsewhere.
+- Apparent places: annual parallax, the bending of starlight by the Sun,
+  and relativistic aberration from the Earth's orbit and rotation, on the
+  GPU and the CPU alike. Agrees with ERFA (`atco13`) within 0.02″ for
+  eight stars from five observatories on five dates, 1985 to 2041.
+- Atmospheric refraction for the observer's height: the A tan z + B tan³ z
+  series with Edlén refractivity above 15°, Bennett's formula near the
+  horizon, blended between. Within 0.15″ of ERFA from 15° up. Settings
+  `refraction` and `elevation`, the R key, `--elev` and
+  `--show no-refraction`.
+- The star readout gives the apparent right ascension and declination of
+  date to the arcsecond, and the altitude and azimuth as seen.
+- Exact Earth orientation: IERS leap seconds, UT1 and polar motion from
+  Bulletin A, the full IAU 2000A nutation series (IERS Conventions 2010),
+  frame bias and apparent sidereal time. Agrees with ERFA within
+  0.03 milliarcseconds from 1900 to 2100.
+- Time scales UTC, TAI, TT, UT1 and TDB, with a Delta T model (Espenak and
+  Meeus) for dates outside the IERS record, joined smoothly to it.
+- The title bar notes when Earth's rotation comes from the model.
 - Star renderer on the GPU (wgpu): 118,217 Hipparcos stars with colours
   from B−V, sizes by brightness, atmospheric extinction near the horizon.
 - Core astronomy: Julian dates and calendars, IAU 2006 sidereal time and
@@ -30,6 +61,11 @@ follow [Semantic Versioning](https://semver.org/).
   release workflow, Dependabot, installer script.
 - Hardened star file parser: size limits before reading, overflow-safe
   length checks, rejection of impossible values; fuzz targets.
+
+### Fixed
+- Screenshots freeze the clock, so the camera is aimed and the sky drawn
+  for the same instant however long the GPU takes to start.
+- Clicking no longer selects a star hidden below the ground.
 
 ### Removed
 - Constellation figures taken from Stellarium; Hipparchus will ship its
