@@ -254,6 +254,28 @@ altitude and azimuth with their scales; right ascension and declination
 (of date, with J2000 on hover); magnitude; distance; rise, transit, set.
 One plain-language note. Keys: Centre, Track, Log.
 
+As built in v0.1: a plate 280 wide, its foot 12 from the corner, a close
+icon by the name. Readouts are one line each, label (`ui` `sm`,
+`text.dim`) left and value (`data` `md`) right; beginners do without the
+right ascension, declination and other catalogue values. The note says
+where it is ("27° up in the SE", "Low in the W", "Below the horizon
+now") and whether the naked eye, binoculars or a telescope shows it from
+the sky in the profile; for the Sun, a warning against looking at it.
+Rise, transit and set come with the Tonight work, Log with the observing
+log.
+
+### 4.2a Search
+
+A field in the middle of the top strip, 320 wide, with the search icon
+and, while empty, the `/` key that opens it. Below it, while a query is
+typed, a list 400 wide of up to eight rows: the name (`body` `md`) with
+where it is now on the right ("37° up", or "below the horizon" in
+`text.dim`), and under it what it is, in `ui` `sm` `text.dim`: the name
+that matched, other designations, kind and constellation, magnitude. The
+chosen row is lifted (`surface.hover`) with an accent bar on its left.
+Arrow keys move, Enter goes, Esc clears; a footnote says so. Choosing
+selects the object and glides the view to it (section 5).
+
 ### 4.3 Sky marks
 
 | Mark | Alidade | Plate | Console |

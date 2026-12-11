@@ -12,6 +12,31 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Search, in the middle of the top strip: `/` or Ctrl+F puts the cursor
+  in it. Each letter typed lists up to eight matches, best first (whole
+  names, then names that start with what was typed, then later words,
+  then names that hold it), with the Moon and planets and then the
+  brightest first among equals. Each row says what the thing is and how
+  high it is now. It finds the Sun, Moon and planets; stars by IAU name,
+  Bayer letter in any spelling ("α Ori", "alf Ori", "alpha Orionis"),
+  Flamsteed number or HIP number; deep-sky objects by Messier number,
+  catalogue designation, common name or alias; and constellations by
+  name, genitive or abbreviation, ignoring case, accents, spaces and
+  leading zeros. `--look` uses the same index and suggests names when
+  nothing matches in full; `--search` starts with text in the box.
+- The object nameplate, bottom right, for whatever is selected: its name
+  and other designations, altitude and azimuth, apparent right ascension
+  and declination (J2000 on hover), magnitude, distance (with the light
+  time for the Sun, Moon and planets), phase, size and surface brightness
+  as they apply, and a plain note on where it is and whether the naked
+  eye, binoculars or a telescope will show it from the sky in your
+  profile. Beginners get the plain readouts, and the Sun's note warns
+  against looking at it.
+- The view glides to what is chosen, along the great circle, in 0.4 to
+  2 seconds, opening the field on long moves and fitting a constellation's
+  figure (DESIGN.md section 5); with reduced motion it turns at once.
+  Track (the key on the nameplate, or T) keeps the object in the middle
+  as the sky turns; dragging or the arrow keys hand the view back.
 - Background music: a quiet loop made for Hipparchus, built into the
   program. It plays from start-up at the Volume setting, fading in over
   four seconds; the Music setting and the M key pause and resume it, and

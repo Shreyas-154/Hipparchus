@@ -76,6 +76,14 @@ every star.
     <td><b>The deep sky.</b> The Andromeda Galaxy at its true size and tilt, with its companions; open clusters, nebulae and more galaxies around it. 12,000 objects, with more appearing as you zoom in.</td>
   </tr>
   <tr>
+    <td><img src="docs/images/search.png" alt="The search list for 'orion': the constellation, the Orion Nebula and Orion's brightest stars, each with its height above the horizon"></td>
+    <td><img src="docs/images/nameplate.png" alt="The Orion Nebula selected, with its nameplate at the bottom right"></td>
+  </tr>
+  <tr>
+    <td><b>Find anything.</b> Type part of a name and choose: constellations, stars by name or designation, galaxies, clusters and nebulae by number or name, the Moon and planets, each with where it is now.</td>
+    <td><b>What it is, and can you see it.</b> The nameplate gives the place, brightness and size, and says plainly whether your eyes, binoculars or a telescope will show it from your sky.</td>
+  </tr>
+  <tr>
     <td><img src="docs/images/twilight.png" alt="Dusk to the south-west, with the first stars appearing"></td>
     <td><img src="docs/images/southern-sky.png" alt="The southern sky from Paranal Observatory, with the constellation boundaries"></td>
   </tr>
@@ -112,9 +120,14 @@ every star.
   ("α Ori", "61 Cyg").
 - 12,162 galaxies, star clusters and nebulae from OpenNGC, including all 110
   Messier objects, drawn as chart symbols at their true size and tilt.
-- Click anything for what it is, where it is and how bright. Search by name,
-  designation or catalogue number: "Betelgeuse", "alf Ori", "M31",
-  "NGC 7000", "Orion Nebula".
+- **Search** at the top of the window, or press `/`: start typing any name,
+  designation or catalogue number ("Betel", "alpha Orionis", "61 Cyg",
+  "M31", "NGC 7000", "Orion Nebula", "Jupiter") and choose from a list that
+  says what each one is and whether it is up now. The view glides there.
+- Click or search anything for its nameplate: where it is, how bright, how
+  far and how big, and a plain note on whether you can see it with your
+  eyes, binoculars or a telescope from your sky. **Track** keeps it in the
+  middle as the sky turns.
 
 **A sky that looks like yours**
 
@@ -146,12 +159,14 @@ every star.
 | Drag, arrow keys | look around |
 | Scroll, PgUp, PgDn | zoom |
 | Click | identify a star, planet, galaxy, cluster or nebula |
+| `/`, Ctrl+F | search: arrow keys to choose, Enter to go |
+| T | track the selected object |
 | Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
 | C, B, A, E, G | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground |
 | D, R | daylight and twilight, refraction |
 | M | music on or off |
 | Home, Ctrl+, | starting view, settings |
-| F11, F12, Esc | fullscreen, screenshot, close or clear |
+| F11, F12, Esc | fullscreen, screenshot, close or let go |
 
 ## Roadmap
 
@@ -159,9 +174,10 @@ every star.
 
 - Done: accurate stars, the Sun, Moon and planets, the physical day and
   twilight sky, all 88 constellations, 12,000 deep-sky objects, settings and
-  profile, finding your location, background music.
-- Next: a search box and an object panel; "what's up
-  tonight" from your location; a night timeline from sunset to sunrise;
+  profile, finding your location, background music, search and the object
+  nameplate.
+- Next: "what's up tonight" from your location, with rise and set times; a
+  night timeline from sunset to sunrise;
   offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
   the Milky Way; red night mode; the installer and portable zip.
 

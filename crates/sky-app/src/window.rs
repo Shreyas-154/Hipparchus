@@ -5,12 +5,13 @@
 //! sky, and saving the settings as they change.
 
 use crate::headless;
-use crate::interface::Interface;
+use crate::interface::{Interface, Shown};
 use crate::location::{self, Locator};
 use crate::music::Music;
 use crate::painter::{Painter, Target, ui_format};
-use crate::state::{Sky, ViewState, site, title};
+use crate::state::{Sky, ViewState, nameplate, search_rows, selection_of, site, title};
 use anyhow::{Context, Result, anyhow};
+use sky_catalog::Found;
 use sky_render::{Renderer, open_device, pick};
 use sky_ui::egui;
 use sky_ui::settings::{Settings, StartView, carry_changes, round_to};
@@ -70,6 +71,7 @@ pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf,
         music: Music::new(),
         minimised: false,
         occluded: false,
+        search_hits: Vec::new(),
     };
     event_loop.run_app(&mut app).context("window system error")?;
     app.save_now();
@@ -135,6 +137,8 @@ struct App {
     /// The window is minimised (zero size) or hidden from view.
     minimised: bool,
     occluded: bool,
+    /// What each row of the search list is.
+    search_hits: Vec<Found>,
 }
 
 impl App {
@@ -235,7 +239,39 @@ impl App {
         let radius = PICK_RADIUS * self.scale();
         let picked = pick(&self.view.scene(&self.sky, &frame, &bodies), self.size(), at, radius);
         self.view.selected = picked;
+        self.view.take_view();
         self.last_title = long_ago();
+    }
+
+    /// Selects what the search found and turns the view to it.
+    fn go_to(&mut self, found: Found, frame: &sky_core::SkyFrame, bodies: &[sky_ephem::BodyView]) {
+        self.view.selected = selection_of(found);
+        self.view.tracking = false;
+        let placed = self.view.aim(found, &self.sky, frame, bodies, Instant::now());
+        match found {
+            Found::Constellation(i) if placed => {
+                if let Some(c) = self.sky.data.constellations.get(i) {
+                    let text = if c.meaning.is_empty() { c.name.clone() } else { format!("{}, {}", c.name, c.meaning) };
+                    self.notify(text);
+                }
+            }
+            Found::Body(b) if !placed => {
+                self.notify(format!("{} cannot be placed: there is no ephemeris for this date", b.name()))
+            }
+            _ => {}
+        }
+        self.last_title = long_ago();
+    }
+
+    /// Starts or stops tracking the selected object.
+    fn toggle_tracking(&mut self) {
+        let frame = self.view.sky_frame(&self.sky);
+        let bodies = self.view.bodies(&self.sky, &frame);
+        let was = self.view.tracking;
+        let now = self.view.toggle_tracking(&self.sky, &frame, &bodies, Instant::now());
+        if now != was {
+            self.notify(if now { "Tracking: it stays in the middle as the sky turns" } else { "Tracking off" });
+        }
     }
 
     /// Smooth motion from held keys.
@@ -254,7 +290,13 @@ impl App {
                 _ => {}
             }
         }
-        cam.set(cam.azimuth + az, cam.altitude + alt, cam.fov * 2f64.powf(zoom));
+        cam.set(cam.azimuth + az, cam.altitude + alt, cam.fov);
+        if az != 0.0 || alt != 0.0 {
+            self.view.take_view();
+        }
+        if zoom != 0.0 {
+            self.view.zoom(2f64.powf(zoom));
+        }
     }
 
     fn key(&mut self, ev: &KeyEvent) {
@@ -284,7 +326,10 @@ impl App {
         let d = &mut self.view.settings.display;
         match code {
             KeyCode::Comma if ctrl && !ev.repeat => self.interface.panel.open = !self.interface.panel.open,
+            KeyCode::KeyF if ctrl && !ev.repeat => self.interface.search.focus(),
             _ if ctrl => return,
+            KeyCode::Slash if !ev.repeat => self.interface.search.focus(),
+            KeyCode::KeyT if !ev.repeat => self.toggle_tracking(),
             KeyCode::Space if !ev.repeat => clock.toggle_pause(),
             KeyCode::BracketRight if !ev.repeat => clock.faster(),
             KeyCode::BracketLeft if !ev.repeat => clock.slower(),
@@ -315,7 +360,10 @@ impl App {
                 let on = sound.music;
                 self.notify(if on { "Music on" } else { "Music off" });
             }
-            KeyCode::Home if !ev.repeat => self.view.camera = self.view.start_camera(),
+            KeyCode::Home if !ev.repeat => {
+                self.view.take_view();
+                self.view.camera = self.view.start_camera();
+            }
             KeyCode::Escape if !ev.repeat => {
                 if self.interface.panel.open {
                     self.interface.panel.open = false;
@@ -423,8 +471,32 @@ impl App {
         let frame = self.view.sky_frame(&self.sky);
         let bodies = self.view.bodies(&self.sky, &frame);
         let site = site(&self.view, &self.sky, &frame, &bodies);
+        let plate = nameplate(&self.view, &self.sky, &frame, &bodies);
         let input = self.egui.as_mut().map(|s| s.take_egui_input(&window)).unwrap_or_default();
-        let (mut output, actions) = self.interface.run(input, &mut self.view.settings, &site);
+        let (sky, hits) = (&self.sky, &mut self.search_hits);
+        let mut find = |query: &str| {
+            let (found, rows) = search_rows(sky, &frame, &bodies, query);
+            *hits = found;
+            rows
+        };
+        let shown = Shown { site: &site, nameplate: plate.as_ref() };
+        let (mut output, actions) = self.interface.run(input, &mut self.view.settings, &shown, &mut find);
+        if let Some(found) = actions.picked.and_then(|i| self.search_hits.get(i).copied()) {
+            self.go_to(found, &frame, &bodies);
+        }
+        if actions.centre
+            && let Some(selected) = self.view.selected
+        {
+            self.view.aim(crate::state::found_of(selected), &self.sky, &frame, &bodies, now);
+        }
+        if actions.track {
+            self.toggle_tracking();
+        }
+        if actions.deselect {
+            self.view.selected = None;
+            self.view.tracking = false;
+            self.last_title = long_ago();
+        }
         if actions.find_location {
             self.find_location();
         }
@@ -463,6 +535,8 @@ impl App {
         } else {
             (frame, bodies)
         };
+        // The camera moves on its own along a glide, or with what it tracks.
+        self.view.steer(&self.sky, &frame, &bodies, now);
 
         if now - self.last_title >= TITLE_INTERVAL {
             let t = title(&self.view, &self.sky, &frame, &bodies);
@@ -569,6 +643,7 @@ impl ApplicationHandler for App {
                         drag.moved = true;
                     }
                     if drag.moved {
+                        self.view.take_view();
                         self.view.camera.drag(dx, dy, height);
                         self.request_redraw();
                     }
@@ -594,7 +669,7 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::LineDelta(_, y) => y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 60.0,
                 };
-                self.view.camera.zoom(0.87f64.powf(lines));
+                self.view.zoom(0.87f64.powf(lines));
                 self.request_redraw();
             }
             // While a field is being typed into, keys are text, not commands.
@@ -615,7 +690,7 @@ impl ApplicationHandler for App {
             self.ui_repaint =
                 Some(self.ui_repaint.map_or(Instant::now() + LOCATION_POLL, |t| t.min(Instant::now() + LOCATION_POLL)));
         }
-        let animating = self.view.clock.is_fast() || !self.held.is_empty();
+        let animating = self.view.clock.is_fast() || !self.held.is_empty() || self.view.glide.is_some();
         if animating {
             event_loop.set_control_flow(ControlFlow::Poll);
             self.request_redraw();

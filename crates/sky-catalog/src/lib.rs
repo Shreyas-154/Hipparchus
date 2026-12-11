@@ -10,12 +10,14 @@
 
 mod constellations;
 mod deepsky;
+mod search;
 
 pub use constellations::{
     BOUNDARIES_FILE, CONSTELLATIONS_FILE, Constellation, DESIGNATIONS_FILE, Designation, parse_boundaries,
     parse_constellations, parse_designations,
 };
 pub use deepsky::{DEEPSKY_FILE, DeepSky, DeepSkyKind, Symbol, parse_deepsky};
+pub use search::{Found, Hit, Match, SearchIndex};
 use sky_core::constellations::Boundaries;
 use sky_core::earth::ARCSEC;
 use sky_core::time::{EarthOrientation, EopDay};
@@ -472,6 +474,40 @@ mod tests {
         if !data.deep_sky.is_empty() {
             check_deep_sky(&data);
         }
+        if !data.deep_sky.is_empty() && !data.constellations.is_empty() {
+            check_search(&data);
+        }
+    }
+
+    /// The search finds famous things by the names people type for them.
+    fn check_search(data: &SkyData) {
+        let started = std::time::Instant::now();
+        let index = SearchIndex::new(data);
+        let built = started.elapsed();
+        let star = |hip: u32| data.catalog.stars.iter().position(|s| s.hip == hip).map(Found::Star);
+        for (query, hip) in [
+            ("sirius", 32349),
+            ("alpha cen", 71683),
+            ("Rigil Kentaurus", 71683),
+            ("polaris", 11767),
+            ("alf UMi", 11767),
+            ("61 Cyg", 104214),
+            ("beta orionis", 24436),
+        ] {
+            assert_eq!(index.find(query), star(hip), "{query}");
+        }
+        let deep = |id: &str| data.deep_sky.iter().position(|d| d.id == id).map(Found::DeepSky);
+        for (query, id) in [("m42", "NGC 1976"), ("pleiades", "Mel 22"), ("Messier 1", "NGC 1952")] {
+            assert_eq!(index.find(query), deep(id), "{query}");
+        }
+        let andromeda = index.search("andromeda", 5);
+        assert!(matches!(andromeda[0].found, Found::Constellation(_)), "{andromeda:?}");
+        assert_eq!(andromeda[1].found, deep("NGC 224").unwrap(), "{andromeda:?}");
+        let started = std::time::Instant::now();
+        for query in ["a", "ng", "orion", "zzz"] {
+            index.search(query, 10);
+        }
+        eprintln!("search index: built in {built:?}, four searches in {:?}", started.elapsed());
     }
 
     /// OpenNGC: all 110 Messier objects can be found, famous ones by name,

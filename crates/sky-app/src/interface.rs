@@ -1,13 +1,14 @@
 // Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The interface over the sky: the top strip, the site nameplate and the
-//! settings panel, run once a frame. The window and the headless
-//! screenshot share it.
+//! The interface over the sky: the top strip with the search box, the
+//! site and object nameplates and the settings panel, run once a frame.
+//! The window and the headless screenshot share it.
 
-use sky_ui::chrome::{self, STRIP_HEIGHT, Site};
+use sky_ui::chrome::{self, Nameplate, STRIP_HEIGHT, Site};
 use sky_ui::egui;
 use sky_ui::panel::{LocationStatus, PanelContext, SettingsPanel};
+use sky_ui::search::{SearchBox, SearchRow};
 use sky_ui::settings::Settings;
 use std::time::{Duration, Instant};
 
@@ -28,11 +29,27 @@ pub struct Actions {
     pub open_location_settings: bool,
     /// The first-run offer was turned down.
     pub dismiss_offer: bool,
+    /// A search result was chosen: its place in what the search returned.
+    pub picked: Option<usize>,
+    /// Turn the view to the selected object.
+    pub centre: bool,
+    /// Start or stop tracking it.
+    pub track: bool,
+    /// Let it go.
+    pub deselect: bool,
+}
+
+/// What the interface shows this frame, besides the settings.
+pub struct Shown<'a> {
+    pub site: &'a Site,
+    /// The selected object, if any.
+    pub nameplate: Option<&'a Nameplate>,
 }
 
 pub struct Interface {
     pub ctx: egui::Context,
     pub panel: SettingsPanel,
+    pub search: SearchBox,
     /// Values from the settings files that could not be used as written.
     pub problems: Vec<String>,
     /// Why the last save failed, if it did.
@@ -58,6 +75,7 @@ impl Interface {
         Self {
             ctx,
             panel: SettingsPanel::default(),
+            search: SearchBox::default(),
             problems,
             save_error: None,
             location: if crate::location::SUPPORTED { LocationStatus::Idle } else { LocationStatus::Unsupported },
@@ -87,8 +105,15 @@ impl Interface {
         self.ctx.is_pointer_over_egui() || self.ctx.egui_is_using_pointer()
     }
 
-    /// Runs one frame of the interface. Edits go straight into `settings`.
-    pub fn run(&mut self, input: egui::RawInput, settings: &mut Settings, site: &Site) -> (egui::FullOutput, Actions) {
+    /// Runs one frame of the interface. Edits go straight into `settings`;
+    /// `find` answers the search box as the user types.
+    pub fn run(
+        &mut self,
+        input: egui::RawInput,
+        settings: &mut Settings,
+        shown: &Shown,
+        find: &mut dyn FnMut(&str) -> Vec<SearchRow>,
+    ) -> (egui::FullOutput, Actions) {
         let wanted = (settings.interface.colours, settings.interface.reduced_motion);
         if self.installed != Some(wanted) {
             let palette = sky_ui::theme::Palette::by_name(wanted.0.key()).unwrap_or(sky_ui::theme::MIDNIGHT);
@@ -108,10 +133,11 @@ impl Interface {
         let ctx = self.ctx.clone();
         let output = ctx.run_ui(input, |ui| {
             let mark = self.mark(ui.ctx());
-            let strip = chrome::top_strip(ui, mark.as_ref(), self.panel.open);
+            let strip = chrome::top_strip(ui, mark.as_ref(), self.panel.open, &mut self.search, find);
             if strip.toggle_settings {
                 self.panel.open = !self.panel.open;
             }
+            actions.picked = strip.picked;
             let cx = PanelContext {
                 problems: &self.problems,
                 folder: &self.folder,
@@ -123,7 +149,13 @@ impl Interface {
             actions.use_current_view = panel.use_current_view;
             actions.find_location = panel.find_location;
             actions.open_location_settings = panel.open_location_settings;
-            chrome::site_nameplate(ui, STRIP_HEIGHT, site);
+            chrome::site_nameplate(ui, STRIP_HEIGHT, shown.site);
+            if let Some(plate) = shown.nameplate {
+                let response = chrome::object_nameplate(ui, plate);
+                actions.centre = response.centre;
+                actions.track = response.track;
+                actions.deselect = response.close;
+            }
             if self.offer_location {
                 let offer = chrome::location_offer(ui, &self.location);
                 actions.find_location |= offer.find;

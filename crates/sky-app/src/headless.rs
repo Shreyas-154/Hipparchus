@@ -3,9 +3,9 @@
 
 //! Off-screen rendering to a PNG, without opening a window.
 
-use crate::interface::Interface;
+use crate::interface::{Interface, Shown};
 use crate::painter::{Painter, Target, ui_format};
-use crate::state::{Sky, ViewState, site};
+use crate::state::{Sky, ViewState, nameplate, search_rows, site};
 use anyhow::{Context, Result, anyhow};
 use sky_render::{Renderer, open_device};
 use sky_ui::egui;
@@ -61,6 +61,9 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
     renderer.render(&queue, &mut encoder, &target, &list);
     if let Some(interface) = ui {
         let site = site(view, sky, &frame, &bodies);
+        let plate = nameplate(view, sky, &frame, &bodies);
+        let shown = Shown { site: &site, nameplate: plate.as_ref() };
+        let mut find = |query: &str| search_rows(sky, &frame, &bodies, query).1;
         let mut settings = view.settings.clone();
         let input = || egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size.0 as f32, size.1 as f32))),
@@ -68,10 +71,10 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
         };
         // The first frame lays out and loads fonts; the second is drawn.
         let mut painter = Painter::new(&device, ui_target);
-        let (mut first, _) = interface.run(input(), &mut settings, &site);
+        let (mut first, _) = interface.run(input(), &mut settings, &shown, &mut find);
         painter.update_textures(&device, &queue, &first.textures_delta);
         first.textures_delta.clear();
-        let (mut output, _) = interface.run(input(), &mut settings, &site);
+        let (mut output, _) = interface.run(input(), &mut settings, &shown, &mut find);
         painter.update_textures(&device, &queue, &output.textures_delta);
         output.textures_delta.clear();
         let ppp = output.pixels_per_point;

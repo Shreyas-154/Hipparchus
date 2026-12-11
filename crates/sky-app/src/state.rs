@@ -5,8 +5,9 @@
 //! shows, and what is selected. Each frame it is turned into a
 //! `sky_render::Scene`.
 
+use crate::aim::{self, Glide};
 use anyhow::{Result, anyhow, bail};
-use sky_catalog::{DeepSky, SkyData, Star};
+use sky_catalog::{DeepSky, Found, SearchIndex, SkyData, Star};
 use sky_core::astrometry::AU_KM;
 use sky_core::earth::ARCSEC;
 use sky_core::frames::altaz_from_enu;
@@ -14,11 +15,16 @@ use sky_core::time::{DateTime, RotationSource, SECONDS_PER_DAY, now_jd};
 use sky_core::{Atmosphere, Body, Ephemeris, Observer, SkyFrame, Vec3};
 use sky_ephem::{BodyView, EPHEMERIS_FILE, Spk, solar_system};
 use sky_render::{Camera, Scene, Selection, Toggles};
-use sky_ui::chrome::Site;
+use sky_ui::chrome::{Nameplate, Readout, Site};
 use sky_ui::format::Zone;
+use sky_ui::search::SearchRow;
 use sky_ui::settings::{Experience, Formats, Settings};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Instant;
+
+/// How many results the search list shows.
+pub const SEARCH_ROWS: usize = 8;
 
 /// Everything loaded from the sky-data folder.
 pub struct Sky {
@@ -26,6 +32,12 @@ pub struct Sky {
     /// JPL DE440 for the Sun, Moon and planets; None if the file is missing
     /// or unreadable (a warning says why).
     pub ephemeris: Option<Spk>,
+    /// Every name in the data, for the search box and `--look`.
+    pub index: SearchIndex,
+    /// Each constellation's figure: the middle of its stars (ICRS) and
+    /// how far its farthest star is from there, radians. None for a
+    /// constellation without a figure.
+    pub figures: Vec<Option<(Vec3, f64)>>,
 }
 
 impl Sky {
@@ -40,11 +52,85 @@ impl Sky {
                 None
             }
         };
-        Ok(Self { data, ephemeris })
+        Ok(Self::new(data, ephemeris))
+    }
+
+    pub fn new(data: SkyData, ephemeris: Option<Spk>) -> Self {
+        let index = SearchIndex::new(&data);
+        let figures = figures(&data);
+        Self { data, ephemeris, index, figures }
     }
 
     pub fn ephemeris(&self) -> Option<&dyn Ephemeris> {
         self.ephemeris.as_ref().map(|e| e as &dyn Ephemeris)
+    }
+}
+
+/// The middle of each constellation's figure and its reach.
+fn figures(data: &SkyData) -> Vec<Option<(Vec3, f64)>> {
+    let index = data.hip_index();
+    data.constellations
+        .iter()
+        .map(|c| {
+            let members: BTreeSet<u32> = c.lines.iter().flatten().copied().collect();
+            let dirs: Vec<Vec3> = members
+                .iter()
+                .filter_map(|h| index.get(h).and_then(|&i| data.catalog.stars.get(i)))
+                .map(|s| Vec3::from_f32(s.dir))
+                .collect();
+            let sum = dirs.iter().fold(Vec3::default(), |a, &d| a + d);
+            if sum.length() < 1e-9 {
+                return None;
+            }
+            let centre = sum.normalize();
+            Some((centre, dirs.iter().map(|d| d.angle_to(centre)).fold(0.0, f64::max)))
+        })
+        .collect()
+}
+
+/// What is selected when `found` is chosen: constellations are turned to
+/// but not selected.
+pub fn selection_of(found: Found) -> Option<Selection> {
+    match found {
+        Found::Body(b) => Some(Selection::Body(b)),
+        Found::Star(i) => Some(Selection::Star(i)),
+        Found::DeepSky(i) => Some(Selection::DeepSky(i)),
+        Found::Constellation(_) => None,
+    }
+}
+
+pub fn found_of(selection: Selection) -> Found {
+    match selection {
+        Selection::Body(b) => Found::Body(b),
+        Selection::Star(i) => Found::Star(i),
+        Selection::DeepSky(i) => Found::DeepSky(i),
+    }
+}
+
+/// Where `found` is seen in the local sky now (east-north-up, refracted
+/// if refraction is on). None for the Sun, Moon or a planet without an
+/// ephemeris for the date.
+pub fn seen(found: Found, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> Option<Vec3> {
+    let data = &sky.data;
+    match found {
+        Found::Body(b) => bodies.iter().find(|v| v.body() == b).map(|v| v.observed),
+        Found::Star(i) => {
+            let star = data.catalog.stars.get(i)?;
+            let years = frame.years_since_j2000 + (2000.0 - data.catalog.epoch);
+            Some(frame.observed(star.astrometric(years, &frame.astrometry)))
+        }
+        Found::DeepSky(i) => data.deep_sky.get(i).map(|d| frame.observed(Vec3::from_f32(d.dir))),
+        Found::Constellation(i) => sky.figures.get(i).copied().flatten().map(|(centre, _)| frame.observed(centre)),
+    }
+}
+
+/// How wide `found` is on the sky, radians, where that is worth fitting
+/// the view to: a constellation's figure, a large galaxy or nebula.
+fn extent(found: Found, sky: &Sky) -> Option<f64> {
+    match found {
+        Found::Constellation(i) => sky.figures.get(i).copied().flatten().map(|(_, reach)| 2.0 * reach),
+        Found::DeepSky(i) => sky.data.deep_sky.get(i).map(|d| f64::from(d.major).max(0.0) / 60.0).map(f64::to_radians),
+        Found::Body(_) | Found::Star(_) => None,
     }
 }
 
@@ -155,6 +241,10 @@ pub struct ViewState {
     pub selected: Option<Selection>,
     /// The time zone named in the profile.
     pub zone: Zone,
+    /// A move of the view under way.
+    pub glide: Option<Glide>,
+    /// The view keeps the selected object in the middle as the sky turns.
+    pub tracking: bool,
 }
 
 impl ViewState {
@@ -166,9 +256,80 @@ impl ViewState {
             clock: Clock::real_time(),
             selected: None,
             zone,
+            glide: None,
+            tracking: false,
         };
         view.camera = view.start_camera();
         view
+    }
+
+    /// Turns the view to `found`, gliding there unless motion is reduced,
+    /// and opening the field if it is too narrow to show all of it.
+    /// Returns false if it cannot be placed (no ephemeris for the date).
+    pub fn aim(&mut self, found: Found, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView], now: Instant) -> bool {
+        let Some(to) = seen(found, sky, frame, bodies) else { return false };
+        let fit = extent(found, sky).map_or(0.0, |e| (1.4 * e).min(120f64.to_radians()));
+        let fov = self.camera.fov.max(fit);
+        if self.settings.interface.reduced_motion {
+            self.camera = aim::pointed(to, fov, self.camera.azimuth);
+            self.glide = None;
+        } else {
+            self.glide = Some(Glide::new(&self.camera, found, to, fov, now));
+        }
+        true
+    }
+
+    /// Moves the camera for this frame: along a glide under way, or with
+    /// the tracked object. Returns true while a glide is under way.
+    pub fn steer(&mut self, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView], now: Instant) -> bool {
+        if self.tracking && self.selected.is_none() {
+            self.tracking = false;
+        }
+        if let Some(glide) = self.glide {
+            match seen(glide.target, sky, frame, bodies) {
+                Some(to) => {
+                    let (camera, done) = glide.camera_at(&self.camera, to, now);
+                    self.camera = camera;
+                    if done {
+                        self.glide = None;
+                    }
+                }
+                None => self.glide = None,
+            }
+            return self.glide.is_some();
+        }
+        if self.tracking
+            && let Some(to) = self.selected.and_then(|s| seen(found_of(s), sky, frame, bodies))
+        {
+            self.camera = aim::pointed(to, self.camera.fov, self.camera.azimuth);
+        }
+        false
+    }
+
+    /// The user has taken the view: any glide and tracking stop.
+    pub fn take_view(&mut self) {
+        self.glide = None;
+        self.tracking = false;
+    }
+
+    /// Zooms by `factor`, during a glide too.
+    pub fn zoom(&mut self, factor: f64) {
+        self.camera.zoom(factor);
+        if let Some(glide) = &mut self.glide {
+            glide.zoom(factor);
+        }
+    }
+
+    /// Starts or stops tracking the selected object; starting turns the
+    /// view to it first. Returns whether it is now tracked.
+    pub fn toggle_tracking(&mut self, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView], now: Instant) -> bool {
+        match self.selected {
+            Some(selected) if !self.tracking => {
+                self.tracking = self.aim(found_of(selected), sky, frame, bodies, now);
+            }
+            _ => self.tracking = false,
+        }
+        self.tracking
     }
 
     /// Where the view starts, and where Home returns to.
@@ -248,65 +409,32 @@ impl ViewState {
     }
 }
 
-/// Points the camera at the Sun, Moon or a planet, or a star (IAU name,
-/// Bayer or Flamsteed designation, or HIP number), which also selects it,
-/// or at a constellation (name, genitive or abbreviation). Returns the
-/// target's altitude in degrees.
+/// Points the camera at whatever `query` names in full, as the search
+/// box finds it: the Sun, Moon or a planet; a star by IAU name, Bayer or
+/// Flamsteed designation or HIP number; a galaxy, cluster or nebula; or a
+/// constellation. Selects it, unless it is a constellation. Returns its
+/// altitude in degrees.
 pub fn look_at(view: &mut ViewState, sky: &Sky, query: &str) -> Result<f64> {
     let q = query.trim();
-    let data = &sky.data;
+    let Some(found) = sky.index.find(q) else {
+        let near: Vec<String> = sky.index.search(q, 3).into_iter().map(|h| h.name).collect();
+        if near.is_empty() {
+            bail!("nothing in the sky is called '{q}'");
+        }
+        bail!("nothing in the sky is called '{q}'; did you mean {}?", near.join(", or "));
+    };
     let frame = view.sky_frame(sky);
-    if let Some(body) = Body::from_name(q).filter(|&b| b != Body::Earth) {
-        let ephemeris = sky.ephemeris().ok_or_else(|| anyhow!("{} needs {EPHEMERIS_FILE}", body.name()))?;
-        let seen = sky_ephem::view(&frame, ephemeris, body)
-            .ok_or_else(|| anyhow!("the ephemeris does not cover this date, so {} cannot be placed", body.name()))?;
-        view.selected = Some(Selection::Body(body));
-        let (alt, az) = altaz_from_enu(seen.observed);
-        view.camera.set(az, alt, view.camera.fov);
-        return Ok(alt.to_degrees());
-    }
-    let years = frame.years_since_j2000 + (2000.0 - data.catalog.epoch);
-    let stars = &data.catalog.stars;
-    let astrometry = &frame.astrometry;
-
-    let digits = q.strip_prefix("HIP").or_else(|| q.strip_prefix("hip")).unwrap_or(q).trim();
-    let star = match digits.parse::<u32>() {
-        Ok(hip) => stars.iter().position(|s| s.hip == hip),
-        Err(_) => data
-            .names
-            .iter()
-            .find(|(_, n)| n.eq_ignore_ascii_case(q))
-            .and_then(|(hip, _)| stars.iter().position(|s| s.hip == *hip))
-            .or_else(|| data.find_designated(q)),
-    };
-
-    let star = star.and_then(|i| stars.get(i).map(|s| (i, s)));
-    let deep =
-        if star.is_none() { data.find_deep_sky(q).and_then(|i| data.deep_sky.get(i).map(|d| (i, d))) } else { None };
-    let target = match (star, deep) {
-        (Some((i, s)), _) => {
-            view.selected = Some(Selection::Star(i));
-            s.astrometric(years, astrometry)
+    let bodies = view.bodies(sky, &frame);
+    let to = seen(found, sky, &frame, &bodies).ok_or_else(|| match (found, &sky.ephemeris) {
+        (Found::Body(b), None) => anyhow!("{} needs {EPHEMERIS_FILE}", b.name()),
+        (Found::Body(b), Some(_)) => {
+            anyhow!("the ephemeris does not cover this date, so {} cannot be placed", b.name())
         }
-        (None, Some((i, d))) => {
-            view.selected = Some(Selection::DeepSky(i));
-            Vec3::from_f32(d.dir)
-        }
-        (None, None) => {
-            let index = data.hip_index();
-            let members: std::collections::BTreeSet<u32> =
-                data.constellation(q).map(|c| c.lines.iter().flatten().copied().collect()).unwrap_or_default();
-            if members.is_empty() {
-                bail!("no star, deep-sky object or constellation called '{q}'");
-            }
-            members
-                .iter()
-                .filter_map(|h| index.get(h).and_then(|&i| stars.get(i)))
-                .fold(Vec3::default(), |a, s| a + s.astrometric(years, astrometry))
-                .normalize()
-        }
-    };
-    let (alt, az) = altaz_from_enu(frame.observed(target));
+        _ => anyhow!("'{q}' cannot be placed"),
+    })?;
+    view.selected = selection_of(found);
+    view.take_view();
+    let (alt, az) = altaz_from_enu(to);
     view.camera.set(az, alt, view.camera.fov);
     Ok(alt.to_degrees())
 }
@@ -373,6 +501,354 @@ pub fn title(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView])
         Some(r) => format!("Hipparchus  ·  {r}"),
         None => "Hipparchus".to_string(),
     }
+}
+
+/// A number with a true minus sign: "−1.46".
+fn number(x: f64, decimals: usize) -> String {
+    let text = format!("{x:.decimals$}");
+    match text.strip_prefix('-') {
+        Some(rest) if rest.bytes().any(|b| (b'1'..=b'9').contains(&b)) => format!("−{rest}"),
+        Some(rest) => rest.to_string(),
+        None => text,
+    }
+}
+
+fn capitalised(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// Other names, then what it is ("star in Orion"), then more, joined with
+/// middle dots. What it is takes a capital when it comes first.
+fn line(names: &[String], what: &str, more: &[String]) -> String {
+    let mut parts = names.to_vec();
+    parts.push(if names.is_empty() { capitalised(what) } else { what.to_string() });
+    parts.extend(more.iter().cloned());
+    parts.join(" · ")
+}
+
+/// A star's name: its IAU name, else its designation, else its HIP number.
+fn star_title(star: &Star, data: &SkyData) -> String {
+    data.names
+        .get(&star.hip)
+        .cloned()
+        .or_else(|| data.designations.get(&star.hip).and_then(|d| d.short()))
+        .unwrap_or_else(|| format!("HIP {}", star.hip))
+}
+
+/// "star in Orion": the constellation from the boundaries, else from the
+/// star's designation.
+fn star_kind(star: &Star, data: &SkyData) -> String {
+    let named = || {
+        let abbr = &data.designations.get(&star.hip)?.constellation;
+        Some(data.constellation(abbr).map_or(abbr.clone(), |c| c.name.clone()))
+    };
+    match data.constellation_at(Vec3::from_f32(star.dir)).map(|c| c.name.clone()).or_else(named) {
+        Some(place) => format!("star in {place}"),
+        None => "star".to_string(),
+    }
+}
+
+/// A galaxy, cluster or nebula's name: its common name, else "M31", else
+/// its catalogue designation.
+fn deep_sky_title(d: &DeepSky) -> String {
+    d.names.first().cloned().unwrap_or_else(|| d.short())
+}
+
+/// Its Messier number and catalogue designation, those not in `title`.
+fn deep_sky_names(d: &DeepSky, title: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    if d.short() != title {
+        names.push(d.short());
+    }
+    if d.messier.is_some() && d.id != title {
+        names.push(d.id.clone());
+    }
+    names
+}
+
+/// "galaxy in Andromeda", or "galaxy (Sb) in Andromeda" with the type.
+fn deep_sky_kind(d: &DeepSky, data: &SkyData, with_type: bool) -> String {
+    let constellation = data.constellation(&d.constellation).map_or(d.constellation.as_str(), |c| c.name.as_str());
+    match d.hubble.as_str() {
+        hubble if with_type && !hubble.is_empty() => format!("{} ({hubble}) in {constellation}", d.kind.words()),
+        _ => format!("{} in {constellation}", d.kind.words()),
+    }
+}
+
+/// How big it looks: "3.0° × 1.2°", "8.5′ across".
+fn size_text(d: &DeepSky) -> Option<String> {
+    match (d.major, d.minor) {
+        (a, _) if a <= 0.0 => None,
+        (a, b) if b <= 0.0 || (a - b).abs() < 0.01 * a => Some(format!("{} across", arcmin_text(a))),
+        (a, b) => Some(format!("{} × {}", arcmin_text(a), arcmin_text(b))),
+    }
+}
+
+/// The Moon's phase by name.
+fn moon_phase(moon: &BodyView, frame: &SkyFrame, bodies: &[BodyView]) -> &'static str {
+    use std::f64::consts::{PI, TAU};
+    let lit = moon.sighting.illuminated();
+    // Waxing while it is east of the Sun.
+    let waxing = bodies.iter().find(|v| v.body() == Body::Sun).is_none_or(|sun| {
+        let (moon_ra, _) = (frame.npb * moon.sighting.apparent).to_spherical();
+        let (sun_ra, _) = (frame.npb * sun.sighting.apparent).to_spherical();
+        (moon_ra - sun_ra).rem_euclid(TAU) < PI
+    });
+    match (lit, waxing) {
+        (l, _) if l < 0.03 => "new Moon",
+        (l, _) if l > 0.97 => "full Moon",
+        (l, true) if (0.47..=0.53).contains(&l) => "first quarter",
+        (l, false) if (0.47..=0.53).contains(&l) => "last quarter",
+        (l, true) if l < 0.5 => "waxing crescent",
+        (l, false) if l < 0.5 => "waning crescent",
+        (_, true) => "waxing gibbous",
+        (_, false) => "waning gibbous",
+    }
+}
+
+/// "planet in Gemini", "our star in Sagittarius", "waxing crescent in
+/// Aquarius".
+fn body_kind(v: &BodyView, frame: &SkyFrame, data: &SkyData, bodies: &[BodyView]) -> String {
+    let place =
+        data.constellation_at(v.sighting.geometric.normalize()).map(|c| format!(" in {}", c.name)).unwrap_or_default();
+    match v.body() {
+        Body::Sun => format!("our star{place}"),
+        Body::Moon => format!("{}{place}", moon_phase(v, frame, bodies)),
+        _ => format!("planet{place}"),
+    }
+}
+
+/// How long light takes over `au`: "8.3 minutes".
+fn light_time(au: f64) -> String {
+    let seconds = au * AU_KM / 299_792.458;
+    match seconds {
+        s if s < 60.0 => format!("{s:.1} seconds"),
+        s if s < 3600.0 => format!("{:.1} minutes", s / 60.0),
+        s => format!("{:.1} hours", s / 3600.0),
+    }
+}
+
+/// A star's distance in light-years, as precisely as a parallax allows.
+fn light_years(ly: f64) -> String {
+    match ly {
+        ly if ly < 10.0 => format!("{ly:.1}"),
+        ly if ly < 100.0 => format!("{ly:.0}"),
+        ly if ly < 1000.0 => format!("{:.0}", (ly / 10.0).round() * 10.0),
+        ly => sky_ui::format::thousands(((ly / 100.0).round() * 100.0) as u64),
+    }
+}
+
+/// The list's rows for a search, and what each row is.
+pub fn search_rows(sky: &Sky, frame: &SkyFrame, bodies: &[BodyView], query: &str) -> (Vec<Found>, Vec<SearchRow>) {
+    let data = &sky.data;
+    let hits = sky.index.search(query, SEARCH_ROWS);
+    let rows = hits
+        .iter()
+        .map(|hit| {
+            let (title, detail) = match hit.found {
+                Found::Body(b) => {
+                    let detail = match bodies.iter().find(|v| v.body() == b) {
+                        Some(v) => {
+                            let mut more = Vec::new();
+                            if v.magnitude_known {
+                                more.push(format!("magnitude {}", number(v.magnitude, 1)));
+                            }
+                            if b == Body::Moon {
+                                more.push(format!("{:.0}% lit", v.sighting.illuminated() * 100.0));
+                            }
+                            line(&[], &body_kind(v, frame, data, bodies), &more)
+                        }
+                        None => "Cannot be placed: no ephemeris for this date".to_string(),
+                    };
+                    (b.name().to_string(), detail)
+                }
+                Found::Star(i) => {
+                    let star = &data.catalog.stars[i];
+                    let title = star_title(star, data);
+                    let other = if hit.name == title {
+                        data.designations.get(&star.hip).and_then(|d| d.short()).filter(|d| *d != title)
+                    } else {
+                        Some(hit.name.clone())
+                    };
+                    let magnitude = format!("magnitude {}", number(f64::from(star.vmag), 1));
+                    (title, line(&other.into_iter().collect::<Vec<_>>(), &star_kind(star, data), &[magnitude]))
+                }
+                Found::DeepSky(i) => {
+                    let d = &data.deep_sky[i];
+                    let title = deep_sky_title(d);
+                    let mut names = deep_sky_names(d, &title);
+                    if hit.name != title && !names.contains(&hit.name) {
+                        names.insert(0, hit.name.clone());
+                    }
+                    names.truncate(2);
+                    let more: Vec<String> =
+                        d.magnitude().map(|m| format!("magnitude {}", number(f64::from(m), 1))).into_iter().collect();
+                    let detail = line(&names, &deep_sky_kind(d, data, false), &more);
+                    (title, detail)
+                }
+                Found::Constellation(i) => {
+                    let c = &data.constellations[i];
+                    let more: Vec<String> = (!c.meaning.is_empty()).then(|| c.meaning.clone()).into_iter().collect();
+                    (c.name.clone(), line(&[], "constellation", &more))
+                }
+            };
+            let (place, up) = match seen(hit.found, sky, frame, bodies).map(|v| altaz_from_enu(v).0.to_degrees()) {
+                Some(alt) if alt >= 0.0 => (format!("{alt:.0}° up"), true),
+                Some(_) => ("below the horizon".to_string(), false),
+                None => (String::new(), false),
+            };
+            SearchRow { title, detail, place, up }
+        })
+        .collect();
+    (hits.iter().map(|h| h.found).collect(), rows)
+}
+
+/// Altitude and azimuth, then for all but beginners the apparent right
+/// ascension and declination of date, with J2000 on hover.
+fn place_readouts(observed: Vec3, of_date: (f64, f64), j2000: (f64, f64), f: &Formats, x: Experience) -> Vec<Readout> {
+    let (alt, az) = altaz_from_enu(observed);
+    let mut out = vec![
+        Readout::new("Altitude", f.angle(alt.to_degrees(), 1)),
+        Readout::new("Azimuth", format!("{}  {}", f.angle(az.to_degrees(), 1), compass(az))),
+    ];
+    if x != Experience::Beginner {
+        let note = "Apparent, of date. J2000:";
+        out.push(Readout::new("Right ascension", f.ra(of_date.0)).with_hover(format!("{note} {}", f.ra(j2000.0))));
+        out.push(Readout::new("Declination", f.dec(of_date.1)).with_hover(format!("{note} {}", f.dec(j2000.1))));
+    }
+    out
+}
+
+/// The nameplate's plain note: where it is, and how it can be seen from
+/// the user's sky. `extended` objects need about a magnitude more.
+fn visibility(observed: Vec3, magnitude: Option<f64>, extended: bool, sun_alt: Option<f64>, limit: f64) -> String {
+    let (alt, az) = altaz_from_enu(observed);
+    if alt < 0.0 {
+        return "Below the horizon now.".to_string();
+    }
+    let degrees = alt.to_degrees();
+    let place = if degrees < 10.0 {
+        format!("Low in the {}, {degrees:.0}° up.", compass(az))
+    } else {
+        format!("{degrees:.0}° up in the {}.", compass(az))
+    };
+    let Some(m) = magnitude else { return place };
+    let daylight = sun_alt.is_some_and(|s| s > (-6f64).to_radians());
+    let how = if daylight {
+        match m {
+            m if m <= -8.0 => "Bright enough to see in daylight.",
+            m if m <= -4.0 => "Bright enough to see in daylight, if you know just where to look.",
+            _ => "The sky is too bright to see it now.",
+        }
+    } else {
+        match if extended { m + 1.0 } else { m } {
+            m if m <= limit - 0.3 => "Visible to the naked eye from your sky.",
+            m if m <= limit + 4.0 => "Visible in binoculars from your sky.",
+            m if m <= limit + 8.0 => "Needs a small telescope from your sky.",
+            _ => "Needs a large telescope.",
+        }
+    };
+    format!("{place} {how}")
+}
+
+/// What the object nameplate shows for the selected object, if any.
+pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> Option<Nameplate> {
+    let data = &sky.data;
+    let f = view.formats();
+    let x = view.experience();
+    let beginner = x == Experience::Beginner;
+    let sun_alt = bodies.iter().find(|v| v.body() == Body::Sun).map(|v| altaz_from_enu(v.observed).0);
+    let limit = view.settings.sky_quality().limit();
+    let (title, subtitle, readouts, note) = match view.selected? {
+        Selection::Star(i) => {
+            let star = data.catalog.stars.get(i)?;
+            let years = frame.years_since_j2000 + (2000.0 - data.catalog.epoch);
+            let astrometric = star.astrometric(years, &frame.astrometry);
+            let observed = frame.observed(astrometric);
+            let of_date = (frame.npb * frame.apparent(astrometric)).to_spherical();
+            let title = star_title(star, data);
+            let mut names: Vec<String> =
+                data.designations.get(&star.hip).and_then(|d| d.short()).filter(|d| *d != title).into_iter().collect();
+            if !title.starts_with("HIP ") {
+                names.push(format!("HIP {}", star.hip));
+            }
+            let mut readouts = place_readouts(observed, of_date, astrometric.to_spherical(), f, x);
+            readouts.push(Readout::new("Magnitude", number(f64::from(star.vmag), if beginner { 1 } else { 2 })));
+            if star.parallax_mas > 1.0 {
+                let distance = format!("about {} light-years", light_years(3261.56 / f64::from(star.parallax_mas)));
+                let parallax = format!("Parallax {:.2} mas", star.parallax_mas);
+                readouts.push(Readout::new("Distance", distance).with_hover(parallax));
+            }
+            if !beginner {
+                readouts.push(
+                    Readout::new("Colour index", number(f64::from(star.bv), 2))
+                        .with_hover("B−V: blue minus visual magnitude; the higher, the redder"),
+                );
+            }
+            let note = visibility(observed, Some(f64::from(star.vmag)), false, sun_alt, limit);
+            (title, line(&names, &star_kind(star, data), &[]), readouts, note)
+        }
+        Selection::Body(b) => {
+            let v = bodies.iter().find(|v| v.body() == b)?;
+            let of_date = (frame.npb * v.sighting.apparent).to_spherical();
+            let j2000 = v.sighting.geometric.normalize().to_spherical();
+            let mut readouts = place_readouts(v.observed, of_date, j2000, f, x);
+            if v.magnitude_known {
+                readouts.push(Readout::new("Magnitude", number(v.magnitude, 1)));
+            }
+            let au = v.sighting.distance();
+            let distance = if b == Body::Moon { f.distance_km(au * AU_KM) } else { format!("{au:.3} AU") };
+            let light = format!("Its light takes {} to reach you", light_time(au));
+            readouts.push(Readout::new("Distance", distance).with_hover(light));
+            if b != Body::Sun {
+                readouts.push(Readout::new("Lit", format!("{:.0}%", v.sighting.illuminated() * 100.0)));
+            }
+            let diameter = 2.0 * v.angular_radius / ARCSEC;
+            let size =
+                if diameter >= 60.0 { format!("{:.1}′", diameter / 60.0) } else { format!("{diameter:.1}″") };
+            readouts.push(Readout::new("Apparent size", size));
+            let note = if b == Body::Sun && altaz_from_enu(v.observed).0 >= 0.0 {
+                let place = visibility(v.observed, None, false, None, limit);
+                format!(
+                    "{place} Never look at it directly, or through binoculars or a telescope, \
+                     without a proper solar filter."
+                )
+            } else {
+                visibility(v.observed, v.magnitude_known.then_some(v.magnitude), false, sun_alt, limit)
+            };
+            (b.name().to_string(), line(&[], &body_kind(v, frame, data, bodies), &[]), readouts, note)
+        }
+        Selection::DeepSky(i) => {
+            let d = data.deep_sky.get(i)?;
+            let dir = Vec3::from_f32(d.dir);
+            let observed = frame.observed(dir);
+            let of_date = (frame.npb * frame.apparent(dir)).to_spherical();
+            let title = deep_sky_title(d);
+            let mut readouts = place_readouts(observed, of_date, dir.to_spherical(), f, x);
+            match (d.vmag, d.bmag) {
+                (Some(v), _) => readouts.push(Readout::new("Magnitude", number(f64::from(v), 1))),
+                (None, Some(b)) => readouts.push(
+                    Readout::new("Magnitude", format!("{} blue", number(f64::from(b), 1)))
+                        .with_hover("Only its blue magnitude is known; galaxies look about 0.8 brighter to the eye"),
+                ),
+                (None, None) => {}
+            }
+            if let Some(size) = size_text(d) {
+                readouts.push(Readout::new("Size", size));
+            }
+            if let (false, Some(sb)) = (beginner, d.surface) {
+                readouts.push(
+                    Readout::new("Surface brightness", number(f64::from(sb), 1))
+                        .with_hover("Magnitudes per square arcsecond: the fainter its glow, the higher"),
+                );
+            }
+            let magnitude = d.magnitude().map(|_| f64::from(d.visual()));
+            let note = visibility(observed, magnitude, true, sun_alt, limit);
+            (title.clone(), line(&deep_sky_names(d, &title), &deep_sky_kind(d, data, !beginner), &[]), readouts, note)
+        }
+    };
+    Some(Nameplate { title, subtitle, readouts, note, tracking: view.tracking })
 }
 
 /// The nearest of sixteen compass points to an azimuth in radians.
@@ -458,11 +934,7 @@ pub fn describe_deep_sky(d: &DeepSky, data: &SkyData, frame: &SkyFrame, f: &Form
     let constellation = data.constellation(&d.constellation).map_or(d.constellation.as_str(), |c| c.name.as_str());
     let kind =
         if d.hubble.is_empty() { d.kind.words().to_string() } else { format!("{} ({})", d.kind.words(), d.hubble) };
-    let size = match (d.major, d.minor) {
-        (a, _) if a <= 0.0 => None,
-        (a, b) if (a - b).abs() < 0.01 * a => Some(format!("{} across", arcmin_text(a))),
-        (a, b) => Some(format!("{} × {}", arcmin_text(a), arcmin_text(b))),
-    };
+    let size = size_text(d);
     let name = d.names.first();
     if experience == Experience::Beginner {
         let called = match (name, d.messier) {
@@ -665,6 +1137,182 @@ mod tests {
         assert_eq!(compass(157.5f64.to_radians()), "SSE");
         assert_eq!(compass(359.0f64.to_radians()), "N");
         assert_eq!(compass(-90.0f64.to_radians()), "W");
+    }
+
+    /// Sirius and Adhara in Canis Major, and the Andromeda Galaxy, seen
+    /// from Greenwich at midnight UTC on 1 January 2000, when Sirius is
+    /// near the meridian.
+    fn small_sky() -> (Sky, SkyFrame) {
+        use sky_catalog::{Constellation, DeepSkyKind, Designation, StarCatalog};
+        let at = |ra: f64, dec: f64| Vec3::from_spherical(ra.to_radians(), dec.to_radians()).to_f32();
+        let sirius =
+            Star { dir: at(101.287, -16.716), vmag: -1.46, vel: [0.0; 3], bv: 0.0, hip: 32349, parallax_mas: 379.21 };
+        let adhara =
+            Star { dir: at(104.656, -28.972), vmag: 1.5, vel: [0.0; 3], bv: -0.21, hip: 33579, parallax_mas: 8.05 };
+        let m31 = DeepSky {
+            id: "NGC 224".into(),
+            kind: DeepSkyKind::Galaxy,
+            dir: at(10.685, 41.269),
+            major: 177.83,
+            minor: 69.66,
+            pa: Some(35.0),
+            vmag: Some(3.44),
+            bmag: Some(4.29),
+            surface: Some(23.63),
+            hubble: "Sb".into(),
+            constellation: "And".into(),
+            messier: Some(31),
+            names: vec!["Andromeda Galaxy".into()],
+            aliases: Vec::new(),
+        };
+        let designation =
+            |bayer: &str, flamsteed: u16| Designation { bayer: bayer.into(), flamsteed, constellation: "CMa".into() };
+        let data = SkyData {
+            catalog: StarCatalog { epoch: 2000.0, source: String::new(), stars: vec![sirius, adhara] },
+            names: [(32349, "Sirius".to_string()), (33579, "Adhara".to_string())].into(),
+            constellations: vec![Constellation {
+                abbr: "CMa".into(),
+                name: "Canis Major".into(),
+                genitive: "Canis Majoris".into(),
+                meaning: "the greater dog".into(),
+                lines: vec![vec![32349, 33579]],
+            }],
+            boundaries: None,
+            designations: [(32349, designation("alf", 9)), (33579, designation("eps", 21))].into(),
+            deep_sky: vec![m31],
+            earth: sky_core::time::EarthOrientation::default(),
+            warnings: Vec::new(),
+        };
+        let frame = SkyFrame::new(2_451_544.5, &Observer::from_degrees(51.4769, 0.0), &data.earth, None, None);
+        (Sky::new(data, None), frame)
+    }
+
+    #[test]
+    fn search_rows_say_what_it_is_and_where() {
+        let (sky, frame) = small_sky();
+        let rows = |q: &str| search_rows(&sky, &frame, &[], q);
+        let (found, sirius) = rows("sirius");
+        assert_eq!(found, [Found::Star(0)]);
+        assert_eq!(sirius[0].title, "Sirius");
+        assert_eq!(sirius[0].detail, "α CMa · star in Canis Major · magnitude −1.5");
+        assert_eq!((sirius[0].place.as_str(), sirius[0].up), ("22° up", true));
+        // The name typed comes first in the detail.
+        assert_eq!(rows("9 CMa").1[0].detail, "α CMa · star in Canis Major · magnitude −1.5");
+        let m31 = &rows("m31").1[0];
+        assert_eq!(
+            (m31.title.as_str(), m31.detail.as_str()),
+            ("Andromeda Galaxy", "M31 · NGC 224 · galaxy in And · magnitude 3.4")
+        );
+        let dog = &rows("canis").1[0];
+        assert_eq!((dog.title.as_str(), dog.detail.as_str()), ("Canis Major", "Constellation · the greater dog"));
+        // Without an ephemeris the planets are found but cannot be placed.
+        let jupiter = &rows("jupiter").1[0];
+        assert!(jupiter.detail.starts_with("Cannot be placed") && jupiter.place.is_empty() && !jupiter.up);
+        assert!(rows("zzz").1.is_empty());
+    }
+
+    #[test]
+    fn the_nameplate_reads_out_the_selection() {
+        let (sky, frame) = small_sky();
+        let mut view = ViewState::new(Settings::default());
+        assert_eq!(nameplate(&view, &sky, &frame, &[]), None);
+        view.selected = Some(Selection::Star(0));
+        let plate = nameplate(&view, &sky, &frame, &[]).unwrap();
+        assert_eq!(plate.title, "Sirius");
+        assert_eq!(plate.subtitle, "α CMa · HIP 32349 · star in Canis Major");
+        let value =
+            |plate: &Nameplate, label: &str| plate.readouts.iter().find(|r| r.label == label).map(|r| r.value.clone());
+        assert_eq!(value(&plate, "Magnitude").as_deref(), Some("−1.46"));
+        assert_eq!(value(&plate, "Distance").as_deref(), Some("about 8.6 light-years"));
+        assert!(value(&plate, "Azimuth").is_some_and(|a| a.ends_with("  S")), "{plate:?}");
+        assert!(value(&plate, "Right ascension").is_some_and(|ra| ra.starts_with("06h 4")), "{plate:?}");
+        assert_eq!(plate.note, "22° up in the S. Visible to the naked eye from your sky.");
+        assert!(!plate.tracking);
+
+        view.settings.profile.you.experience = Experience::Beginner;
+        let plain = nameplate(&view, &sky, &frame, &[]).unwrap();
+        assert_eq!(value(&plain, "Magnitude").as_deref(), Some("−1.5"));
+        assert!(value(&plain, "Right ascension").is_none() && value(&plain, "Colour index").is_none());
+
+        view.settings.profile.you.experience = Experience::Observer;
+        view.selected = Some(Selection::DeepSky(0));
+        let m31 = nameplate(&view, &sky, &frame, &[]).unwrap();
+        assert_eq!(m31.title, "Andromeda Galaxy");
+        assert_eq!(m31.subtitle, "M31 · NGC 224 · galaxy (Sb) in And");
+        assert_eq!(value(&m31, "Size").as_deref(), Some("3.0° × 1.2°"));
+        assert_eq!(value(&m31, "Surface brightness").as_deref(), Some("23.6"));
+        assert!(m31.note.contains(" up in the ") && m31.note.ends_with("Visible to the naked eye from your sky."));
+        // A Bortle 9 sky hides it.
+        view.settings.profile.sky.bortle = 9;
+        let city = nameplate(&view, &sky, &frame, &[]).unwrap();
+        assert!(city.note.ends_with("Visible in binoculars from your sky."), "{}", city.note);
+    }
+
+    #[test]
+    fn look_at_takes_whole_names_and_suggests() {
+        let (sky, _) = small_sky();
+        let mut view = ViewState::new(Settings::default());
+        view.clock = Clock::starting_at(2_451_544.5);
+        view.clock.toggle_pause();
+        let alt = look_at(&mut view, &sky, "alpha Canis Majoris").unwrap();
+        assert!((alt - 21.8).abs() < 0.3, "{alt}");
+        assert_eq!(view.selected, Some(Selection::Star(0)));
+        assert!((view.camera.altitude.to_degrees() - alt).abs() < 1e-9);
+        look_at(&mut view, &sky, "Canis Major").unwrap();
+        assert_eq!(view.selected, None, "constellations are not selected");
+        let error = look_at(&mut view, &sky, "siri").unwrap_err().to_string();
+        assert_eq!(error, "nothing in the sky is called 'siri'; did you mean Sirius?");
+        let error = look_at(&mut view, &sky, "Moon").unwrap_err().to_string();
+        assert_eq!(error, format!("Moon needs {EPHEMERIS_FILE}"));
+    }
+
+    #[test]
+    fn aiming_glides_there_and_tracking_follows() {
+        use std::time::Duration;
+        let (sky, frame) = small_sky();
+        let mut view = ViewState::new(Settings::default());
+        view.camera = Camera::from_degrees(0.0, 30.0, 5.0);
+        let now = Instant::now();
+        let later = now + Duration::from_secs(3);
+        let sirius = seen(Found::Star(0), &sky, &frame, &[]).unwrap();
+
+        assert!(view.aim(Found::Star(0), &sky, &frame, &[], now));
+        assert!(view.steer(&sky, &frame, &[], now), "the glide is under way");
+        assert!(!view.steer(&sky, &frame, &[], later), "and over");
+        let (alt, az) = altaz_from_enu(sirius);
+        assert!((view.camera.altitude - alt).abs() < 1e-9 && (view.camera.azimuth - az).abs() < 1e-9);
+        assert!((view.camera.fov.to_degrees() - 5.0).abs() < 1e-9, "a star keeps the field");
+
+        // A constellation opens the field to show its figure.
+        assert!(view.aim(Found::Constellation(0), &sky, &frame, &[], now));
+        view.steer(&sky, &frame, &[], later);
+        let (_, reach) = sky.figures[0].unwrap();
+        assert!((view.camera.fov - 2.8 * reach).abs() < 1e-9 && view.camera.fov.to_degrees() > 15.0);
+
+        // Tracking: a glide there, then the view stays on it as time passes.
+        view.selected = Some(Selection::Star(0));
+        assert!(view.toggle_tracking(&sky, &frame, &[], now));
+        view.steer(&sky, &frame, &[], later);
+        let hour_later =
+            SkyFrame::new(2_451_544.5 + 1.0 / 24.0, &Observer::from_degrees(51.4769, 0.0), &sky.data.earth, None, None);
+        view.steer(&sky, &hour_later, &[], later);
+        let (alt, az) = altaz_from_enu(seen(Found::Star(0), &sky, &hour_later, &[]).unwrap());
+        assert!((view.camera.altitude - alt).abs() < 1e-9 && (view.camera.azimuth - az).abs() < 1e-9);
+        // Taking the view, or letting the star go, stops it.
+        view.take_view();
+        assert!(!view.tracking);
+        assert!(view.toggle_tracking(&sky, &frame, &[], now));
+        view.selected = None;
+        view.steer(&sky, &frame, &[], later);
+        assert!(!view.tracking);
+
+        // With reduced motion the view turns at once.
+        view.settings.interface.reduced_motion = true;
+        view.camera = Camera::from_degrees(0.0, 30.0, 5.0);
+        assert!(view.aim(Found::Star(0), &sky, &frame, &[], now));
+        assert!(view.glide.is_none() && (view.camera.altitude - altaz_from_enu(sirius).0).abs() < 1e-9);
+        // The Moon cannot be placed without an ephemeris.
+        assert!(!view.aim(Found::Body(Body::Moon), &sky, &frame, &[], now));
     }
 
     #[test]

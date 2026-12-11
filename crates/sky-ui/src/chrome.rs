@@ -1,12 +1,13 @@
 // Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The frame around the sky: the top strip and the site nameplate
-//! (DESIGN.md section 3).
+//! The frame around the sky: the top strip with the search box, the site
+//! nameplate and the object nameplate (DESIGN.md sections 3 and 4.2).
 
 use crate::panel::{FIND_HELP, LocationStatus};
-use crate::theme::{PANEL_CHAMFER, Role, palette, size};
-use crate::widgets::{self, State};
+use crate::search::{SEARCH_WIDTH, SearchBox, SearchRow};
+use crate::theme::{CONTROL_HEIGHT, PANEL_CHAMFER, Role, palette, size};
+use crate::widgets::{self, Icon, State};
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 /// Height of the top strip, logical pixels.
@@ -19,11 +20,20 @@ const INSET: f32 = 12.0;
 pub struct StripResponse {
     /// The settings key was pressed.
     pub toggle_settings: bool,
+    /// A search result was chosen: its place in what `find` returned.
+    pub picked: Option<usize>,
 }
 
-/// The top strip: the mark and name at the left, the settings key at the
-/// right. Mode keys and search join it as they are built.
-pub fn top_strip(ui: &mut Ui, mark: Option<&egui::TextureHandle>, settings_open: bool) -> StripResponse {
+/// The top strip: the mark and name at the left, the search box in the
+/// middle, the settings key at the right. Mode keys join it as they are
+/// built.
+pub fn top_strip(
+    ui: &mut Ui,
+    mark: Option<&egui::TextureHandle>,
+    settings_open: bool,
+    search: &mut SearchBox,
+    find: &mut dyn FnMut(&str) -> Vec<SearchRow>,
+) -> StripResponse {
     let p = palette();
     let mut out = StripResponse::default();
     let frame = egui::Frame::new().fill(p.surface).inner_margin(egui::Margin::symmetric(12, 4));
@@ -44,6 +54,8 @@ pub fn top_strip(ui: &mut Ui, mark: Option<&egui::TextureHandle>, settings_open:
                 out.toggle_settings = key.clicked();
             });
         });
+        let field = Rect::from_center_size(strip.center(), vec2(SEARCH_WIDTH, CONTROL_HEIGHT));
+        out.picked = search.show(ui, field, find);
     });
     out
 }
@@ -115,6 +127,145 @@ pub fn site_nameplate(ui: &mut Ui, top: f32, site: &Site) {
             ui.painter().set(behind, widgets::plate(rect, PANEL_CHAMFER, p.surface, p.rule));
             inner.response.on_hover_text(&site.detail);
         });
+}
+
+/// One line of the object nameplate: what it is, and its value.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Readout {
+    /// "Altitude"
+    pub label: String,
+    /// "34.2°"
+    pub value: String,
+    /// More on hover: the J2000 place, the light time.
+    pub hover: Option<String>,
+}
+
+impl Readout {
+    pub fn new(label: &str, value: impl Into<String>) -> Self {
+        Self { label: label.to_string(), value: value.into(), hover: None }
+    }
+
+    pub fn with_hover(mut self, hover: impl Into<String>) -> Self {
+        self.hover = Some(hover.into());
+        self
+    }
+}
+
+/// What the object nameplate shows (DESIGN.md section 4.2).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Nameplate {
+    /// "Betelgeuse"
+    pub title: String,
+    /// "α Ori · HIP 27989 · star in Orion"
+    pub subtitle: String,
+    pub readouts: Vec<Readout>,
+    /// One plain sentence or two: where it is, and how it can be seen.
+    pub note: String,
+    /// The view keeps it in the middle as the sky turns.
+    pub tracking: bool,
+}
+
+/// What the object nameplate reports back.
+#[derive(Debug, Default)]
+pub struct NameplateResponse {
+    /// Turn the view to it.
+    pub centre: bool,
+    /// Start or stop tracking it.
+    pub track: bool,
+    /// Let it go.
+    pub close: bool,
+}
+
+/// Width of the object nameplate, logical pixels.
+pub const NAMEPLATE_WIDTH: f32 = 280.0;
+/// Height of one readout line in it.
+const READOUT_HEIGHT: f32 = 20.0;
+
+/// The object nameplate, bottom right of the sky: name, designations,
+/// readouts, a plain note, and keys to centre and track it.
+pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate) -> NameplateResponse {
+    let p = palette();
+    let mut out = NameplateResponse::default();
+    let sky = ui.available_rect_before_wrap();
+    let id = egui::Id::unique("object nameplate");
+    let before = ui.ctx().memory(|m| m.area_rect(id));
+    egui::Area::new(id)
+        .pivot(Align2::RIGHT_BOTTOM)
+        .fixed_pos(sky.right_bottom() - vec2(INSET, INSET))
+        .order(egui::Order::Middle)
+        .fade_in(false)
+        .show(ui.ctx(), |ui| {
+            let behind = ui.painter().add(egui::Shape::Noop);
+            let inner = egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 8, top: 8, bottom: 12 }).show(
+                ui,
+                |ui| {
+                    let width = NAMEPLATE_WIDTH - 22.0;
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing = vec2(6.0, 2.0);
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(width - 34.0);
+                            ui.add_space(4.0);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&plate.title).font(Role::Display.font(size::XL)).color(p.text),
+                                )
+                                .wrap(),
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            out.close = widgets::icon_button(ui, Icon::Close, "Let it go (Esc)").clicked();
+                        });
+                    });
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&plate.subtitle).font(Role::Ui.font(size::SM)).color(p.text_dim),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_space(8.0);
+                    for readout in &plate.readouts {
+                        let (rect, row) = ui.allocate_exact_size(vec2(width - 6.0, READOUT_HEIGHT), Sense::hover());
+                        let painter = ui.painter();
+                        let font = Role::Ui.font(size::SM);
+                        painter.text(rect.left_center(), Align2::LEFT_CENTER, &readout.label, font, p.text_dim);
+                        let font = Role::Data.font(size::MD);
+                        painter.text(rect.right_center(), Align2::RIGHT_CENTER, &readout.value, font, p.text);
+                        if let Some(hover) = &readout.hover {
+                            row.on_hover_text(hover);
+                        }
+                    }
+                    if !plate.note.is_empty() {
+                        ui.add_space(8.0);
+                        ui.horizontal_top(|ui| {
+                            ui.set_width(width - 6.0);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&plate.note).font(Role::Body.font(size::SM)).color(p.text),
+                                )
+                                .wrap(),
+                            );
+                        });
+                    }
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        out.centre = widgets::key(ui, "Centre", false).on_hover_text("Turn the view to it").clicked();
+                        out.track = widgets::key(ui, "Track", plate.tracking)
+                            .on_hover_text("Keep it in the middle as the sky turns (T)")
+                            .clicked();
+                    });
+                },
+            );
+            let rect = inner.response.rect;
+            ui.painter().set(behind, widgets::plate(rect, PANEL_CHAMFER, p.surface, p.rule));
+            // The plate hangs from the bottom corner by last frame's size: if
+            // it grew or shrank, lay the frame out again so it never pokes
+            // out of the window.
+            if before.is_none_or(|b| (b.size() - rect.size()).length() > 0.5) {
+                ui.ctx().request_discard("the object nameplate changed size");
+            }
+        });
+    out
 }
 
 /// A one-line message near the bottom of the sky, for notices such as
@@ -206,4 +357,44 @@ pub fn location_offer(ui: &mut Ui, status: &LocationStatus) -> OfferResponse {
             ui.painter().set(behind, widgets::plate(inner.response.rect, PANEL_CHAMFER, p.surface, p.rule));
         });
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The nameplate draws a long name, every readout and a long note
+    /// without growing past its width, in each theme.
+    #[test]
+    fn the_object_nameplate_draws() {
+        let plate = Nameplate {
+            title: "Great Globular Cluster in Hercules, with a long name".into(),
+            subtitle: "M13 · NGC 6205 · globular cluster in Hercules".into(),
+            readouts: vec![
+                Readout::new("Altitude", "34.2°"),
+                Readout::new("Right ascension", "16h 42m 33.6s").with_hover("J2000: 16h 41m 41.6s"),
+                Readout::new("Magnitude", "5.8"),
+            ],
+            note: "34° up in the WNW. Visible in binoculars from your sky; a telescope shows its stars.".into(),
+            tracking: true,
+        };
+        for palette in crate::theme::PALETTES {
+            let ctx = egui::Context::default();
+            crate::theme::install(&ctx, palette, true);
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 800.0))),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let response = object_nameplate(ui, &plate);
+                    assert!(!response.centre && !response.track && !response.close);
+                });
+                output.textures_delta.clear();
+            }
+            let rect = ctx.memory(|m| m.area_rect(egui::Id::unique("object nameplate"))).expect("drawn");
+            assert!((rect.width() - NAMEPLATE_WIDTH).abs() < 1.0, "{}", rect.width());
+            assert!((rect.right() - (1280.0 - INSET)).abs() < 1.0 && (rect.bottom() - (800.0 - INSET)).abs() < 1.0);
+        }
+    }
 }
