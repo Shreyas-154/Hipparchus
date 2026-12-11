@@ -118,7 +118,7 @@ defaults and leaves the profile alone.
 
 | Setting | Default | Values | What it does |
 |---|---|---|---|
-| `music` Music | `true` | `true` or `false` | Background music while you look at the sky. Key M turns it off and on. |
+| `music` Music | `true` | `true` or `false` | A quiet loop made for Hipparchus, played while you look at the sky. It pauses while the window is minimised. Key M turns it off and on. |
 | `volume` Volume | `0.5` | 0 to 1 | How loud the music plays. A fraction from 0 to 1 in the file. |
 
 ### [interface] Interface

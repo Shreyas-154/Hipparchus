@@ -6,6 +6,7 @@
 mod headless;
 mod interface;
 mod location;
+mod music;
 mod painter;
 mod settings;
 mod state;
