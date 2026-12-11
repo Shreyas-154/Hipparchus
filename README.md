@@ -102,6 +102,11 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
   planet's; search takes designations (`--look "alf Ori"`, `"61 Cyg"`).
 - IAU star names with automatic label placement.
 - Click to identify a star; real-time, faster, reverse or paused time.
+- 12,000 galaxies, star clusters and nebulae from OpenNGC, drawn as
+  chart symbols at their true size and tilt (galaxies as ellipses,
+  clusters as circles, nebulae as rectangles), more appearing as you
+  zoom in. All 110 Messier objects; click one for what it is, its size
+  and brightness; search for "M31", "NGC 7000" or "Orion Nebula".
 - Find my location: Windows' own location service places the computer
   (GPS, or nearby Wi-Fi, usually within tens of metres) and the sky is
   shown from there. Only when you ask; offered once on the first start.
@@ -124,7 +129,6 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
 **v0.1, core sky** (in progress)
 - Gaia DR3 stars to magnitude 18, streamed in sky tiles.
 - The Milky Way.
-- Deep-sky objects (OpenNGC).
 - The rest of the interface: search, object panel, night timeline, the
   Plate and Console themes, red night mode.
 - Location detection and offline place search.
@@ -352,7 +356,8 @@ site's coordinates because a forecast needs them, and the button says so.
   checked against Davenhall and Leggett 1989 (CDS VI/49); Bayer and
   Flamsteed designations from Kostjuk 2002 (CDS IV/27A); figures made for
   Hipparchus.
-- **Deep sky**: OpenNGC (CC BY-SA 4.0).
+- **Deep sky**: OpenNGC by Mattia Verga and contributors (CC BY-SA 4.0;
+  the derived `deepsky.tsv` is under the same licence).
 - **Solar system**: JPL DE440 and DE441; Minor Planet Center and JPL
   Small-Body Database; NASA and USGS maps.
 - **Earth**: IERS Earth orientation data; GeoNames (CC BY 4.0);

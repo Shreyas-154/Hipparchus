@@ -10,7 +10,7 @@
 //! any that would overlap one already placed is dropped.
 
 use crate::atmosphere::visible_limit;
-use crate::scene::{Scene, Selection};
+use crate::scene::{DEEP_SKY_MIN_RADIUS, Scene, Selection, deep_sky_headroom, deep_sky_semi_major};
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
 use sky_core::frames::enu_from_altaz;
@@ -30,6 +30,10 @@ const STAR_COLOR: [u8; 4] = [205, 212, 230, 215];
 const SELECTED_COLOR: [u8; 4] = [242, 200, 110, 255];
 const CONSTELLATION_COLOR: [u8; 4] = [95, 135, 215, 200];
 const BODY_COLOR: [u8; 4] = [232, 214, 176, 235];
+const DEEP_SKY_COLOR: [u8; 4] = [188, 194, 210, 200];
+/// Deep-sky objects fainter than this get no label of their own (they
+/// are still labelled when selected).
+const DEEP_SKY_LABEL_LIMIT: f32 = 11.0;
 
 #[derive(Clone, Copy)]
 struct Glyph {
@@ -153,14 +157,26 @@ enum Anchor {
     Horizon(Vec3),
     /// Placed each frame just outside the body's disc.
     Body(Body),
+    /// Placed each frame just outside the object's symbol; an index into
+    /// the deep-sky objects.
+    DeepSky(usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
-    Star { hip: u32, mag: f32 },
+    Star {
+        hip: u32,
+        mag: f32,
+    },
     Constellation,
     Compass,
     Body,
+    /// Messier objects are named whenever they are drawn.
+    DeepSky {
+        index: usize,
+        mag: f32,
+        messier: bool,
+    },
 }
 
 struct Label {
@@ -252,6 +268,10 @@ impl LabelSet {
         let years = proj.years();
         let (w, h) = (size.0 as f32, size.1 as f32);
         let star_limit = (scene.camera.star_label_limit() + scene.name_depth) as f32;
+        let deep_headroom = deep_sky_headroom(scene.camera);
+        // Names for the brighter of the objects drawn.
+        let deep_limit = (scene.camera.magnitude_limit() + deep_headroom - 2.0 + scene.name_depth) as f32;
+        let pixel_ratio = f64::from(self.pixel_ratio);
         let eye = scene.effective_sky().eye;
         let ground = scene.toggles.ground;
         // Pixel position of something seen at `enu`, unless the ground hides it.
@@ -275,6 +295,24 @@ impl LabelSet {
 
         // (priority, anchor in pixels, run, colour); lower priority wins.
         let mut candidates: Vec<(f32, (f32, f32), &TextRun, u32)> = Vec::new();
+
+        let selected_deep = match view.selected {
+            Some(Selection::DeepSky(i)) => Some(i),
+            _ => None,
+        };
+        // A deep-sky object's label anchor: just outside its symbol.
+        let deep_anchor = |i: usize| {
+            let d = data.deep_sky.get(i)?;
+            let enu = proj.observed(Vec3::from_f32(d.dir));
+            let mag = f64::from(d.visual());
+            let limit = visible_limit(field_limit, sky(enu), eye) + deep_headroom - LABEL_HEADROOM;
+            if selected_deep != Some(i) && mag > limit {
+                return None;
+            }
+            let p = place(enu)?;
+            let r = proj.angle_to_pixels(enu, deep_sky_semi_major(d)).max(DEEP_SKY_MIN_RADIUS * pixel_ratio);
+            Some((p.0 + r.min(60.0 * pixel_ratio), p.1))
+        };
 
         let selected_body = match view.selected {
             Some(Selection::Body(b)) => Some(b),
@@ -306,11 +344,20 @@ impl LabelSet {
                 Kind::Star { mag, .. } if mag > star_limit => continue,
                 Kind::Star { mag, .. } => mag,
                 Kind::Body => -40.0,
+                Kind::DeepSky { .. } if !view.toggles.deep_sky => continue,
+                Kind::DeepSky { index, .. } if selected_deep == Some(index) => -100.0,
+                Kind::DeepSky { .. } if !view.toggles.deep_sky_names => continue,
+                Kind::DeepSky { mag, messier: false, .. } if mag > deep_limit => continue,
+                // After the stars, before the constellation names; Messier
+                // objects first.
+                Kind::DeepSky { mag, messier: true, .. } => 5.0 + mag,
+                Kind::DeepSky { mag, .. } => 10.0 + mag,
             };
             let color = match label.anchor {
                 Anchor::Body(b) if selected_body == Some(b) => u32::from_le_bytes(SELECTED_COLOR),
                 // A body's name shows if names are on, or if it is selected.
                 Anchor::Body(_) if !view.toggles.planet_names => continue,
+                Anchor::DeepSky(i) if selected_deep == Some(i) => u32::from_le_bytes(SELECTED_COLOR),
                 _ => label.color,
             };
             let priority = if color == label.color { priority } else { -100.0 };
@@ -329,6 +376,7 @@ impl LabelSet {
                 }
                 Anchor::Horizon(enu) => proj.enu_to_pixels(*enu),
                 Anchor::Body(b) => body_anchor(*b),
+                Anchor::DeepSky(i) => deep_anchor(*i),
             };
             let Some(p) = px else { continue };
             let p = (p.0 as f32, p.1 as f32);
@@ -406,6 +454,26 @@ fn label_specs(data: &SkyData) -> Vec<LabelSpec> {
             align: Align::Centre,
             offset: (0.0, 0.0),
             color: CONSTELLATION_COLOR,
+        });
+    }
+
+    // Galaxies, clusters and nebulae: the Messier number ("M31"), else a
+    // common name, else the designation of the brighter ones.
+    for (index, d) in data.deep_sky.iter().enumerate() {
+        let mag = d.visual();
+        let text = match (d.messier, d.names.first()) {
+            (Some(m), _) => format!("M{m}"),
+            (None, Some(name)) => name.clone(),
+            (None, None) if mag <= DEEP_SKY_LABEL_LIMIT => d.id.clone(),
+            (None, None) => continue,
+        };
+        specs.push(LabelSpec {
+            text,
+            anchor: Anchor::DeepSky(index),
+            kind: Kind::DeepSky { index, mag, messier: d.messier.is_some() },
+            align: Align::Left,
+            offset: (4.0, -6.0),
+            color: DEEP_SKY_COLOR,
         });
     }
 

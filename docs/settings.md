@@ -70,6 +70,7 @@ defaults and leaves the profile alone.
 | `stars` Stars | `true` | `true` or `false` | Every star brighter than the sky and field allow. |
 | `planets` Planets | `true` | `true` or `false` | Mercury, Venus, Mars, Jupiter, Saturn, Uranus and Neptune. |
 | `sun_and_moon` Sun and Moon | `true` | `true` or `false` | Their discs. Off hides them, but the daylight and moonlight they give stay. |
+| `deep_sky` Galaxies, clusters and nebulae | `true` | `true` or `false` | Deep-sky objects from OpenNGC, as chart symbols at their true size and tilt: galaxies as ellipses, open clusters as dashed circles, globular clusters as crossed circles, nebulae as squares. More appear as you zoom in. |
 
 ### [display] Names
 
@@ -78,6 +79,7 @@ defaults and leaves the profile alone.
 | `star_names` Star names | `true` | `true` or `false` | Names of the brighter named stars; more appear as you zoom in. |
 | `constellation_names` Constellation names | `true` | `true` or `false` | The name of each constellation, at the middle of its figure. |
 | `planet_names` Planet names | `true` | `true` or `false` | Names of the Sun, Moon and planets. A selected one is always named. |
+| `deep_sky_names` Deep-sky names | `true` | `true` or `false` | Messier numbers and common names, such as M31 or Orion Nebula; more as you zoom in. |
 
 ### [display] Lines and grids
 

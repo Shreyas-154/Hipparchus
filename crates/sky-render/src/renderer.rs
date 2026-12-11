@@ -10,7 +10,7 @@ use crate::atmosphere::{SkyGpu, SkyLighting};
 use crate::labels::{GlyphInstance, LabelSet};
 use crate::scene::{FrameUniforms, Scene, SkyLight, build_uniforms};
 use bytemuck::{Pod, Zeroable};
-use sky_catalog::SkyData;
+use sky_catalog::{SkyData, Symbol};
 use sky_core::Body;
 use sky_core::color::bv_to_rgb;
 use sky_core::scattering::{SUNLIGHT, illuminance_of_magnitude};
@@ -44,6 +44,38 @@ struct StarInstance {
     color: u32,
 }
 
+/// One galaxy, cluster or nebula. Mirrors `DeepSkyIn` in deepsky.wgsl.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct DeepSkyInstance {
+    dir: [f32; 3],
+    /// Visual magnitude, or an estimate of it.
+    mag: f32,
+    /// Semi-major and semi-minor axes (radians), position angle (radians).
+    shape: [f32; 3],
+    symbol: u32,
+}
+
+impl DeepSkyInstance {
+    fn new(d: &sky_catalog::DeepSky) -> Self {
+        let symbol = match d.kind.symbol() {
+            Symbol::Galaxy => 0,
+            Symbol::OpenCluster => 1,
+            Symbol::GlobularCluster => 2,
+            Symbol::Nebula => 3,
+            Symbol::PlanetaryNebula => 4,
+            Symbol::Other => 5,
+        };
+        let semi = |arcmin: f32| (f64::from(arcmin).to_radians() / 120.0) as f32;
+        Self {
+            dir: d.dir,
+            mag: d.visual(),
+            shape: [semi(d.major), semi(d.minor), d.pa.unwrap_or(0.0).to_radians()],
+            symbol,
+        }
+    }
+}
+
 /// One disc of the Sun, Moon or a planet. Mirrors `BodyIn` in bodies.wgsl.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -67,6 +99,8 @@ pub struct DrawList {
     pub uniforms: FrameUniforms,
     /// Draw the stars at all.
     stars: bool,
+    /// Draw the deep-sky objects at all.
+    deep_sky: bool,
     glyphs: Vec<GlyphInstance>,
     discs: Vec<BodyInstance>,
     points: Vec<StarInstance>,
@@ -116,6 +150,9 @@ pub struct Renderer {
     background: wgpu::RenderPipeline,
     overlay: wgpu::RenderPipeline,
     stars_pipeline: wgpu::RenderPipeline,
+    deepsky_pipeline: wgpu::RenderPipeline,
+    deepsky: wgpu::Buffer,
+    deepsky_count: u32,
     figures_pipeline: wgpu::RenderPipeline,
     bodies_pipeline: wgpu::RenderPipeline,
     stars: wgpu::Buffer,
@@ -182,6 +219,7 @@ impl Renderer {
         let sky = with_sky("sky.wgsl", include_str!("shaders/sky.wgsl"));
         let stars_sh = with_sky("stars.wgsl", include_str!("shaders/stars.wgsl"));
         let bodies_sh = with_sky("bodies.wgsl", include_str!("shaders/bodies.wgsl"));
+        let deepsky_sh = with_sky("deepsky.wgsl", include_str!("shaders/deepsky.wgsl"));
         let figures_sh = shader(device, "figures.wgsl", &[include_str!("shaders/figures.wgsl")]);
 
         let additive = wgpu::BlendState {
@@ -232,6 +270,9 @@ impl Renderer {
         let body_attrs = wgpu::vertex_attr_array![
             0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32
         ];
+        let deepsky_attrs = wgpu::vertex_attr_array![
+            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Uint32
+        ];
         let tri_list = wgpu::PrimitiveTopology::TriangleList;
 
         let background = make("background", &sky, "vs_fullscreen", "fs_background", &[], tri_list, None);
@@ -280,6 +321,19 @@ impl Renderer {
                 array_stride: size_of::<BodyInstance>() as u64,
                 step_mode: wgpu::VertexStepMode::Instance,
                 attributes: &body_attrs,
+            })],
+            wgpu::PrimitiveTopology::TriangleStrip,
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        );
+        let deepsky_pipeline = make(
+            "deep sky",
+            &deepsky_sh,
+            "vs_deepsky",
+            "fs_deepsky",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<DeepSkyInstance>() as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &deepsky_attrs,
             })],
             wgpu::PrimitiveTopology::TriangleStrip,
             Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
@@ -352,6 +406,13 @@ impl Renderer {
 
         let stars = buffer_with(device, "stars", &star_data);
         let segments = buffer_with(device, "constellation figures and boundaries", &segment_data);
+        let deepsky_data: Vec<DeepSkyInstance> = data.deep_sky.iter().map(DeepSkyInstance::new).collect();
+        // A buffer may not be empty: one invisible object stands in.
+        let deepsky = if deepsky_data.is_empty() {
+            buffer_with(device, "deep sky", &[DeepSkyInstance::zeroed()])
+        } else {
+            buffer_with(device, "deep sky", &deepsky_data)
+        };
 
         let (labels, labels_problem) = match LabelSet::new(data, pixel_ratio, label_font) {
             Ok(set) => (Some(Self::create_labels(device, queue, format, &layout, set)), None),
@@ -366,6 +427,9 @@ impl Renderer {
             background,
             overlay,
             stars_pipeline,
+            deepsky_pipeline,
+            deepsky,
+            deepsky_count: deepsky_data.len() as u32,
             figures_pipeline,
             bodies_pipeline,
             stars,
@@ -502,6 +566,7 @@ impl Renderer {
         DrawList {
             uniforms: build_uniforms(scene, size, pixel_ratio, &light),
             stars: scene.toggles.stars,
+            deep_sky: scene.toggles.deep_sky,
             glyphs,
             discs,
             points,
@@ -568,6 +633,13 @@ impl Renderer {
         if !points.is_empty() {
             pass.set_vertex_buffer(0, self.body_points.slice(..));
             pass.draw(0..4, 0..points.len() as u32);
+        }
+
+        // Deep-sky symbols over the stars, under the discs.
+        if list.deep_sky && self.deepsky_count > 0 {
+            pass.set_pipeline(&self.deepsky_pipeline);
+            pass.set_vertex_buffer(0, self.deepsky.slice(..));
+            pass.draw(0..4, 0..self.deepsky_count);
         }
 
         // Discs after the stars, so the Moon hides the stars behind it.

@@ -9,11 +9,13 @@
 //! nothing here panics on a bad file.
 
 mod constellations;
+mod deepsky;
 
 pub use constellations::{
     BOUNDARIES_FILE, CONSTELLATIONS_FILE, Constellation, DESIGNATIONS_FILE, Designation, parse_boundaries,
     parse_constellations, parse_designations,
 };
+pub use deepsky::{DEEPSKY_FILE, DeepSky, DeepSkyKind, Symbol, parse_deepsky};
 use sky_core::constellations::Boundaries;
 use sky_core::earth::ARCSEC;
 use sky_core::time::{EarthOrientation, EopDay};
@@ -202,6 +204,9 @@ pub struct SkyData {
     pub boundaries: Option<Boundaries>,
     /// Bayer and Flamsteed designations by HIP number.
     pub designations: HashMap<u32, Designation>,
+    /// Galaxies, clusters and nebulae, brightest first; empty if the file
+    /// is missing.
+    pub deep_sky: Vec<DeepSky>,
     /// IERS leap seconds and Earth orientation; empty if the file is missing.
     pub earth: EarthOrientation,
     /// Problems with the optional files, worth telling the user about.
@@ -230,6 +235,10 @@ impl SkyData {
         let constellations_text = optional(CONSTELLATIONS_FILE);
         let boundaries_text = optional(BOUNDARIES_FILE);
         let designations = optional(DESIGNATIONS_FILE).map(|t| parse_designations(&t)).unwrap_or_default();
+        let deep_sky = optional(DEEPSKY_FILE).map_or(Ok(Vec::new()), |t| parse_deepsky(&t)).unwrap_or_else(|e| {
+            warnings.push(format!("{}: {e}", dir.join(DEEPSKY_FILE).display()));
+            Vec::new()
+        });
         let constellations = constellations_text.map_or(Ok(Vec::new()), |t| parse_constellations(&t));
         let constellations = constellations.unwrap_or_else(|e| {
             warnings.push(format!("{}: {e}", dir.join(CONSTELLATIONS_FILE).display()));
@@ -257,7 +266,7 @@ impl SkyData {
                 EarthOrientation::default()
             }
         };
-        Ok(Self { catalog, names, constellations, boundaries, designations, earth, warnings })
+        Ok(Self { catalog, names, constellations, boundaries, designations, deep_sky, earth, warnings })
     }
 
     /// Map from HIP number to index in `catalog.stars`.
@@ -275,6 +284,12 @@ impl SkyData {
     pub fn constellation_at(&self, icrs: Vec3) -> Option<&Constellation> {
         let abbr = self.boundaries.as_ref()?.constellation_at(icrs);
         self.constellations.iter().find(|c| c.abbr == abbr)
+    }
+
+    /// The deep-sky object `query` names ("M31", "NGC 224", "Orion
+    /// Nebula"), as an index into `deep_sky`.
+    pub fn find_deep_sky(&self, query: &str) -> Option<usize> {
+        self.deep_sky.iter().position(|d| d.is_called(query))
     }
 
     /// The star a Bayer or Flamsteed designation names, as an index into
@@ -453,6 +468,42 @@ mod tests {
         }
         if !data.earth.days.is_empty() {
             check_leap_seconds_against_erfa(&data.earth);
+        }
+        if !data.deep_sky.is_empty() {
+            check_deep_sky(&data);
+        }
+    }
+
+    /// OpenNGC: all 110 Messier objects can be found, famous ones by name,
+    /// each in the constellation the boundaries put it in.
+    fn check_deep_sky(data: &SkyData) {
+        let d = &data.deep_sky;
+        assert!(d.len() > 10_000, "{}", d.len());
+        let bright = |o: &DeepSky| o.magnitude().unwrap_or(99.0);
+        assert!(d.windows(2).all(|w| bright(&w[0]) <= bright(&w[1])), "brightest first");
+        for m in 1..=110 {
+            assert!(data.find_deep_sky(&format!("M{m}")).is_some(), "M{m} is missing");
+        }
+        for (query, id) in [
+            ("Andromeda Galaxy", "NGC 224"),
+            ("Orion Nebula", "NGC 1976"),
+            ("Pleiades", "Mel 22"),
+            ("Ring Nebula", "NGC 6720"),
+            ("M 13", "NGC 6205"),
+            ("ngc 7000", "NGC 7000"),
+        ] {
+            let found = data.find_deep_sky(query).map(|i| d[i].id.as_str());
+            assert_eq!(found, Some(id), "{query}");
+        }
+        let m31 = &d[data.find_deep_sky("M31").unwrap()];
+        assert_eq!(m31.kind, DeepSkyKind::Galaxy);
+        assert!(m31.major > 150.0 && m31.pa == Some(35.0));
+        if data.boundaries.is_some() {
+            for m in [1, 13, 31, 42, 45, 57, 104] {
+                let o = &d[data.find_deep_sky(&format!("M{m}")).unwrap()];
+                let inside = data.constellation_at(Vec3::from_f32(o.dir)).map(|c| c.abbr.clone());
+                assert_eq!(inside.as_deref(), Some(o.constellation.as_str()), "M{m}");
+            }
         }
     }
 

@@ -261,6 +261,7 @@ One plain-language note. Keys: Centre, Track, Log.
 | Selection | `select` ring, index line down to the azimuth circle | `select` ring, hairline leader to the nameplate | `text` corner brackets |
 | Star names | `ui`, `sky.label.star` | `display` italic | `ui` |
 | Constellation names | `display` caps, +0.30em | `display` caps, +0.30em | `ui` caps, +0.30em |
+| Deep-sky objects | outlines at true size and tilt: galaxy ellipse (rose), open cluster dashed circle and globular crossed circle (gold), nebula rectangle (teal), planetary nebula ticked circle (blue); names as Messier numbers or common names | the same shapes in hairline | the same shapes, square-cornered |
 | Centre reticle | off | off | on |
 
 Label placement: names sit up and right of the star, offset by the
