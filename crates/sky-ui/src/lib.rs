@@ -12,6 +12,7 @@ pub mod chrome;
 pub mod fonts;
 pub mod format;
 pub mod panel;
+pub mod search;
 pub mod settings;
 pub mod store;
 pub mod theme;

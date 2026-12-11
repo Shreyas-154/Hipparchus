@@ -3,6 +3,7 @@
 
 //! Hipparchus: a planetarium and sky-planning app.
 
+mod aim;
 mod headless;
 mod interface;
 mod location;
@@ -33,10 +34,11 @@ usage: hipparchus [options]
   --alt <deg>           initial view altitude
   --fov <deg>           initial vertical field of view
   --look <target>       centre on the Sun, Moon or a planet, a star (IAU
-                        name, designation such as 'alf Ori' or '61 Cyg',
-                        or HIP number), a galaxy, cluster or nebula
-                        ('M31', 'NGC 7000', 'Orion Nebula') or a
-                        constellation (name or abbreviation)
+                        name, designation such as 'alf Ori', 'alpha
+                        Orionis' or '61 Cyg', or HIP number), a galaxy,
+                        cluster or nebula ('M31', 'NGC 7000', 'Orion
+                        Nebula') or a constellation (name or abbreviation)
+  --search <text>       start with this text in the search box
   --show <list>         comma-separated: ground, figures, boundaries,
                         deepsky, altaz, eq, refraction, atmosphere; prefix
                         an item with no- to turn it off
@@ -56,7 +58,8 @@ profile.toml and config.toml in the settings folder (HIPPARCHUS_CONFIG_DIR,
 else %APPDATA%\\Hipparchus on Windows); docs/settings.md lists them all.
 
 In the window: drag to look around, scroll to zoom, click a star to
-identify it. Keys: space pause, [ ] slower/faster, N now, - = step a day,
+identify it. Keys: / or Ctrl+F search, T track the selected object, Esc
+let it go, space pause, [ ] slower/faster, N now, - = step a day,
 G ground, C constellations, B constellation boundaries, A alt-az grid,
 E equatorial grid, R refraction, D daylight (the lit sky), arrows look
 around, PgUp/PgDn zoom, Home starting view, M music, Ctrl+, settings,
@@ -73,6 +76,7 @@ struct Args {
     alt: Option<f64>,
     fov: Option<f64>,
     look: Option<String>,
+    search: Option<String>,
     show: Vec<(String, bool)>,
     screenshot: Option<PathBuf>,
     ui: bool,
@@ -104,6 +108,7 @@ fn parse_args() -> Result<Option<Args>> {
             "--alt" => args.alt = Some(number(value()?)?),
             "--fov" => args.fov = Some(number(value()?)?),
             "--look" => args.look = Some(value()?),
+            "--search" => args.search = Some(value()?),
             "--show" => {
                 for item in value()?.split(',').map(str::trim).filter(|s| !s.is_empty()) {
                     match item.strip_prefix("no-") {
@@ -220,6 +225,9 @@ fn run() -> Result<()> {
     }
 
     let mut interface = interface::Interface::new(&config_dir, loaded.problems.clone());
+    if let Some(text) = &args.search {
+        interface.search.prefill(text);
+    }
     if let Some(tab) = args.open_settings {
         interface.panel.open = true;
         interface.panel.tab = tab;

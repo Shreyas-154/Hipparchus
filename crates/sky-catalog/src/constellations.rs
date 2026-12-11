@@ -210,6 +210,33 @@ impl Designation {
         (self.flamsteed > 0).then(|| format!("{} {}", self.flamsteed, self.constellation))
     }
 
+    /// Every way the designation is written, for search: the Bayer letter
+    /// as a symbol, as the catalogues abbreviate it and in full ("α Ori",
+    /// "alf Ori", "alpha Ori"), the Flamsteed number ("58 Ori"), and each
+    /// again with the genitive if given ("alpha Orionis"). A letter with a
+    /// component number is also given without it, as people often write
+    /// it ("α CVn" for α² CVn).
+    pub fn spellings(&self, genitive: Option<&str>) -> Vec<String> {
+        let constellations: Vec<&str> = std::iter::once(self.constellation.as_str()).chain(genitive).collect();
+        let mut words = Vec::new();
+        if let Some((letters, number)) = bayer_parts(&self.bayer) {
+            let forms = match GREEK.iter().find(|g| g.0 == letters) {
+                Some(&(abbr, full, symbol)) => vec![symbol.to_string(), abbr.to_string(), full.to_string()],
+                None => vec![letters],
+            };
+            for form in forms {
+                if number > 0 {
+                    words.push(format!("{form}{number}"));
+                }
+                words.push(form);
+            }
+        }
+        if self.flamsteed > 0 {
+            words.push(self.flamsteed.to_string());
+        }
+        words.iter().flat_map(|w| constellations.iter().map(move |c| format!("{w} {c}"))).collect()
+    }
+
     /// True if `word` names this star within its constellation: a Bayer
     /// letter in any of its spellings ("alf", "α", "alpha", with or without
     /// the component number) or the Flamsteed number. Without a number, a

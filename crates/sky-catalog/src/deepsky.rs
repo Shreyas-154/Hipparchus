@@ -104,7 +104,7 @@ impl DeepSkyKind {
             Self::OpenCluster => "open star cluster",
             Self::GlobularCluster => "globular star cluster",
             Self::Association => "star association",
-            Self::ClusterNebula => "star cluster in a nebula",
+            Self::ClusterNebula => "star cluster with nebula",
             Self::PlanetaryNebula => "planetary nebula",
             Self::Nebula => "nebula",
             Self::HiiRegion => "glowing gas cloud (H II region)",
