@@ -13,7 +13,9 @@ use sky_core::frames::enu_from_altaz;
 use sky_core::{Mat3, SkyFrame, Vec3};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-pub const MIN_FOV_DEG: f64 = 0.5;
+/// The narrowest field: one arcminute, a high-power telescope's view, in
+/// which Jupiter fills most of the screen.
+pub const MIN_FOV_DEG: f64 = 1.0 / 60.0;
 pub const MAX_FOV_DEG: f64 = 200.0;
 
 #[derive(Clone, Copy, Debug)]

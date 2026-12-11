@@ -12,6 +12,9 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Zoom to a field one arcminute high, a high-power telescope's view (it
+  stopped at half a degree): Jupiter now fills the screen. The grids gain
+  steps of arcminutes and arcseconds, and of seconds of time.
 - Search, in the middle of the top strip: `/` or Ctrl+F puts the cursor
   in it. Each letter typed lists up to eight matches, best first (whole
   names, then names that start with what was typed, then later words,
@@ -197,6 +200,11 @@ follow [Semantic Versioning](https://semver.org/).
 - Clicking no longer selects a star hidden below the ground.
 
 ### Changed
+- The eye adapts to what it looks at: as the Moon, a planet or the Sun
+  grows to fill a twentieth of the view, the exposure moves smoothly to
+  show its lit surface bright but not glaring, whatever its phase. A
+  crescent's night side is dark rather than grey, and a close-up Moon is
+  no longer a white glare.
 - The settings file is now two: `profile.toml` and `config.toml`, each
   with a `format` version. An older `config.toml` is read as before, and
   its `[observer]` table moves to the profile's `[home]`.

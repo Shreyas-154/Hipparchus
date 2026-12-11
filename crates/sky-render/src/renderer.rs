@@ -13,9 +13,8 @@ use bytemuck::{Pod, Zeroable};
 use sky_catalog::{SkyData, Symbol};
 use sky_core::Body;
 use sky_core::color::bv_to_rgb;
-use sky_core::scattering::{SUNLIGHT, illuminance_of_magnitude};
+use sky_core::scattering::SUNLIGHT;
 use sky_ephem::physical::tint;
-use std::f64::consts::PI;
 use wgpu::util::DeviceExt;
 
 const COMMON_WGSL: &str = include_str!("shaders/common.wgsl");
@@ -559,7 +558,7 @@ impl Renderer {
     /// Works out everything this frame draws: the light of the sky,
     /// uniforms, labels, and the Sun, Moon and planets.
     pub fn prepare(&self, scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> DrawList {
-        let light = self.lighting.light(scene);
+        let light = self.lighting.light(scene, f64::from(size.0.max(1)) / f64::from(size.1.max(1)));
         let sky = |enu| self.lighting.sky_luminance(enu);
         let glyphs = self.labels.as_ref().map_or_else(Vec::new, |l| l.set.frame_glyphs(scene, size, &sky));
         let (discs, points) = body_instances(scene, size, pixel_ratio, &light, &self.lighting);
@@ -714,12 +713,8 @@ fn body_instances(
             // Luminance of the lit surface: the body's illuminance (from its
             // magnitude) spread over the lit part of its disc, then dimmed
             // and reddened by the air on the way down.
-            let lux = illuminance_of_magnitude(v.magnitude);
-            let disc = PI * v.angular_radius * v.angular_radius;
-            let (colour, per_area) = match body {
-                Body::Sun => (SUNLIGHT, lux / disc),
-                _ => (rgb.map(f64::from), lux / (disc * v.sighting.illuminated().max(0.02))),
-            };
+            let per_area = crate::atmosphere::surface_luminance(v);
+            let colour = if body == Body::Sun { SUNLIGHT } else { rgb.map(f64::from) };
             let through = if scene.toggles.atmosphere {
                 lighting.transmittance_seen(light.radius_km, v.topocentric.z)
             } else {

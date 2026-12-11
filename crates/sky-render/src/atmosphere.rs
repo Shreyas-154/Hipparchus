@@ -18,6 +18,7 @@ use sky_core::scattering::{
     luminance, naked_eye_limit, night_glow, night_sky,
 };
 use sky_core::{Body, Vec3};
+use sky_ephem::BodyView;
 use std::cell::{Cell, RefCell};
 use std::f64::consts::PI;
 
@@ -38,7 +39,35 @@ pub fn visible_limit(field_limit: f64, sky: f64, eye: f64) -> f64 {
 /// that a day sky of 5000 cd/m² shows at about 0.6 and the moonless night
 /// sky at about 0.002.
 fn exposure(adaptation: f64) -> f64 {
-    0.044 * adaptation.max(1e-7).powf(-0.646)
+    0.044 * adaptation.max(1e-7).powf(-EXPOSURE_POWER)
+}
+const EXPOSURE_POWER: f64 = 0.646;
+
+/// What a surface is shown at when the eye has adapted to it: 1 − e^−1.2,
+/// about 0.7, bright but with its detail kept.
+const ADAPTED_SHOWING: f64 = 1.2;
+
+/// The adaptation at which a surface of `luminance` cd/m² is shown at
+/// `ADAPTED_SHOWING`: `exposure` solved for it.
+fn adapted_to(luminance: f64) -> f64 {
+    (0.044 * luminance.max(1e-12) / ADAPTED_SHOWING).powf(1.0 / EXPOSURE_POWER)
+}
+
+/// How far the eye adapts to a disc filling `share` of the view: not at all
+/// while it is small, fully once it fills a twentieth of the view (the Moon
+/// in a field about 2° high).
+fn disc_hold(share: f64) -> f64 {
+    let t = ((share - 0.002) / (0.05 - 0.002)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Luminance of the lit surface of the Sun, Moon or a planet, above the
+/// air, cd/m²: its illuminance (from its magnitude) spread over the lit
+/// part of its disc.
+pub(crate) fn surface_luminance(v: &BodyView) -> f64 {
+    let disc = PI * v.angular_radius * v.angular_radius;
+    let lit = if v.body() == Body::Sun { 1.0 } else { v.sighting.illuminated().max(0.02) };
+    illuminance_of_magnitude(v.magnitude) / (disc * lit).max(1e-30)
 }
 
 /// Fraction of light the ground reflects (grass, soil).
@@ -95,7 +124,9 @@ impl SkyLighting {
         row(y0 as usize) * (1.0 - fy) + row(y1) * fy + night
     }
 
-    pub fn light(&self, scene: &Scene) -> SkyLight {
+    /// The light of the sky for this frame, and the exposure of an eye
+    /// adapted to a view `aspect` times as wide as it is tall.
+    pub fn light(&self, scene: &Scene, aspect: f64) -> SkyLight {
         let frame = scene.frame;
         let radius_km = GROUND_KM + (frame.observer.height / 1000.0).max(MIN_HEIGHT_KM);
         let sun = match scene.body(Body::Sun) {
@@ -121,13 +152,51 @@ impl SkyLighting {
         self.artificial.set(artificial);
         let illuminance = self.update(radius_km, &lights, scene.toggles.atmosphere)
             + NIGHT_SKY_ILLUMINANCE * artificial / NIGHT_SKY_ZENITH;
-        let adaptation = artificial * night_glow(elevation)
+        let sky = artificial * night_glow(elevation)
             + if scene.toggles.atmosphere {
                 luminance(self.scattering.background(radius_km, toward, &lights))
             } else {
                 night_sky(elevation)
             };
+        // Looking at a disc that fills the view, the eye adapts to it.
+        let (hold, disc) = self.discs_in_view(scene, aspect, radius_km);
+        let adaptation = (sky.max(1e-12).ln() * (1.0 - hold) + disc.max(sky).max(1e-12).ln() * hold).exp();
         SkyLight { sun, moon, radius_km, exposure: exposure(adaptation), ground: GROUND_REFLECTANCE / PI * illuminance }
+    }
+
+    /// The disc of the Sun, Moon or a planet the eye adapts to, if one
+    /// fills enough of the view: how far it holds the eye (0 to 1), and the
+    /// adaptation that shows its lit surface bright but with its detail.
+    /// Through a telescope the eye adapts to the Moon, so its seas show and
+    /// its night side is dark, rather than a grey glare.
+    fn discs_in_view(&self, scene: &Scene, aspect: f64, radius_km: f64) -> (f64, f64) {
+        let cam = scene.camera;
+        let centre = enu_from_altaz(cam.altitude, cam.azimuth);
+        let tall = cam.fov.min(PI);
+        let wide = (2.0 * (aspect.max(1e-3) * (tall / 2.0).tan()).atan()).min(PI);
+        // The solid angle of the view, as a rectangle on the sky.
+        let view = 4.0 * ((tall / 2.0).sin() * (wide / 2.0).sin()).asin();
+        let mut held = (0.0, 0.0);
+        for v in scene.bodies.iter().filter(|v| scene.shows(v.body())) {
+            let r = v.angular_radius;
+            if r <= 0.0 {
+                continue;
+            }
+            // How much of the disc is inside the view, taken as the circle
+            // its height spans.
+            let inside = ((tall / 2.0 + r - centre.angle_to(v.observed)) / (2.0 * r)).clamp(0.0, 1.0);
+            let hold = disc_hold(PI * r * r * inside / view);
+            if hold <= held.0 {
+                continue;
+            }
+            let through = if scene.toggles.atmosphere {
+                luminance(self.transmittance_seen(radius_km, v.topocentric.z))
+            } else {
+                1.0
+            };
+            held = (hold, adapted_to(surface_luminance(v) * through));
+        }
+        held
     }
 
     /// Works out the ground's illuminance and the sky grid for these
@@ -408,6 +477,18 @@ mod tests {
     }
 
     #[test]
+    fn adapting_to_a_surface_shows_it_bright_with_detail() {
+        for luminance in [1e-2, 400.0, 3000.0, 2e9] {
+            let shown = exposure(adapted_to(luminance)) * luminance;
+            assert!((shown - ADAPTED_SHOWING).abs() < 1e-9, "{luminance}: {shown}");
+        }
+        assert_eq!(disc_hold(0.0), 0.0);
+        assert_eq!(disc_hold(0.002), 0.0);
+        assert_eq!(disc_hold(0.05), 1.0);
+        assert!(disc_hold(0.02) > 0.3 && disc_hold(0.02) < 0.7);
+    }
+
+    #[test]
     fn exposure_spans_day_and_night() {
         let day = 1.0 - (-exposure(5000.0) * 5000.0f64).exp();
         let night = 1.0 - (-exposure(1.7e-4) * 1.7e-4f64).exp();
@@ -430,6 +511,74 @@ mod tests {
         assert!((visible_limit(5.8, 0.05, -0.4) - (dusk - 0.4)).abs() < 1e-9);
         let city = SkyQuality::from_bortle(8).zenith;
         assert!(visible_limit(5.8, city, 0.0) < 4.5);
+    }
+
+    /// Looking at the Moon through a narrow field, the eye adapts to it:
+    /// its lit side is shown in the middle of the range, not as white glare.
+    /// Looking away, the eye is dark-adapted again.
+    #[test]
+    fn a_moon_that_fills_the_view_sets_the_exposure() {
+        use crate::camera::Camera;
+        use crate::scene::Toggles;
+        use sky_catalog::{SkyData, StarCatalog};
+        use sky_core::frames::altaz_from_enu;
+        use sky_core::sky_quality::SkyQuality;
+        use sky_core::{Observer, SkyFrame};
+        let spk = sky_ephem::Spk::parse(include_bytes!("../../../tests/golden/de440_excerpt.bsp")).unwrap();
+        let data = SkyData {
+            catalog: StarCatalog { epoch: 2000.0, source: String::new(), stars: Vec::new() },
+            names: Default::default(),
+            constellations: Vec::new(),
+            boundaries: None,
+            designations: Default::default(),
+            deep_sky: Vec::new(),
+            earth: Default::default(),
+            warnings: Vec::new(),
+        };
+        // Greenwich, 2026-12-09 21:00 UTC: a thin crescent.
+        let frame = SkyFrame::new(2_461_383.875, &Observer::from_degrees(51.4769, 0.0), &data.earth, None, Some(&spk));
+        let bodies = sky_ephem::solar_system(&frame, &spk);
+        let moon = bodies.iter().find(|v| v.body() == Body::Moon).unwrap();
+        let (alt, az) = altaz_from_enu(moon.observed);
+        let toggles = Toggles {
+            stars: true,
+            deep_sky: true,
+            planets: true,
+            sun_and_moon: true,
+            star_names: true,
+            constellation_names: true,
+            planet_names: true,
+            deep_sky_names: true,
+            compass: true,
+            ground: false,
+            altaz_grid: false,
+            equatorial_grid: false,
+            figures: false,
+            boundaries: false,
+            atmosphere: false,
+        };
+        let exposure_at = |camera: Camera| {
+            let scene = Scene {
+                data: &data,
+                frame: &frame,
+                bodies: &bodies,
+                camera: &camera,
+                toggles,
+                star_brightness: 1.0,
+                star_saturation: 0.6,
+                selected: None,
+                sky_quality: SkyQuality::NATURAL,
+                name_depth: 0.0,
+            };
+            SkyLighting::new().light(&scene, 1.5).exposure
+        };
+        let close = exposure_at(Camera { azimuth: az, altitude: alt, fov: 0.6f64.to_radians() });
+        let away = exposure_at(Camera { azimuth: az + PI, altitude: 0.5, fov: 0.6f64.to_radians() });
+        let wide = exposure_at(Camera { azimuth: az, altitude: alt, fov: 60f64.to_radians() });
+        assert!(close < away / 20.0, "adapted to the Moon: {close} against {away}");
+        let lit = close * surface_luminance(moon);
+        assert!((lit - ADAPTED_SHOWING).abs() < 1e-6, "its lit side is not glare: {lit}");
+        assert!(wide > close * 20.0, "a small Moon in a wide view barely changes it: {wide} against {close}");
     }
 
     #[test]
