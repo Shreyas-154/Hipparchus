@@ -167,7 +167,7 @@ class RangeReader:
         for attempt in range(4):
             conn = getattr(self.local, "conn", None)
             if conn is None:
-                conn = self.local.conn = http.client.HTTPSConnection(self.host, timeout=120)
+                conn = self.local.conn = http.client.HTTPSConnection(self.host, timeout=300)
             try:
                 conn.request("GET", self.path, headers={"Range": f"bytes={start}-{start + n - 1}",
                                                         "User-Agent": self.user_agent})

@@ -12,6 +12,23 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The major moons of Jupiter, Saturn, Uranus and Neptune: Io, Europa,
+  Ganymede and Callisto; Mimas, Enceladus, Tethys, Dione, Rhea, Titan,
+  Hyperion and Iapetus; Miranda, Ariel, Umbriel, Titania and Oberon; and
+  Triton, from 1950 to 2100. From JPL's satellite ephemerides (the
+  solutions JPL Horizons uses), read in part by the pipeline and refitted to
+  within 5 km (`moons.bin`), with the light time and aberration of each moon
+  apart from its planet's; checked against Horizons, every moon is within
+  0.002″ of its true place beside its planet and 0.005 of its magnitude. Each is a
+  point at its true brightness, a lit disc when the zoom makes it one,
+  named once it stands clear of its planet, and hidden behind its planet
+  or seen crossing in front of it. Moons in their planet's shadow fade
+  out; moons' shadows fall on Jupiter, Saturn and the others with a true
+  umbra and penumbra. Search finds them, and a moon's nameplate gives its
+  distance and direction from its planet and says when it is crossing,
+  hidden, eclipsed or casting its shadow on the planet.
+- Jupiter, Saturn, Uranus and Neptune are now drawn at their centres
+  rather than their systems' barycentres (up to 0.07″ for Jupiter).
 - The surfaces of the Moon and planets, seen as they are turned at that
   moment. The Moon from NASA's LRO colour map (4096 × 2048), with its
   libration; Mars from the Viking MDIM 2.1 mosaic of NASA/JPL/USGS, read in

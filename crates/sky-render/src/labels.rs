@@ -14,7 +14,7 @@ use crate::scene::{DEEP_SKY_MIN_RADIUS, Scene, Selection, deep_sky_headroom, dee
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
 use sky_core::frames::enu_from_altaz;
-use sky_core::{Body, Vec3};
+use sky_core::{Body, Moon, Vec3};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Logical pixel size of label text.
@@ -30,6 +30,8 @@ const STAR_COLOR: [u8; 4] = [205, 212, 230, 215];
 const SELECTED_COLOR: [u8; 4] = [242, 200, 110, 255];
 const CONSTELLATION_COLOR: [u8; 4] = [95, 135, 215, 200];
 const BODY_COLOR: [u8; 4] = [232, 214, 176, 235];
+/// Moons are named a little fainter than their planets.
+const MOON_COLOR: [u8; 4] = [200, 190, 165, 215];
 const DEEP_SKY_COLOR: [u8; 4] = [188, 194, 210, 200];
 /// Deep-sky objects fainter than this get no label of their own (they
 /// are still labelled when selected).
@@ -157,6 +159,8 @@ enum Anchor {
     Horizon(Vec3),
     /// Placed each frame just outside the body's disc.
     Body(Body),
+    /// Placed each frame beside the moon, once it is clear of its planet.
+    Moon(Moon),
     /// Placed each frame just outside the object's symbol; an index into
     /// the deep-sky objects.
     DeepSky(usize),
@@ -171,6 +175,7 @@ enum Kind {
     Constellation,
     Compass,
     Body,
+    Moon,
     /// Messier objects are named whenever they are drawn.
     DeepSky {
         index: usize,
@@ -293,6 +298,26 @@ impl LabelSet {
             Some((p.0 + proj.angle_to_pixels(v.observed, v.angular_radius), p.1))
         };
 
+        // A moon's label anchor: beside it, once it stands clear of its
+        // planet's disc, and only while it can be seen.
+        let moon_anchor = |m: Moon| {
+            if !scene.shows(m.planet()) {
+                return None;
+            }
+            let v = scene.moon(m)?;
+            if v.seen_magnitude() > visible_limit(field_limit, sky(v.observed), eye) - LABEL_HEADROOM {
+                return None;
+            }
+            let p = place(v.observed)?;
+            let planet = scene.body(m.planet())?;
+            let q = proj.enu_to_pixels(planet.observed)?;
+            let clear = proj.angle_to_pixels(planet.observed, planet.angular_radius) + 10.0 * pixel_ratio;
+            if (p.0 - q.0).hypot(p.1 - q.1) < clear {
+                return None;
+            }
+            Some((p.0 + proj.angle_to_pixels(v.observed, v.angular_radius), p.1))
+        };
+
         // (priority, anchor in pixels, run, colour); lower priority wins.
         let mut candidates: Vec<(f32, (f32, f32), &TextRun, u32)> = Vec::new();
 
@@ -316,6 +341,10 @@ impl LabelSet {
 
         let selected_body = match view.selected {
             Some(Selection::Body(b)) => Some(b),
+            _ => None,
+        };
+        let selected_moon = match view.selected {
+            Some(Selection::Moon(m)) => Some(m),
             _ => None,
         };
         let selected = match view.selected {
@@ -344,6 +373,7 @@ impl LabelSet {
                 Kind::Star { mag, .. } if mag > star_limit => continue,
                 Kind::Star { mag, .. } => mag,
                 Kind::Body => -40.0,
+                Kind::Moon => -30.0,
                 Kind::DeepSky { .. } if !view.toggles.deep_sky => continue,
                 Kind::DeepSky { index, .. } if selected_deep == Some(index) => -100.0,
                 Kind::DeepSky { .. } if !view.toggles.deep_sky_names => continue,
@@ -357,6 +387,8 @@ impl LabelSet {
                 Anchor::Body(b) if selected_body == Some(b) => u32::from_le_bytes(SELECTED_COLOR),
                 // A body's name shows if names are on, or if it is selected.
                 Anchor::Body(_) if !view.toggles.planet_names => continue,
+                Anchor::Moon(m) if selected_moon == Some(m) => u32::from_le_bytes(SELECTED_COLOR),
+                Anchor::Moon(_) if !view.toggles.planet_names => continue,
                 Anchor::DeepSky(i) if selected_deep == Some(i) => u32::from_le_bytes(SELECTED_COLOR),
                 _ => label.color,
             };
@@ -376,6 +408,7 @@ impl LabelSet {
                 }
                 Anchor::Horizon(enu) => proj.enu_to_pixels(*enu),
                 Anchor::Body(b) => body_anchor(*b),
+                Anchor::Moon(m) => moon_anchor(*m),
                 Anchor::DeepSky(i) => deep_anchor(*i),
             };
             let Some(p) = px else { continue };
@@ -486,6 +519,18 @@ fn label_specs(data: &SkyData) -> Vec<LabelSpec> {
             align: Align::Left,
             offset: (7.0, -6.0),
             color: BODY_COLOR,
+        });
+    }
+
+    // The planets' major moons, just right of them.
+    for moon in Moon::ALL {
+        specs.push(LabelSpec {
+            text: moon.name().to_string(),
+            anchor: Anchor::Moon(moon),
+            kind: Kind::Moon,
+            align: Align::Left,
+            offset: (5.0, -5.0),
+            color: MOON_COLOR,
         });
     }
 

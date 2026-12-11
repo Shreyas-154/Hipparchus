@@ -84,6 +84,14 @@ every star.
     <td><b>What it is, and can you see it.</b> The nameplate gives the place, brightness and size, and says plainly whether your eyes, binoculars or a telescope will show it from your sky.</td>
   </tr>
   <tr>
+    <td><img src="docs/images/jupiter.png" alt="Jupiter up close, with Io crossing its disc and Io's shadow on its clouds"></td>
+    <td><img src="docs/images/saturn.png" alt="Saturn up close, with its rings, the Cassini Division and the rings' shadow on the globe"></td>
+  </tr>
+  <tr>
+    <td><b>A telescope's view.</b> Jupiter on 3 December 2026: Io crossing its disc with its shadow beside it, Ganymede above, all where JPL's ephemerides put them.</td>
+    <td><b>Saturn and its rings.</b> The C, B and A rings and the Cassini Division at their true radii, lit by the Sun and laying their shadow across the globe.</td>
+  </tr>
+  <tr>
     <td><img src="docs/images/twilight.png" alt="Dusk to the south-west, with the first stars appearing"></td>
     <td><img src="docs/images/southern-sky.png" alt="The southern sky from Paranal Observatory, with the constellation boundaries"></td>
   </tr>
@@ -115,6 +123,9 @@ every star.
   Cassini Division and the shadows of globe and rings, all turned as the
   IAU's rotation models say (checked against JPL Horizons to 0.02°).
   Jupiter and Saturn are drawn flattened, as they are.
+- The major moons of Jupiter, Saturn, Uranus and Neptune from JPL's
+  ephemerides: Jupiter's four moons dance around it, slip behind it, fade in
+  its shadow and throw their own shadows on its clouds.
 - Any date from 4713 BC to AD 9999, at any speed, forwards or backwards.
 
 **Stars, constellations and the deep sky**
@@ -181,7 +192,7 @@ every star.
 - Done: accurate stars, the Sun, Moon and planets, the physical day and
   twilight sky, all 88 constellations, 12,000 deep-sky objects, settings and
   profile, finding your location, background music, search and the object
-  nameplate, the surfaces of the Moon and planets.
+  nameplate, the surfaces of the Moon and planets, the planets' moons.
 - Next: "what's up tonight" from your location, with rise and set times; a
   night timeline from sunset to sunrise;
   offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
@@ -275,6 +286,7 @@ python tools/pipeline/skydata.py fetch      # download the sources into raw/
 python tools/pipeline/skydata.py build      # turn raw/ into skydata/
 python tools/pipeline/skydata.py all        # both
 python tools/pipeline/skydata.py maps       # only the Moon and planet maps (needs Pillow and numpy)
+python tools/pipeline/skydata.py moons      # only the moons of the planets (needs numpy)
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
 python tools/pipeline/figure_chart.py Ori   # draw a constellation's figure (needs Pillow)
 python tools/pipeline/fonts.py              # make the bundled fonts (needs fontTools)
@@ -359,7 +371,8 @@ Hipparchus stands on the work of many people and institutions:
   against Davenhall and Leggett 1989 (CDS VI/49); designations from Kostjuk
   2002 (CDS IV/27A); figures drawn for Hipparchus.
 - **Deep sky**: OpenNGC by Mattia Verga and contributors (CC BY-SA 4.0).
-- **Solar system**: NASA JPL's DE440 and DE441; rotation models from the
+- **Solar system**: NASA JPL's DE440 and DE441, and its satellite
+  ephemerides for the planets' moons; rotation models from the
   IAU WGCCRE (2015) as NASA NAIF gives them; the Minor Planet Center and the
   JPL Small-Body Database.
 - **Surfaces**: the Moon from NASA's Scientific Visualization Studio (LRO);

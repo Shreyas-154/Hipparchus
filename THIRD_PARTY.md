@@ -108,6 +108,8 @@ for the tests. Built data packs carry these credits in their
 | Saturn map (`maps/saturn.png`) | Solar System Scope (INOVE), based on NASA imagery, solarsystemscope.com/textures | CC BY 4.0 | in use |
 | Saturn's rings (radii, gaps, optical depths, albedos) | NASA's Saturnian Rings Fact Sheet (NSSDCA) | published facts, compiled into `sky-ephem` | in use |
 | Rotation of the Sun, Moon and planets (IAU 2015) | IAU WGCCRE, Archinal and others 2018, as NASA NAIF gives them in `pck00011.tpc` | published constants, compiled into `sky-ephem` | in use |
+| Moons of Jupiter, Saturn, Uranus and Neptune (`moons.bin`) | NASA JPL satellite ephemerides JUP365, SAT441, URA184, NEP098 (Jacobson and others), via NASA NAIF; refitted to within 5 km by the pipeline | US government work, public | in use |
+| Moon sizes and brightness | IAU WGCCRE mean radii (Archinal and others 2018); absolute magnitudes V(1,0) as published in the Astronomical Almanac | published facts, compiled into `sky-core` | in use |
 | Great Red Spot longitude and drift | Sky & Telescope's transit model from JUPOS measurements | a published fact, compiled into `sky-ephem` | in use |
 | Minor Planet Center orbits | IAU Minor Planet Center | free use with credit | planned |
 | JPL Small-Body Database | NASA JPL | public | planned |

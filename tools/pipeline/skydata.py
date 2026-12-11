@@ -36,6 +36,7 @@ from pathlib import Path
 import constellations
 import deepsky
 import maps
+import moons
 
 REPO = Path(__file__).resolve().parents[2]
 RAW_DIR = Path(os.environ.get("HIPPARCHUS_RAW_DIR", REPO / "raw"))
@@ -354,6 +355,25 @@ def fetch_maps() -> None:
                       sampled=f"{maps.MARS_ROWS_PER_BAND} rows per band, averaged in linear light")
 
 
+def fetch_moons() -> None:
+    """The major moons of Jupiter, Saturn, Uranus and Neptune, read in part
+    from JPL's satellite ephemerides and fitted again (optional: the app
+    draws the planets without their moons otherwise). Needs numpy."""
+    if not have_imaging():
+        log("moons: numpy is not installed; skipping (pip install numpy)")
+        return
+    dest = RAW_DIR / "moons" / "moons.bin"
+    if dest.exists():
+        log("moons: already built")
+        return
+    data, notes = moons.build(USER_AGENT, log, cache=RAW_DIR / "moons" / "fits")
+    write_atomic(dest, data)
+    write_source_note(dest, moons.BASE_URL, data, licence="public domain (NASA JPL)",
+                      citation="JPL satellite ephemerides JUP365, SAT441, URA184, NEP098 (NASA NAIF)",
+                      window_jd_tdb=list(moons.WINDOW), tolerance_km=moons.TOLERANCE_KM, entries=notes)
+    log(f"moons: {len(data)} bytes -> {dest}")
+
+
 def cmd_fetch(_args) -> None:
     fetch_hipparcos()
     fetch_constellations()
@@ -364,6 +384,7 @@ def cmd_fetch(_args) -> None:
                    licence="CC BY 4.0 (IAU)",
                    citation="IAU Working Group on Star Names (WGSN), IAU Catalog of Star Names")
     fetch_maps()
+    fetch_moons()
 
 
 # ============================================================================
@@ -754,6 +775,19 @@ def build_maps() -> dict | None:
     return out
 
 
+def build_moons() -> dict | None:
+    src = RAW_DIR / "moons" / "moons.bin"
+    if not src.exists():
+        log("moons: raw/moons/moons.bin is missing (run fetch); the app will draw no moons")
+        return None
+    data = src.read_bytes()
+    write_atomic(DATA_DIR / "moons.bin", data)
+    log(f"moons: {len(data)} bytes -> {DATA_DIR / 'moons.bin'}")
+    return {"file": "moons.bin", "source": "JPL satellite ephemerides, refitted", "licence": "public domain (NASA JPL)",
+            "first_jd_tdb": moons.WINDOW[0], "last_jd_tdb": moons.WINDOW[1], "tolerance_km": moons.TOLERANCE_KM,
+            "sha256": hashlib.sha256(data).hexdigest()}
+
+
 def cmd_build(_args) -> None:
     stars, star_info = build_stars()
     known = {s.hip for s in stars}
@@ -767,6 +801,7 @@ def cmd_build(_args) -> None:
         "earth_orientation": build_earth_orientation(),
         "ephemeris": build_ephemeris(),
         "maps": build_maps(),
+        "moons": build_moons(),
     }
     write_atomic(DATA_DIR / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
     log(f"manifest -> {DATA_DIR / 'manifest.json'}")
@@ -780,6 +815,7 @@ def main(argv=None) -> None:
     sub.add_parser("all", help="fetch, then build")
     sub.add_parser("nutation", help="regenerate sky-core's nutation series from the IERS tables")
     sub.add_parser("maps", help="fetch and build only the surface maps of the Moon and planets")
+    sub.add_parser("moons", help="fetch and build only the moons of the planets")
     args = ap.parse_args(argv)
     log(f"raw folder:  {RAW_DIR}\ndata folder: {DATA_DIR}")
     if args.cmd in ("fetch", "all"):
@@ -791,6 +827,9 @@ def main(argv=None) -> None:
     if args.cmd == "maps":
         fetch_maps()
         build_maps()
+    if args.cmd == "moons":
+        fetch_moons()
+        build_moons()
 
 
 if __name__ == "__main__":

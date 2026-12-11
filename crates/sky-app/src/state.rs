@@ -13,7 +13,7 @@ use sky_core::earth::ARCSEC;
 use sky_core::frames::altaz_from_enu;
 use sky_core::time::{DateTime, RotationSource, SECONDS_PER_DAY, now_jd};
 use sky_core::{Atmosphere, Body, Ephemeris, Observer, SkyFrame, Vec3};
-use sky_ephem::{BodyView, EPHEMERIS_FILE, Spk, solar_system};
+use sky_ephem::{BodyView, EPHEMERIS_FILE, MOONS_FILE, Moon, MoonEphemeris, MoonView, Spk, solar_system};
 use sky_render::{Camera, Scene, Selection, Toggles};
 use sky_ui::chrome::{Nameplate, Readout, Site};
 use sky_ui::format::Zone;
@@ -32,6 +32,8 @@ pub struct Sky {
     /// JPL DE440 for the Sun, Moon and planets; None if the file is missing
     /// or unreadable (a warning says why).
     pub ephemeris: Option<Spk>,
+    /// The planets' major moons (JPL, refitted); None without moons.bin.
+    pub moons: Option<MoonEphemeris>,
     /// Every name in the data, for the search box and `--look`.
     pub index: SearchIndex,
     /// The surfaces of the Moon and planets that have maps.
@@ -56,15 +58,30 @@ impl Sky {
         };
         let (maps, problems) = sky_catalog::load_maps(dir);
         data.warnings.extend(problems);
+        let path = dir.join(MOONS_FILE);
+        let moons = match MoonEphemeris::load(&path) {
+            Ok(m) => Some(m),
+            Err(_) if !path.exists() => {
+                data.warnings.push(format!(
+                    "no moons of the planets; build {MOONS_FILE} with: python tools/pipeline/skydata.py moons"
+                ));
+                None
+            }
+            Err(e) => {
+                data.warnings.push(format!("no moons of the planets: {e}"));
+                None
+            }
+        };
         let mut sky = Self::new(data, ephemeris);
         sky.maps = maps;
+        sky.moons = moons;
         Ok(sky)
     }
 
     pub fn new(data: SkyData, ephemeris: Option<Spk>) -> Self {
         let index = SearchIndex::new(&data);
         let figures = figures(&data);
-        Self { data, ephemeris, index, maps: SurfaceMaps::new(), figures }
+        Self { data, ephemeris, moons: None, index, maps: SurfaceMaps::new(), figures }
     }
 
     pub fn ephemeris(&self) -> Option<&dyn Ephemeris> {
@@ -99,6 +116,7 @@ fn figures(data: &SkyData) -> Vec<Option<(Vec3, f64)>> {
 pub fn selection_of(found: Found) -> Option<Selection> {
     match found {
         Found::Body(b) => Some(Selection::Body(b)),
+        Found::Moon(m) => Some(Selection::Moon(m)),
         Found::Star(i) => Some(Selection::Star(i)),
         Found::DeepSky(i) => Some(Selection::DeepSky(i)),
         Found::Constellation(_) => None,
@@ -108,6 +126,7 @@ pub fn selection_of(found: Found) -> Option<Selection> {
 pub fn found_of(selection: Selection) -> Found {
     match selection {
         Selection::Body(b) => Found::Body(b),
+        Selection::Moon(m) => Found::Moon(m),
         Selection::Star(i) => Found::Star(i),
         Selection::DeepSky(i) => Found::DeepSky(i),
     }
@@ -120,6 +139,7 @@ pub fn seen(found: Found, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> O
     let data = &sky.data;
     match found {
         Found::Body(b) => bodies.iter().find(|v| v.body() == b).map(|v| v.observed),
+        Found::Moon(m) => moon_views(sky, frame, bodies).into_iter().find(|v| v.moon == m).map(|v| v.observed),
         Found::Star(i) => {
             let star = data.catalog.stars.get(i)?;
             let years = frame.years_since_j2000 + (2000.0 - data.catalog.epoch);
@@ -136,7 +156,7 @@ fn extent(found: Found, sky: &Sky) -> Option<f64> {
     match found {
         Found::Constellation(i) => sky.figures.get(i).copied().flatten().map(|(_, reach)| 2.0 * reach),
         Found::DeepSky(i) => sky.data.deep_sky.get(i).map(|d| f64::from(d.major).max(0.0) / 60.0).map(f64::to_radians),
-        Found::Body(_) | Found::Star(_) => None,
+        Found::Body(_) | Found::Moon(_) | Found::Star(_) => None,
     }
 }
 
@@ -393,17 +413,30 @@ impl ViewState {
 
     /// The Sun, Moon and planets for this frame; empty without an
     /// ephemeris for the date.
+    /// With moons.bin, the giant planets are at their centres rather than
+    /// their systems' barycentres.
     pub fn bodies(&self, sky: &Sky, frame: &SkyFrame) -> Vec<BodyView> {
-        sky.ephemeris().map(|e| solar_system(frame, e)).unwrap_or_default()
+        let mut bodies = sky.ephemeris().map(|e| solar_system(frame, e)).unwrap_or_default();
+        if let Some(moons) = &sky.moons {
+            sky_ephem::centre_planets(frame, moons, &mut bodies);
+        }
+        bodies
     }
 
     /// Everything the renderer needs for one frame.
-    pub fn scene<'a>(&'a self, sky: &'a Sky, frame: &'a SkyFrame, bodies: &'a [BodyView]) -> Scene<'a> {
+    pub fn scene<'a>(
+        &'a self,
+        sky: &'a Sky,
+        frame: &'a SkyFrame,
+        bodies: &'a [BodyView],
+        moons: &'a [MoonView],
+    ) -> Scene<'a> {
         let d = &self.settings.display;
         Scene {
             data: &sky.data,
             frame,
             bodies,
+            moons,
             camera: &self.camera,
             toggles: self.toggles(),
             star_brightness: d.star_brightness,
@@ -412,6 +445,15 @@ impl ViewState {
             sky_quality: self.settings.sky_quality(),
             name_depth: self.experience().name_depth(),
         }
+    }
+}
+
+/// The planets' major moons as seen, from the planets as seen; empty
+/// without moons.bin or outside the years it covers.
+pub fn moon_views(sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> Vec<MoonView> {
+    match (&sky.moons, sky.ephemeris()) {
+        (Some(moons), Some(ephemeris)) => sky_ephem::moon_views(frame, moons, ephemeris, bodies),
+        _ => Vec::new(),
     }
 }
 
@@ -433,6 +475,8 @@ pub fn look_at(view: &mut ViewState, sky: &Sky, query: &str) -> Result<f64> {
     let bodies = view.bodies(sky, &frame);
     let to = seen(found, sky, &frame, &bodies).ok_or_else(|| match (found, &sky.ephemeris) {
         (Found::Body(b), None) => anyhow!("{} needs {EPHEMERIS_FILE}", b.name()),
+        (Found::Moon(m), _) if sky.moons.is_none() => anyhow!("{} needs {MOONS_FILE}", m.name()),
+        (Found::Moon(m), _) => anyhow!("{} cannot be placed on this date", m.name()),
         (Found::Body(b), Some(_)) => {
             anyhow!("the ephemeris does not cover this date, so {} cannot be placed", b.name())
         }
@@ -501,6 +545,10 @@ pub fn title(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView])
         Some(Selection::DeepSky(i)) => {
             data.deep_sky.get(i).map(|d| describe_deep_sky(d, data, frame, view.formats(), view.experience()))
         }
+        Some(Selection::Moon(m)) => moon_views(sky, frame, bodies)
+            .into_iter()
+            .find(|v| v.moon == m)
+            .map(|v| format!("{}, moon of {}, magnitude {:.1}", m.name(), m.planet().name(), v.seen_magnitude())),
         None => None,
     };
     match readout {
@@ -649,6 +697,7 @@ fn light_years(ly: f64) -> String {
 pub fn search_rows(sky: &Sky, frame: &SkyFrame, bodies: &[BodyView], query: &str) -> (Vec<Found>, Vec<SearchRow>) {
     let data = &sky.data;
     let hits = sky.index.search(query, SEARCH_ROWS);
+    let moons = moon_views(sky, frame, bodies);
     let rows = hits
         .iter()
         .map(|hit| {
@@ -697,6 +746,14 @@ pub fn search_rows(sky: &Sky, frame: &SkyFrame, bodies: &[BodyView], query: &str
                     let c = &data.constellations[i];
                     let more: Vec<String> = (!c.meaning.is_empty()).then(|| c.meaning.clone()).into_iter().collect();
                     (c.name.clone(), line(&[], "constellation", &more))
+                }
+                Found::Moon(m) => {
+                    let what = format!("moon of {}", m.planet().name());
+                    let detail = match moons.iter().find(|v| v.moon == m) {
+                        Some(v) => line(&[], &what, &[format!("magnitude {}", number(v.seen_magnitude(), 1))]),
+                        None => line(&[], &what, &["cannot be placed on this date".to_string()]),
+                    };
+                    (m.name().to_string(), detail)
                 }
             };
             let (place, up) = match seen(hit.found, sky, frame, bodies).map(|v| altaz_from_enu(v).0.to_degrees()) {
@@ -766,6 +823,9 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
     let beginner = x == Experience::Beginner;
     let sun_alt = bodies.iter().find(|v| v.body() == Body::Sun).map(|v| altaz_from_enu(v.observed).0);
     let limit = view.settings.sky_quality().limit();
+    if let Some(Selection::Moon(m)) = view.selected {
+        return moon_nameplate(view, sky, frame, bodies, m);
+    }
     let (title, subtitle, readouts, note) = match view.selected? {
         Selection::Star(i) => {
             let star = data.catalog.stars.get(i)?;
@@ -825,6 +885,7 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
             };
             (b.name().to_string(), line(&[], &body_kind(v, frame, data, bodies), &[]), readouts, note)
         }
+        Selection::Moon(_) => return None,
         Selection::DeepSky(i) => {
             let d = data.deep_sky.get(i)?;
             let dir = Vec3::from_f32(d.dir);
@@ -855,6 +916,92 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
         }
     };
     Some(Nameplate { title, subtitle, readouts, note, tracking: view.tracking })
+}
+
+/// What a moon is doing with its planet, as observers say it: crossing in
+/// front of it, its shadow on it, eclipsed in its shadow, or hidden behind
+/// it. None when it is in the clear.
+fn moon_event(v: &MoonView, planet: &BodyView) -> Option<String> {
+    let name = planet.body().name();
+    let separation = v.apparent.angle_to(planet.sighting.apparent);
+    let over_disc = separation < planet.angular_radius;
+    let mut events = Vec::new();
+    if over_disc && v.in_front {
+        events.push(format!("Crossing in front of {name}"));
+    }
+    if over_disc && !v.in_front {
+        events.push(format!("Hidden behind {name}"));
+    } else if v.sunlit < 0.01 {
+        events.push(format!("Eclipsed in {name}'s shadow"));
+    } else if v.sunlit < 0.99 {
+        events.push(format!("Entering or leaving {name}'s shadow"));
+    }
+    // Its shadow on the planet: the line from the Sun through the moon
+    // meets the globe, at a point on the side we see.
+    let sunward = (-planet.sighting.from_sun).normalize();
+    if v.offset_km.dot(sunward) > 0.0 {
+        let radius = sky_ephem::physical::equatorial_radius_km(planet.body());
+        let across = v.offset_km - sunward * v.offset_km.dot(sunward);
+        if across.length() < radius {
+            let hit = across + sunward * (radius * radius - across.dot(across)).max(0.0).sqrt();
+            if hit.dot(-planet.sighting.geometric.normalize()) > 0.0 {
+                events.push(format!("its shadow is on {name}"));
+            }
+        }
+    }
+    if events.is_empty() {
+        return None;
+    }
+    let mut text = events.join("; ");
+    text.push('.');
+    Some(capitalised(&text))
+}
+
+/// The nameplate for one of the planets' moons.
+pub fn moon_nameplate(
+    view: &ViewState,
+    sky: &Sky,
+    frame: &SkyFrame,
+    bodies: &[BodyView],
+    moon: Moon,
+) -> Option<Nameplate> {
+    let f = view.formats();
+    let x = view.experience();
+    let v = moon_views(sky, frame, bodies).into_iter().find(|v| v.moon == moon)?;
+    let planet = bodies.iter().find(|b| b.body() == moon.planet())?;
+    let of_date = (frame.npb * v.apparent).to_spherical();
+    let mut readouts = place_readouts(v.observed, of_date, v.geometric.normalize().to_spherical(), f, x);
+    readouts.push(Readout::new("Magnitude", number(v.seen_magnitude(), 1)));
+    // How far from its planet and which way, east or west on the sky.
+    let separation = v.apparent.angle_to(planet.sighting.apparent);
+    let east = sky_core::Vec3::new(0.0, 0.0, 1.0).cross(frame.npb * planet.sighting.apparent).normalize();
+    let side = if (frame.npb * (v.apparent - planet.sighting.apparent)).dot(east) >= 0.0 { "east" } else { "west" };
+    let radii = separation / planet.angular_radius;
+    let gap = if separation / ARCSEC >= 60.0 {
+        format!("{:.1}′ {side}", separation / ARCSEC / 60.0)
+    } else {
+        format!("{:.0}″ {side}", separation / ARCSEC)
+    };
+    readouts.push(
+        Readout::new(&format!("From {}", planet.body().name()), gap)
+            .with_hover(format!("{radii:.1} times {}'s radius", planet.body().name())),
+    );
+    readouts.push(Readout::new("Distance", format!("{:.3} AU", v.geometric.length())));
+    let diameter = 2.0 * v.angular_radius / ARCSEC;
+    readouts.push(Readout::new("Apparent size", format!("{diameter:.2}″")));
+    let sun_alt = bodies.iter().find(|b| b.body() == Body::Sun).map(|b| altaz_from_enu(b.observed).0);
+    let limit = view.settings.sky_quality().limit();
+    let mut note = visibility(v.observed, Some(v.seen_magnitude()), false, sun_alt, limit);
+    if let Some(event) = moon_event(&v, planet) {
+        note = format!("{event} {note}");
+    }
+    Some(Nameplate {
+        title: moon.name().to_string(),
+        subtitle: line(&[], &format!("moon of {}", planet.body().name()), &[]),
+        readouts,
+        note,
+        tracking: view.tracking,
+    })
 }
 
 /// The nearest of sixteen compass points to an azimuth in radians.
@@ -1319,6 +1466,36 @@ mod tests {
         assert!(view.glide.is_none() && (view.camera.altitude - altaz_from_enu(sirius).0).abs() < 1e-9);
         // The Moon cannot be placed without an ephemeris.
         assert!(!view.aim(Found::Body(Body::Moon), &sky, &frame, &[], now));
+    }
+
+    /// Jupiter's moons from Greenwich on 2026-12-09 at 21:00 UTC, from the
+    /// DE440 and moon excerpts the ephemeris tests use.
+    #[test]
+    fn moons_are_found_and_described() {
+        let (mut sky, _) = small_sky();
+        sky.ephemeris = Some(Spk::parse(include_bytes!("../../../tests/golden/de440_excerpt.bsp")).unwrap());
+        sky.moons = Some(MoonEphemeris::parse(include_bytes!("../../../tests/golden/moons_excerpt.bin")).unwrap());
+        let mut view = ViewState::new(Settings::default());
+        view.clock = Clock::starting_at(2_461_383.875);
+        view.clock.toggle_pause();
+        let frame = view.sky_frame(&sky);
+        let bodies = view.bodies(&sky, &frame);
+        assert_eq!(moon_views(&sky, &frame, &bodies).len(), 18, "every moon is placed");
+        let (found, rows) = search_rows(&sky, &frame, &bodies, "ganymede");
+        assert_eq!(found, [Found::Moon(Moon::Ganymede)]);
+        assert_eq!(rows[0].title, "Ganymede");
+        assert!(rows[0].detail.starts_with("Moon of Jupiter · magnitude "), "{}", rows[0].detail);
+        assert!(seen(found[0], &sky, &frame, &bodies).is_some());
+        view.selected = selection_of(found[0]);
+        let plate = nameplate(&view, &sky, &frame, &bodies).unwrap();
+        assert_eq!((plate.title.as_str(), plate.subtitle.as_str()), ("Ganymede", "Moon of Jupiter"));
+        let from = plate.readouts.iter().find(|r| r.label == "From Jupiter").unwrap();
+        assert!(from.value.ends_with(" east") || from.value.ends_with(" west"), "{}", from.value);
+        assert!(title(&view, &sky, &frame, &bodies).contains("Ganymede, moon of Jupiter, magnitude "));
+        // Without moons.bin, the moons cannot be placed.
+        sky.moons = None;
+        let bodies = view.bodies(&sky, &frame);
+        assert!(moon_views(&sky, &frame, &bodies).is_empty() && nameplate(&view, &sky, &frame, &bodies).is_none());
     }
 
     #[test]

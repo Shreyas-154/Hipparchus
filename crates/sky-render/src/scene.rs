@@ -10,8 +10,8 @@ use crate::camera::{Camera, Projector};
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
 use sky_core::sky_quality::SkyQuality;
-use sky_core::{Body, SkyFrame, Vec3};
-use sky_ephem::BodyView;
+use sky_core::{Body, Moon, SkyFrame, Vec3};
+use sky_ephem::{BodyView, MoonView};
 
 pub const FLAG_GROUND: u32 = 1;
 pub const FLAG_ALTAZ_GRID: u32 = 2;
@@ -82,6 +82,7 @@ pub enum Selection {
     Body(Body),
     /// Index into the deep-sky objects.
     DeepSky(usize),
+    Moon(Moon),
 }
 
 /// One frame's worth of everything the renderer needs.
@@ -91,6 +92,8 @@ pub struct Scene<'a> {
     pub frame: &'a SkyFrame,
     /// The Sun, Moon and planets this frame (empty without an ephemeris).
     pub bodies: &'a [BodyView],
+    /// The planets' major moons this frame (empty without moons.bin).
+    pub moons: &'a [MoonView],
     pub camera: &'a Camera,
     pub toggles: Toggles,
     pub star_brightness: f32,
@@ -107,6 +110,10 @@ pub struct Scene<'a> {
 impl Scene<'_> {
     pub fn body(&self, body: Body) -> Option<&BodyView> {
         self.bodies.iter().find(|b| b.body() == body)
+    }
+
+    pub fn moon(&self, moon: Moon) -> Option<&MoonView> {
+        self.moons.iter().find(|v| v.moon == moon)
     }
 
     /// True if `body` is drawn. A hidden Sun or Moon still lights the sky.
@@ -233,6 +240,9 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
         Some(Selection::Body(b)) if scene.shows(b) => {
             scene.body(b).map(|v| (v.observed, proj.angle_to_pixels(v.observed, v.angular_radius)))
         }
+        Some(Selection::Moon(m)) if scene.shows(m.planet()) => {
+            scene.moon(m).map(|v| (v.observed, proj.angle_to_pixels(v.observed, v.angular_radius)))
+        }
         Some(Selection::DeepSky(i)) if t.deep_sky => scene.data.deep_sky.get(i).map(|d| {
             let enu = proj.observed(Vec3::from_f32(d.dir));
             (enu, deep_sky_radius_px(&proj, enu, d, pixel_ratio))
@@ -309,8 +319,23 @@ pub fn pick(scene: &Scene, size: (u32, u32), at: (f64, f64), radius: f64) -> Opt
             (d <= radius.max(disc + 4.0)).then_some((d - disc, v.body()))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
-    if let Some((_, b)) = body {
-        return Some(Selection::Body(b));
+    // A moon is picked over its planet only when the click is nearer to it.
+    let moon = scene
+        .moons
+        .iter()
+        .filter(|v| scene.shows(v.moon.planet()))
+        .filter(|v| !(scene.toggles.ground && v.observed.z < 0.0))
+        .filter_map(|v| {
+            let d = distance(proj.enu_to_pixels(v.observed)?);
+            let disc = proj.angle_to_pixels(v.observed, v.angular_radius);
+            (d <= radius.max(disc + 4.0)).then_some((d - disc, v.moon))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    match (body, moon) {
+        (Some((db, _)), Some((dm, m))) if dm < db => return Some(Selection::Moon(m)),
+        (None, Some((_, m))) => return Some(Selection::Moon(m)),
+        (Some((_, b)), _) => return Some(Selection::Body(b)),
+        (None, None) => {}
     }
 
     if !scene.toggles.stars {
@@ -444,6 +469,7 @@ mod tests {
             data: &data,
             frame: &frame,
             bodies: &[],
+            moons: &[],
             camera: &camera,
             toggles: on(deep_sky),
             star_brightness: 1.0,

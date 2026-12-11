@@ -10,12 +10,15 @@
 //! phases, and gathers it all for drawing ([`solar_system`]). Comets and
 //! asteroids from orbital elements come later.
 
+pub mod moons;
 pub mod physical;
 pub mod rotation;
 pub mod spk;
 pub mod view;
 
+pub use moons::{MOONS_FILE, MoonEphemeris, MoonView, centre_planets, moon_views};
 pub use rotation::{Orientation, map_orientation, orientation, polar_ratio};
+pub use sky_core::Moon;
 pub use spk::{Spk, SpkError};
 pub use view::{BodyView, solar_system, view};
 
