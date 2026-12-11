@@ -29,6 +29,9 @@ follow [Semantic Versioning](https://semver.org/).
   hidden, eclipsed or casting its shadow on the planet.
 - Jupiter, Saturn, Uranus and Neptune are now drawn at their centres
   rather than their systems' barycentres (up to 0.07″ for Jupiter).
+- The faintest magnitude drawn deepens to 15 at the narrowest field (it
+  stopped at 12.5), as a telescope at high power shows: the moons of Uranus
+  and Neptune appear when you zoom in on them.
 - The surfaces of the Moon and planets, seen as they are turned at that
   moment. The Moon from NASA's LRO colour map (4096 × 2048), with its
   libration; Mars from the Viking MDIM 2.1 mosaic of NASA/JPL/USGS, read in
