@@ -81,8 +81,14 @@ pub fn illuminance_of_magnitude(m: f64) -> f64 {
 /// brightens toward the horizon, about threefold, because the glowing
 /// layer high up is seen through a longer path there.
 pub fn night_sky(elevation: f64) -> f64 {
+    NIGHT_SKY_ZENITH * night_glow(elevation)
+}
+
+/// How much brighter the night sky is at `elevation` than at the zenith:
+/// 1 overhead, 3 at the horizon. Used for light pollution too.
+pub fn night_glow(elevation: f64) -> f64 {
     let s = 1.0 - elevation.clamp(0.0, PI / 2.0).sin();
-    NIGHT_SKY_ZENITH * (1.0 + 2.0 * s * s * s)
+    1.0 + 2.0 * s * s * s
 }
 
 /// Naked-eye limiting magnitude against a background of `luminance`

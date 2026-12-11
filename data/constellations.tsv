@@ -1,0 +1,368 @@
+# Hipparchus constellations: the 88 IAU constellations, with figures made
+# for Hipparchus.
+# Copyright (C) 2026 Shreyas
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Tab-separated; lines starting with # are comments.
+#   name<TAB>abbreviation<TAB>name<TAB>genitive<TAB>meaning
+#   line<TAB>abbreviation<TAB>stars: one connected run of the figure
+# A constellation's name comes before its lines.
+#
+# Stars are written as their Bayer letter (alf, bet, gam1, ...), their
+# Flamsteed number (58) or HIP12345, and belong to the constellation of the
+# line. A star of another constellation names it: alf.And. The pipeline
+# (tools/pipeline/skydata.py) turns these into HIP numbers and refuses a
+# star that lies outside its constellation's IAU boundary.
+#
+# How the figures are drawn (docs/constellations.md):
+# - Trace the shape people learn to find, with stars a suburban sky shows,
+#   to about magnitude 4.5; fainter only where nothing brighter exists.
+# - Draw the namesake where the stars allow: Orion's shoulders, belt and
+#   legs; the Scorpion's tail. Do not string faint stars together just to
+#   finish a picture.
+# - Lines stay inside the boundary, except traditionally shared stars.
+# - No line crosses another (except the two bars of Crux), and no segment
+#   is drawn twice.
+
+name	And	Andromeda	Andromedae	the chained princess
+line	And	alf del bet gam1
+line	And	bet mu nu
+
+name	Ant	Antlia	Antliae	the air pump
+line	Ant	eps alf iot
+line	Ant	alf the
+
+name	Aps	Apus	Apodis	the bird of paradise
+line	Aps	alf del1 gam bet del1
+
+name	Aqr	Aquarius	Aquarii	the water bearer
+line	Aqr	eps bet alf gam zet1 eta
+line	Aqr	zet1 pi
+line	Aqr	eta lam tau2 del
+
+name	Aql	Aquila	Aquilae	the eagle
+line	Aql	gam alf bet
+line	Aql	alf del lam
+line	Aql	eps zet del eta the
+
+name	Ara	Ara	Arae	the altar
+line	Ara	the alf bet gam del eta zet eps1 alf
+
+name	Ari	Aries	Arietis	the ram
+line	Ari	gam1 bet alf 41
+
+name	Aur	Auriga	Aurigae	the charioteer
+line	Aur	alf bet the bet.Tau iot alf
+line	Aur	alf eps zet eta
+
+name	Boo	Boötes	Boötis	the herdsman
+line	Boo	alf rho gam bet del eps alf
+line	Boo	eta alf zet
+
+name	Cae	Caelum	Caeli	the chisel
+line	Cae	del alf bet gam
+
+name	Cam	Camelopardalis	Camelopardalis	the giraffe
+line	Cam	7 bet alf gam
+line	Cam	alf HIP17884 HIP16228
+
+name	Cnc	Cancer	Cancri	the crab
+line	Cnc	bet del gam iot
+line	Cnc	del alf
+
+name	CVn	Canes Venatici	Canum Venaticorum	the hunting dogs
+line	CVn	alf2 bet
+
+name	CMa	Canis Major	Canis Majoris	the great dog
+line	CMa	bet alf omi2 del eta
+line	CMa	del eps zet
+line	CMa	alf iot gam
+
+name	CMi	Canis Minor	Canis Minoris	the little dog
+line	CMi	bet alf
+
+name	Cap	Capricornus	Capricorni	the sea goat
+line	Cap	alf2 bet psi ome zet del gam iot the bet
+
+name	Car	Carina	Carinae	the keel
+line	Car	alf chi eps iot
+line	Car	iot ups bet ome the p iot
+
+name	Cas	Cassiopeia	Cassiopeiae	the queen
+line	Cas	eps del gam alf bet
+
+name	Cen	Centaurus	Centauri	the centaur
+line	Cen	alf bet eps gam sig del
+line	Cen	eps zet nu the
+line	Cen	zet eta kap
+line	Cen	the iot
+line	Cen	del pi
+
+name	Cep	Cepheus	Cephei	the king
+line	Cep	alf bet gam iot zet alf
+line	Cep	bet iot
+
+name	Cet	Cetus	Ceti	the sea monster
+line	Cet	alf lam mu xi2 nu gam alf
+line	Cet	gam del omi zet tau bet iot eta the zet
+
+name	Cha	Chamaeleon	Chamaeleontis	the chameleon
+line	Cha	alf gam bet
+line	Cha	gam del2
+
+name	Cir	Circinus	Circini	the compasses
+line	Cir	bet alf gam
+
+name	Col	Columba	Columbae	the dove
+line	Col	eps alf bet gam del
+line	Col	bet eta
+
+name	Com	Coma Berenices	Comae Berenices	Berenice's hair
+line	Com	alf bet gam
+
+name	CrA	Corona Australis	Coronae Australis	the southern crown
+line	CrA	zet del bet alf gam eps
+
+name	CrB	Corona Borealis	Coronae Borealis	the northern crown
+line	CrB	the bet alf gam del eps iot
+
+name	Crv	Corvus	Corvi	the crow
+line	Crv	alf eps gam del bet eps
+
+name	Crt	Crater	Crateris	the cup
+line	Crt	alf del gam bet alf
+line	Crt	del eps the
+line	Crt	gam zet eta
+
+name	Cru	Crux	Crucis	the southern cross
+line	Cru	alf1 gam
+line	Cru	bet del
+
+name	Cyg	Cygnus	Cygni	the swan
+line	Cyg	alf gam eta bet1
+line	Cyg	del gam eps zet
+
+name	Del	Delphinus	Delphini	the dolphin
+line	Del	eps bet alf gam2 del bet
+
+name	Dor	Dorado	Doradus	the dolphinfish
+line	Dor	gam alf zet bet del
+
+name	Dra	Draco	Draconis	the dragon
+line	Dra	gam bet nu1 xi gam
+line	Dra	xi del eps chi zet eta the iot alf kap lam
+
+name	Equ	Equuleus	Equulei	the little horse
+line	Equ	alf del gam
+line	Equ	alf bet
+
+name	Eri	Eridanus	Eridani	the river
+line	Eri	bet ome mu nu omi1 gam pi del eps eta tau1 tau3 tau4 tau5 tau6 tau8 tau9 ups1 ups2 43 ups4 the1 iot kap phi chi alf
+
+name	For	Fornax	Fornacis	the furnace
+line	For	alf bet nu
+
+name	Gem	Gemini	Geminorum	the twins
+line	Gem	the tau alf
+line	Gem	tau eps mu eta
+line	Gem	tau iot ups bet
+line	Gem	bet kap
+line	Gem	ups del zet gam
+line	Gem	del lam xi
+
+name	Gru	Grus	Gruis	the crane
+line	Gru	gam lam mu1 del1 bet eps zet
+line	Gru	alf bet the
+
+name	Her	Hercules	Herculis	Hercules
+line	Her	eps zet eta pi eps
+line	Her	zet bet gam
+line	Her	eps del alf1
+line	Her	del lam mu xi omi
+line	Her	pi the iot
+line	Her	eta sig tau phi chi
+
+name	Hor	Horologium	Horologii	the pendulum clock
+line	Hor	alf iot eta zet mu bet
+
+name	Hya	Hydra	Hydrae	the water snake
+line	Hya	del sig eta rho zet eps del
+line	Hya	zet ome the iot alf ups1 lam mu nu xi bet psi gam pi 58
+
+name	Hyi	Hydrus	Hydri	the lesser water snake
+line	Hyi	alf del eps gam bet alf
+
+name	Ind	Indus	Indi	the Indian
+line	Ind	alf eta bet
+line	Ind	eta the del
+
+name	Lac	Lacerta	Lacertae	the lizard
+line	Lac	bet alf 5 4 2 6 1
+
+name	Leo	Leo	Leonis	the lion
+line	Leo	eps mu zet gam1 eta alf
+line	Leo	gam1 del bet the eta
+
+name	LMi	Leo Minor	Leonis Minoris	the little lion
+line	LMi	46 bet 21
+
+name	Lep	Lepus	Leporis	the hare
+line	Lep	eps bet alf mu eps
+line	Lep	mu lam kap
+line	Lep	alf zet eta
+line	Lep	bet gam del alf
+
+name	Lib	Libra	Librae	the scales
+line	Lib	sig alf2 bet gam ups
+line	Lib	alf2 gam
+
+name	Lup	Lupus	Lupi	the wolf
+line	Lup	zet kap1 alf bet del gam eta
+line	Lup	del phi1
+line	Lup	gam eps kap1
+
+name	Lyn	Lynx	Lyncis	the lynx
+line	Lyn	alf 38 31 21 15 2
+
+name	Lyr	Lyra	Lyrae	the lyre
+line	Lyr	eps1 alf zet1 bet gam del2 zet1
+
+name	Men	Mensa	Mensae	the table mountain
+line	Men	alf gam eta bet
+
+name	Mic	Microscopium	Microscopii	the microscope
+line	Mic	alf gam eps the1 iot alf
+
+name	Mon	Monoceros	Monocerotis	the unicorn
+line	Mon	gam bet del alf zet
+line	Mon	del 18 eps 13
+
+name	Mus	Musca	Muscae	the fly
+line	Mus	lam eps alf bet del gam alf
+
+name	Nor	Norma	Normae	the carpenter's square
+line	Nor	eta gam2 eps del eta
+
+name	Oct	Octans	Octantis	the octant
+line	Oct	nu bet del nu
+
+name	Oph	Ophiuchus	Ophiuchi	the serpent bearer
+line	Oph	alf kap del eps zet eta bet alf
+line	Oph	eta xi the
+line	Oph	bet gam nu
+
+name	Ori	Orion	Orionis	the hunter
+line	Ori	bet del eps zet kap
+line	Ori	del gam lam alf zet
+line	Ori	gam alf
+line	Ori	alf mu nu chi1
+line	Ori	pi1 pi2 pi3 pi4 pi5 pi6
+line	Ori	gam pi3
+
+name	Pav	Pavo	Pavonis	the peacock
+line	Pav	alf del eps zet kap lam xi pi eta
+line	Pav	del bet gam
+
+name	Peg	Pegasus	Pegasi	the winged horse
+line	Peg	alf bet alf.And gam alf
+line	Peg	alf zet the eps
+line	Peg	bet eta pi
+line	Peg	bet mu lam iot kap
+
+name	Per	Perseus	Persei	the hero
+line	Per	eta gam alf del nu eps xi zet omi
+line	Per	alf kap bet rho
+line	Per	del 48 mu
+line	Per	alf iot the
+
+name	Phe	Phoenix	Phoenicis	the phoenix
+line	Phe	alf kap bet gam
+line	Phe	bet del zet eta eps alf
+
+name	Pic	Pictor	Pictoris	the painter's easel
+line	Pic	alf gam bet
+
+name	Psc	Pisces	Piscium	the fishes
+line	Psc	gam 7 the iot lam kap gam
+line	Psc	iot ome del eps zet mu nu alf
+line	Psc	alf omi eta phi
+line	Psc	phi ups tau
+
+name	PsA	Piscis Austrinus	Piscis Austrini	the southern fish
+line	PsA	alf del gam bet mu iot
+line	PsA	alf eps
+
+name	Pup	Puppis	Puppis	the stern
+line	Pup	xi rho zet sig tau nu pi xi
+
+name	Pyx	Pyxis	Pyxidis	the compass
+line	Pyx	bet alf gam
+
+name	Ret	Reticulum	Reticuli	the reticle
+line	Ret	alf eps del bet alf
+
+name	Sge	Sagitta	Sagittae	the arrow
+line	Sge	alf del gam eta
+line	Sge	bet del
+
+name	Sgr	Sagittarius	Sagittarii	the archer
+line	Sgr	gam eps del gam
+line	Sgr	eps zet phi del lam phi sig tau zet
+
+name	Sco	Scorpius	Scorpii	the scorpion
+line	Sco	bet1 del pi rho
+line	Sco	del sig alf tau eps mu1 zet2 eta the iot1 kap lam ups
+
+name	Scl	Sculptor	Sculptoris	the sculptor
+line	Scl	alf del gam bet
+
+name	Sct	Scutum	Scuti	the shield
+line	Sct	bet alf zet gam del bet
+
+name	Ser	Serpens	Serpentis	the serpent
+line	Ser	mu eps alf del bet gam kap bet
+line	Ser	nu xi eta the1
+
+name	Sex	Sextans	Sextantis	the sextant
+line	Sex	gam alf bet
+
+name	Tau	Taurus	Tauri	the bull
+line	Tau	bet eps del gam the2 alf zet
+line	Tau	gam lam omi
+
+name	Tel	Telescopium	Telescopii	the telescope
+line	Tel	eps alf zet
+
+name	Tri	Triangulum	Trianguli	the triangle
+line	Tri	alf bet gam alf
+
+name	TrA	Triangulum Australe	Trianguli Australis	the southern triangle
+line	TrA	alf bet gam alf
+
+name	Tuc	Tucana	Tucanae	the toucan
+line	Tuc	alf gam bet1 zet eps del alf
+
+name	UMa	Ursa Major	Ursae Majoris	the great bear
+line	UMa	eta zet eps del alf bet gam del
+line	UMa	alf 23 omi ups bet
+line	UMa	ups the kap
+line	UMa	gam chi nu
+line	UMa	chi psi mu
+
+name	UMi	Ursa Minor	Ursae Minoris	the little bear
+line	UMi	alf del eps zet bet gam eta zet
+
+name	Vel	Vela	Velorum	the sails
+line	Vel	gam2 del kap phi mu psi lam gam2
+
+name	Vir	Virgo	Virginis	the maiden
+line	Vir	omi nu bet eta gam the alf
+line	Vir	gam del eps
+line	Vir	del zet tau 109
+line	Vir	zet iot mu
+
+name	Vol	Volans	Volantis	the flying fish
+line	Vol	alf bet eps del gam2 zet eps
+
+name	Vul	Vulpecula	Vulpeculae	the little fox
+line	Vul	alf 13 15 23

@@ -11,21 +11,23 @@ How Hipparchus is put together, and the rules that keep it that way.
 
 | Crate | Job | May use | Status |
 |---|---|---|---|
-| `sky-core` | time scales and calendars, Earth orientation, apparent places, refraction, scattering of light by the air, coordinate frames, vector maths, star colours | nothing | part built |
+| `sky-core` | time scales and calendars, Earth orientation, apparent places, refraction, scattering of light by the air, constellation boundaries, coordinate frames, vector maths, star colours | nothing | part built |
 | `sky-ephem` | Sun, Moon and planets from JPL DE440 (SPK reader, sizes, magnitudes, phases); small bodies later | sky-core | part built |
-| `sky-catalog` | star and deep-sky file formats, tiles, validation | sky-core | part built |
-| `sky-render` | GPU drawing: stars, the Sun, Moon and planets, figures, grids, ground, labels; later atmosphere, 3D | sky-core, sky-catalog, sky-ephem | part built |
-| `sky-ui` | interface: panels, keys, timeline, settings, themes, red mode | sky-core | placeholder |
+| `sky-catalog` | star, constellation and deep-sky file formats, tiles, validation | sky-core | part built |
+| `sky-render` | GPU drawing: the lit sky, stars, the Sun, Moon and planets, constellation figures and boundaries, grids, ground, labels; later 3D | sky-core, sky-catalog, sky-ephem | part built |
+| `sky-ui` | interface: the settings and profile (declared once; files, panel and docs made from them), formats and time zones, the Alidade theme, widgets, top strip, site nameplate; later timeline, search, red mode | sky-core | part built |
 | `sky-plan` | tonight ranking, horizon, weather scoring, equipment, log | sky-core, sky-ephem, sky-catalog | placeholder |
 | `sky-net` | opt-in downloads with verification | nothing in the workspace | placeholder |
-| `sky-app` | the `hipparchus` program: window, input, settings, command line | everything | part built |
+| `sky-app` | the `hipparchus` program: window, input, the egui painter, saving settings, finding the location through Windows, command line | everything | part built |
 
 Rules:
 
 1. Lower parts never use higher ones. The maths never depends on drawing;
    drawing never depends on the interface; the app composes them.
 2. Only `sky-net` may open a network connection, and only when the user
-   asks. Nothing else links an HTTP client.
+   asks. Nothing else links an HTTP client. Finding the location asks
+   Windows' location service, which may consult Microsoft's; Hipparchus
+   opens no connection for it, and asks only when the user does.
 3. `sky-render` receives a `Scene` each frame (data, observer frame,
    camera, toggles, selection). It never reads app state directly.
 4. Library crates return typed errors (`thiserror`); only `sky-app` uses
@@ -60,7 +62,10 @@ renderer can load only what is on screen.
    the light of the sky on the CPU: the eye's adaptation and the light on
    the ground, from the scattering model (recomputed only when the Sun or
    Moon moves).
-3. The app builds a `Scene`; `sky-render` turns it into uniforms.
+3. The interface runs (egui), so what the user changes in it shows in
+   this frame. The app builds a `Scene` from the settings in effect,
+   including the observer's light pollution and eyes from the profile;
+   `sky-render` turns it into uniforms.
 4. Passes: the sky-view table (the sky's luminance in every direction,
    from the precomputed transmittance and multiple-scattering tables),
    then sky background, constellation figures, stars (one instanced
@@ -71,7 +76,9 @@ renderer can load only what is on screen.
    direction, so phases and the flattening near the horizon are exact),
    overlay (grids,
    ground, horizon, selection, per pixel), labels (placed on the CPU with
-   collision culling). The CPU's `Projector` runs the same steps as the
+   collision culling), then the interface: egui's triangles, drawn by the
+   app's own painter into a view of the frame without the sRGB curve, so
+   it blends as egui expects. The CPU's `Projector` runs the same steps as the
    shaders, so labels, the selection ring and clicks land on the stars.
 5. Present. At real-time speed with no input, the app redraws twice a
    second.
@@ -81,7 +88,7 @@ renderer can load only what is on screen.
 | What | Where (Windows) |
 |---|---|
 | program | `%LOCALAPPDATA%\Programs\Hipparchus` (installer) or the unzipped folder |
-| settings, themes, profiles, log | `%APPDATA%\Hipparchus` |
+| settings (`config.toml`), profile (`profile.toml`), later themes and log | `%APPDATA%\Hipparchus` |
 | data packs | `%LOCALAPPDATA%\Hipparchus\skydata`, or `skydata` beside the program, or a folder the user picks |
 
 Environment variables `HIPPARCHUS_DATA_DIR`, `HIPPARCHUS_CONFIG_DIR` and
@@ -93,6 +100,7 @@ Environment variables `HIPPARCHUS_DATA_DIR`, `HIPPARCHUS_CONFIG_DIR` and
 crates/            the Rust workspace (above)
 tools/pipeline/    Python data pipeline, never shipped
 assets/brand/      logo and wordmark
+assets/fonts/      the interface's fonts and their licences
 docs/              this file, data formats
 tests/golden/      reference values for accuracy tests
 fuzz/              cargo-fuzz targets for every parser

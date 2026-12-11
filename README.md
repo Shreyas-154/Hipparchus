@@ -96,16 +96,37 @@ _Animation: time-lapse of a night, sunset to sunrise (placeholder)._
 - Correct sky for any date, time and place: proper motion, precession
   (IAU 2006), sidereal time. Dates from 4713 BC to AD 9999.
 - Alt-azimuth and equatorial grids, ground and horizon, compass points.
+- The 88 constellations: figures made for Hipparchus (C), the IAU
+  boundaries (B), and names. A star's readout gives its Bayer or
+  Flamsteed designation and the constellation it is in, and so does a
+  planet's; search takes designations (`--look "alf Ori"`, `"61 Cyg"`).
 - IAU star names with automatic label placement.
 - Click to identify a star; real-time, faster, reverse or paused time.
-- Rendering to PNG from the command line.
+- Find my location: Windows' own location service places the computer
+  (GPS, or nearby Wi-Fi, usually within tens of metres) and the sky is
+  shown from there. Only when you ask; offered once on the first start.
+- Settings in the app (Ctrl+, or the Settings key), in three tabs:
+  **Sky**, with a switch for everything drawn (stars, planets, the Sun
+  and Moon, names, figures, boundaries, grids, ground, daylight,
+  refraction); **Profile**, with your location and time zone, your sky's
+  Bortle class or the faintest star you can see (which adds your light
+  pollution and hides what you would not see), your experience level
+  (Beginner names fewer stars and explains each setting, Expert adds
+  catalogue numbers and J2000 places) and formats; and **App**, with
+  music, volume and colours. Search, live preview and a reset for each.
+  All kept in two plain files, described in
+  [docs/settings.md](docs/settings.md).
+- The interface's own typefaces (Marcellus SC, Archivo), five colour
+  themes (Midnight by default, Night, Aurora, Graphite, Alidade), a top
+  strip and a site nameplate with the local date and time.
+- Rendering to PNG from the command line, with or without the interface.
 
 **v0.1, core sky** (in progress)
 - Gaia DR3 stars to magnitude 18, streamed in sky tiles.
 - The Milky Way.
-- Original constellation figures and IAU boundaries; deep-sky objects.
-- The real interface: themes, search, object panel, night timeline,
-  settings, red night mode.
+- Deep-sky objects (OpenNGC).
+- The rest of the interface: search, object panel, night timeline, the
+  Plate and Console themes, red night mode.
 - Location detection and offline place search.
 - Windows installer and portable zip.
 
@@ -143,8 +164,9 @@ memory for the base data; disk space for any extra data packs.
 ## First run and data packs
 
 On first start Hipparchus opens on the sky above you, using Windows'
-location service if you allow it, or a place you type in (v0.1). Today
-it reads the location from its settings file.
+location service if you allow it, or a place you type in. On the first
+start Hipparchus offers to find where you are; you can also press Find
+my location under Settings, Profile, or type your coordinates there.
 
 Star and sky data come in packs:
 
@@ -158,7 +180,8 @@ Star and sky data come in packs:
 Packs are stored in `%LOCALAPPDATA%\Hipparchus\skydata` by default; you
 can choose another folder or drive. Every pack is checked against its
 SHA-256 checksum and signature before it is installed. Settings are in
-`%APPDATA%\Hipparchus\config.toml`.
+`%APPDATA%\Hipparchus`: your profile in `profile.toml`, everything else in
+`config.toml` (see [docs/settings.md](docs/settings.md)).
 
 ## Build from source
 
@@ -222,6 +245,7 @@ python tools/pipeline/skydata.py build   # raw/ to skydata/
 python tools/pipeline/skydata.py all     # both
 python tools/pipeline/skydata.py nutation   # regenerate sky-core's nutation series
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
+python tools/pipeline/figure_chart.py Ori   # chart a constellation's figure (needs Pillow)
 ```
 
 Folders come from `HIPPARCHUS_RAW_DIR` and `HIPPARCHUS_DATA_DIR`, or
@@ -291,6 +315,12 @@ network. More in [docs/architecture.md](docs/architecture.md).
   daylight illuminance with the Sun high, and brighter than the tables in
   deep twilight (2.5 times at −6°, nearly 4 at −12°), so the faintest
   stars come out perhaps half a magnitude late at dusk.
+- Constellation boundaries are the IAU's (Delporte 1930), from Roman's
+  table at the equinox of 1875. Positions are precessed there with the
+  same IAU 2006 model as everything else, so a star and the boundary
+  beside it never disagree. Roman's eight worked examples and all 1,562
+  corners of Davenhall and Leggett's independent boundary file check the
+  table.
 - Azimuth and altitude follow the IAU convention (ERFA): measured from
   the ground's own north. Horizons measures azimuth from the Earth's
   instantaneous pole instead; the two differ by up to the polar motion
@@ -318,14 +348,18 @@ site's coordinates because a forecast needs them, and the button says so.
 - **Stars**: ESA Hipparcos (ESA 1997, SP-1200), Tycho-2, ESA Gaia DR3
   (ESA/Gaia/DPAC); star names from the IAU Working Group on Star Names
   (CC BY 4.0).
-- **Deep sky**: OpenNGC (CC BY-SA 4.0); IAU constellation boundaries.
+- **Constellations**: the IAU boundaries from Roman 1987 (CDS VI/42),
+  checked against Davenhall and Leggett 1989 (CDS VI/49); Bayer and
+  Flamsteed designations from Kostjuk 2002 (CDS IV/27A); figures made for
+  Hipparchus.
+- **Deep sky**: OpenNGC (CC BY-SA 4.0).
 - **Solar system**: JPL DE440 and DE441; Minor Planet Center and JPL
   Small-Body Database; NASA and USGS maps.
 - **Earth**: IERS Earth orientation data; GeoNames (CC BY 4.0);
   Copernicus DEM and SRTM terrain; VIIRS night lights (CC BY 4.0).
 - **Live**: Open-Meteo forecasts (CC BY 4.0); CelesTrak satellite orbits.
-- **Fonts**: Marcellus SC, Archivo, Alegreya, B612 (SIL Open Font
-  License).
+- **Fonts**: Marcellus SC, Archivo and Noto Sans (bundled), Alegreya and
+  B612 (later themes); all under the SIL Open Font License.
 
 Every dependency and dataset, with its licence, is listed in
 [THIRD_PARTY.md](THIRD_PARTY.md). Built data packs carry the credits and

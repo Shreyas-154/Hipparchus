@@ -1,8 +1,21 @@
 // Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Hipparchus interface: panels, keys, the night timeline, the
-//! settings screen, themes and red night mode, as set out in DESIGN.md.
+//! The Hipparchus interface, as set out in DESIGN.md: the settings and the
+//! user's profile, the files they live in, how numbers are written, the
+//! Alidade theme, its widgets, and the panels drawn with egui.
 //!
-//! Not written yet: this crate is a placeholder in the workspace layout
-//! (v0.1). It must never depend on sky-render; the app composes the two.
+//! It never depends on sky-render. The app composes the two: it draws the
+//! sky, then egui's output over it with its own painter.
+
+pub mod chrome;
+pub mod fonts;
+pub mod format;
+pub mod panel;
+pub mod settings;
+pub mod store;
+pub mod theme;
+pub mod widgets;
+
+/// The egui this crate is built on, for the app's painter and input.
+pub use egui;

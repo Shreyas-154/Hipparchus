@@ -64,11 +64,49 @@ IAU Catalog of Star Names (WGSN), CC BY 4.0. Only stars present in
 
 ## constellations.tsv
 
-UTF-8, tab-separated, `#` comments: `abbreviation<TAB>name<TAB>HIP HIP …`.
-Each line is one connected polyline of a constellation figure; a figure
-usually spans several lines. The figures are made for Hipparchus and are
-not built yet; until they exist the file is absent and no figures are
-drawn.
+UTF-8, tab-separated, `#` comments. The 88 constellations and the
+figures made for Hipparchus, built from `data/constellations.tsv` in the
+repository (see [constellations.md](constellations.md)). Two kinds of
+row; a constellation's `name` row comes before its `line` rows:
+
+- `name<TAB>abbreviation<TAB>name<TAB>genitive<TAB>meaning`: the IAU
+  abbreviation, name and genitive, and what the figure shows
+  (`name	Ori	Orion	Orionis	the hunter`).
+- `line<TAB>abbreviation<TAB>HIP HIP …`: one connected run of the
+  figure, at least two stars; a figure usually has several.
+
+The app refuses the whole file on any malformed row, and then draws no
+figures.
+
+## boundaries.tsv
+
+UTF-8, tab-separated, `#` comments. The IAU constellation boundaries
+(Delporte 1930) at the mean equator and equinox of B1875, all angles in
+degrees. From Roman 1987 (CDS VI/42); the pipeline checks that every
+corner of Davenhall and Leggett 1989 (CDS VI/49) lies on a boundary.
+
+- `zone<TAB>RA low<TAB>RA up<TAB>Dec low<TAB>abbreviation`: Roman's
+  table, in order of declination, north first. A position belongs to the
+  first zone with `Dec ≥ Dec low` and `RA low ≤ RA < RA up`; the last zone
+  covers the south pole, so every position finds one.
+- `edge<TAB>RA1<TAB>Dec1<TAB>RA2<TAB>Dec2<TAB>left<TAB>right`: a boundary
+  arc along a meridian (equal RA) or a parallel (equal Dec), found by
+  walking the zone table cell by cell. `left` is the constellation west
+  of a meridian arc or south of a parallel, `right` the other.
+
+To find a constellation, the app precesses a position (ICRS, the star's
+catalogue place at the date) to B1875 with the IAU 2006 model and reads
+the zones. Arcs are drawn the same way, a parallel as points close
+enough that the great circles between them stay within 2″ of it.
+
+## designations.tsv
+
+UTF-8, tab-separated, `#` comments:
+`hip<TAB>Bayer<TAB>Flamsteed<TAB>abbreviation`, either designation
+possibly empty. From Kostjuk 2002 (CDS IV/27A), for stars present in
+`stars.bin`. Bayer letters are written as the catalogue abbreviates them
+(`alf`, `alf02` for α², `b`, and variable-star names such as `RR`), with
+`mu`, `nu` and `xi` for the catalogue's `mu.`, `nu.` and `ksi`.
 
 ## earth_orientation.tsv
 

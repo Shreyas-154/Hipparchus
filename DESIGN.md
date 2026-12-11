@@ -64,6 +64,7 @@ Tokens are semantic roles. Code uses roles, never raw colours.
 | `state.caution` | marginal (always with a half square) | `#D9A441` | `#B89A5A` | `#E3A548` |
 | `state.nogo` | no-go, faults (always with a crossed square) | `#CB5E42` | `#C95C40` | `#D45A42` |
 | `sky.figure` | constellation figures | `#5C5240` | `#4A5866` | `#3F5754` |
+| `sky.boundary` | constellation boundaries, dashed | `#4A4232` | `#3C4652` | `#334744` |
 | `sky.grid.altaz` | altitude-azimuth grid | `#6B5A40` | `#4A4740` | `#3E5552` |
 | `sky.grid.eq` | equatorial grid | `#3F6B60` | `#3E4C5A` | `#3F5754` |
 | `sky.label.star` | star names | `#977F59` | `#ADA187` | `#9C8A66` |
@@ -79,6 +80,30 @@ Alidade light scheme: `surface` `#F3F2EE` (the logo's light ground),
 rings, edges, squares, curves. Text in one of them must still pass the
 contrast rule in section 7; where it does not (the light scheme's
 `now`), the text uses `text` and the colour stays on the mark.
+
+### 2.1a Interface colours
+
+The panels, keys and nameplates take one of five colour themes, chosen
+under Settings, App, Colours. Each passes the contrast rules of section
+7 on every surface it draws on (a test checks). **Midnight is the
+default**, chosen on 2026-12-11 because it continues the night sky.
+
+| Role | Midnight (default) | Night | Aurora | Graphite | Alidade |
+|---|---|---|---|---|---|
+| `surface` | `#0F1524` | `#0D1018` | `#0B1016` | `#131315` | `#15120E` |
+| `surface.inset` | `#0A0F1B` | `#080A10` | `#070A0F` | `#0C0C0E` | `#100E0B` |
+| `surface.hover` | `#172036` | `#151A25` | `#131B24` | `#1B1B1E` | `#1D1914` |
+| `rule` | `#26314A` | `#232A3A` | `#1F2A36` | `#2B2B30` | `#5A4C38` |
+| `scale` | `#62739A` | `#5E6880` | `#557083` | `#6A6A72` | `#8A7350` |
+| `text` | `#E1E8F5` | `#DDE3F0` | `#D8E6EC` | `#E6E2D8` | `#C2A472` |
+| `text.dim` | `#8E9BB5` | `#8C94A8` | `#87A0AB` | `#9B968B` | `#977F59` |
+| `now` (the accent) | `#86B6FF` | `#E8C27A` | `#5FD3BE` | `#D9B46E` | `#E8C27A` |
+
+Night takes the logo's navy, white and gold; Aurora is blue-black with
+teal; Graphite is neutral grey with brass; Alidade is the first brass
+design, kept as a choice. The table of section 2.1 still sets the
+colours of marks on the sky (figures, grids, labels) until those follow
+the colour theme too.
 
 Star colours are not tokens. They come from each star's measured colour
 (B−V now, Gaia BP−RP later) through the black-body curve, scaled by the
@@ -114,7 +139,7 @@ Type scale, in logical pixels at 100% interface scale:
 | `md` | 13 | 18 | body text, readouts |
 | `lg` | 15 | 20 | panel titles, key values |
 | `xl` | 18 | 24 | object names |
-| `2xl` | 24 | 30 | settings section titles |
+| `2xl` | 24 | 30 | not used in panels; reserved for the about screen |
 | `display` | 32 | 38 | about screen and first run only |
 
 Paragraphs use a line height of 1.5 times the size.
@@ -125,8 +150,9 @@ Paragraphs use a line height of 1.5 times the size.
   else.
 - Lines: hairline = 1 physical pixel; rule = 1 logical px; emphasis =
   2 logical px; index marks = 2 logical px.
-- Corners: Alidade chamfers panels by 8 px and keys by 5 px. Plate and
-  Console use square corners. Nothing is rounded except stars, dots and
+- Corners: panels and nameplates are chamfered by 6 px and keys by 3 px.
+  Fields, switches, segmented choices and sliders are square. Plate and
+  Console use square corners throughout. Nothing is rounded except stars, dots and
   the selection ring.
 - No shadows, blur, glow, gradients on panels, or translucent panels.
   Panels are opaque. Labels on the sky have no background.
@@ -183,18 +209,27 @@ Every component exists once and takes its look from the theme.
 | Component | Alidade | Plate | Console |
 |---|---|---|---|
 | Panel | chamfered plate, 1 px `rule` edge | text on `surface`, hairline rules, no box | square module, 1 px `rule`, header strip |
-| Key | chamfered, `rule` edge, `ui` caps | a word in small capitals | square, `rule` edge, `ui` caps |
-| Key, hover | edge turns `scale` | hairline underline | edge turns `text.dim` |
-| Key, active | `select` edge plus index mark ▸ | `select` text plus square bullet | filled status square |
+| Key | chamfered plate, `rule` edge, `body` words in sentence case | a word in small capitals | square, `rule` edge, `ui` caps |
+| Key, hover | `surface.hover`, edge turns `scale` | hairline underline | edge turns `text.dim` |
+| Key, active | accent (`now`) edge and words on a faint accent fill | `select` text plus square bullet | filled status square |
 | Key, disabled | `text.dim` at 50% | `text.dim` at 50% | `text.dim` at 50% |
 | Focus | 1 px `text` outline, 2 px offset | `select` underline | 1 px `text` outline |
-| Toggle | index mark on or off | square bullet on or off | filled or hollow square |
+| Toggle | switch: a square track; its block moves right and takes the accent when on | square bullet on or off | filled or hollow square |
+| Choice | segmented: options joined in one control; the chosen one in the accent with a bar along its foot; a list beneath the name when they do not fit | small capitals, the chosen underlined | square modules |
 | Readout | label, value, and its own small scale | label, dotted leader, value | label above, value, unit |
-| Field | `surface.inset`, chamfered | hairline underline only | `surface.inset`, square |
-| Slider | graduated scale with an index | graduated hairline | graduated track, square handle |
+| Field | `surface.inset`, square, `rule` edge; accent edge when typing | hairline underline only | `surface.inset`, square |
+| Slider | thin track filled with the accent up to the value, square handle, under its value's field | graduated hairline | graduated track, square handle |
 | List row | `rule` divider below | dotted leader | `rule` divider, fixed columns |
 | Tooltip | small plate, `body` `sm` | marginal note in italic | module with header |
 | Dialog | centred plate, one primary key | centred text block, one ruled key | module, one primary key |
+
+The settings panel (Alidade layout, in every colour theme): a title and
+a close icon; a search across every setting; tabs Sky, Profile and App,
+in the order of how often each is needed; within a tab, small capital
+captions over groups; one row per setting with its name on the left and
+its control on the right; for beginners, the help under each name. A
+dot left of a name marks a setting changed from its default; clicking
+it puts the default back.
 
 States are shown by shape as well as colour: on is filled, off is
 hollow, go is a filled square, caution a half-filled square, no-go a

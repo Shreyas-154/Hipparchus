@@ -8,6 +8,13 @@
 //! allocated, every read is in bounds, impossible values are refused, and
 //! nothing here panics on a bad file.
 
+mod constellations;
+
+pub use constellations::{
+    BOUNDARIES_FILE, CONSTELLATIONS_FILE, Constellation, DESIGNATIONS_FILE, Designation, parse_boundaries,
+    parse_constellations, parse_designations,
+};
+use sky_core::constellations::Boundaries;
 use sky_core::earth::ARCSEC;
 use sky_core::time::{EarthOrientation, EopDay};
 use sky_core::{Astrometry, Vec3};
@@ -16,7 +23,6 @@ use std::path::{Path, PathBuf};
 
 pub const STARS_FILE: &str = "stars.bin";
 pub const NAMES_FILE: &str = "star_names.tsv";
-pub const FIGURES_FILE: &str = "constellations.tsv";
 pub const EARTH_FILE: &str = "earth_orientation.tsv";
 
 const STAR_MAGIC: &[u8; 8] = b"HIPSTARS";
@@ -26,7 +32,7 @@ const RECORD_SIZE: usize = 40;
 /// Version 1 files hold at most a few million stars; anything larger is
 /// refused before it is read into memory.
 const MAX_STAR_FILE_BYTES: u64 = 512 * 1024 * 1024;
-/// Text files (names, figures) are small; cap them the same way.
+/// Text files (names, constellations) are small; cap them the same way.
 const MAX_TEXT_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
@@ -186,19 +192,16 @@ impl Star {
     }
 }
 
-/// One connected run of a constellation figure.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FigureLine {
-    pub abbr: String,
-    pub name: String,
-    pub hips: Vec<u32>,
-}
-
-/// All sky data the app uses. Names and figures are optional.
+/// All sky data the app uses. Only the stars are required.
 pub struct SkyData {
     pub catalog: StarCatalog,
     pub names: HashMap<u32, String>,
-    pub figures: Vec<FigureLine>,
+    /// The 88 constellations and their figures; empty if the file is missing.
+    pub constellations: Vec<Constellation>,
+    /// The IAU boundaries, if the file is present.
+    pub boundaries: Option<Boundaries>,
+    /// Bayer and Flamsteed designations by HIP number.
+    pub designations: HashMap<u32, Designation>,
     /// IERS leap seconds and Earth orientation; empty if the file is missing.
     pub earth: EarthOrientation,
     /// Problems with the optional files, worth telling the user about.
@@ -217,14 +220,26 @@ impl SkyData {
                 HashMap::new()
             }
         };
-        let figures = match read_optional(&dir.join(FIGURES_FILE)) {
-            Ok(Some(text)) => parse_figures(&text),
-            Ok(None) => Vec::new(),
+        let mut optional = |file: &str| match read_optional(&dir.join(file)) {
+            Ok(text) => text,
             Err(e) => {
                 warnings.push(e.to_string());
-                Vec::new()
+                None
             }
         };
+        let constellations_text = optional(CONSTELLATIONS_FILE);
+        let boundaries_text = optional(BOUNDARIES_FILE);
+        let designations = optional(DESIGNATIONS_FILE).map(|t| parse_designations(&t)).unwrap_or_default();
+        let constellations = constellations_text.map_or(Ok(Vec::new()), |t| parse_constellations(&t));
+        let constellations = constellations.unwrap_or_else(|e| {
+            warnings.push(format!("{}: {e}", dir.join(CONSTELLATIONS_FILE).display()));
+            Vec::new()
+        });
+        let boundaries = boundaries_text.and_then(|t| {
+            parse_boundaries(&t)
+                .map_err(|e| warnings.push(format!("{}: {e}", dir.join(BOUNDARIES_FILE).display())))
+                .ok()
+        });
         let earth = match read_optional(&dir.join(EARTH_FILE)) {
             Ok(Some(text)) => parse_earth_orientation(&text).unwrap_or_else(|e| {
                 warnings.push(format!("{}: {e}", dir.join(EARTH_FILE).display()));
@@ -242,12 +257,40 @@ impl SkyData {
                 EarthOrientation::default()
             }
         };
-        Ok(Self { catalog, names, figures, earth, warnings })
+        Ok(Self { catalog, names, constellations, boundaries, designations, earth, warnings })
     }
 
     /// Map from HIP number to index in `catalog.stars`.
     pub fn hip_index(&self) -> HashMap<u32, usize> {
         self.catalog.stars.iter().enumerate().map(|(i, s)| (s.hip, i)).collect()
+    }
+
+    /// The constellation called `query`: its abbreviation, name or genitive.
+    pub fn constellation(&self, query: &str) -> Option<&Constellation> {
+        self.constellations.iter().find(|c| c.is_called(query))
+    }
+
+    /// The constellation holding a direction (ICRS; a star's catalogue
+    /// place at the date), if the boundaries are loaded.
+    pub fn constellation_at(&self, icrs: Vec3) -> Option<&Constellation> {
+        let abbr = self.boundaries.as_ref()?.constellation_at(icrs);
+        self.constellations.iter().find(|c| c.abbr == abbr)
+    }
+
+    /// The star a Bayer or Flamsteed designation names, as an index into
+    /// `catalog.stars`: "α Ori", "alf Ori", "alpha Orionis", "58 Ori",
+    /// "α² CVn". Without a component number, the brightest component.
+    pub fn find_designated(&self, query: &str) -> Option<usize> {
+        let (word, rest) = query.trim().split_once(char::is_whitespace)?;
+        let abbr = &self.constellation(rest)?.abbr;
+        let hips: std::collections::HashSet<u32> = self
+            .designations
+            .iter()
+            .filter(|(_, d)| &d.constellation == abbr && d.is_called(word))
+            .map(|(&hip, _)| hip)
+            .collect();
+        // Stars are stored brightest first.
+        self.catalog.stars.iter().position(|s| hips.contains(&s.hip))
     }
 }
 
@@ -308,18 +351,6 @@ pub fn parse_earth_orientation(text: &str) -> Result<EarthOrientation, String> {
         eop.days.push(day);
     }
     Ok(eop)
-}
-
-pub fn parse_figures(text: &str) -> Vec<FigureLine> {
-    data_lines(text)
-        .filter_map(|l| {
-            let mut cols = l.split('\t');
-            let abbr = cols.next()?.trim().to_string();
-            let name = cols.next()?.trim().to_string();
-            let hips: Vec<u32> = cols.next()?.split_whitespace().filter_map(|h| h.parse().ok()).collect();
-            (hips.len() >= 2).then_some(FigureLine { abbr, name, hips })
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -403,9 +434,6 @@ mod tests {
     fn text_files() {
         let names = parse_names("# hip\tname\n32349\tSirius\n\n71683\tRigil Kentaurus\n");
         assert_eq!(names[&71683], "Rigil Kentaurus");
-        let figs = parse_figures("# x\nOri\tOrion\t1 2 3\nOri\tOrion\t4\n");
-        assert_eq!(figs.len(), 1);
-        assert_eq!(figs[0].hips, vec![1, 2, 3]);
     }
 
     /// Checks the real data when the pipeline has been run.
@@ -420,11 +448,50 @@ mod tests {
         assert_eq!(stars[0].hip, 32349, "Sirius should be first");
         assert!(stars.windows(2).all(|w| w[0].vmag <= w[1].vmag));
         assert_eq!(data.names.get(&32349).map(String::as_str), Some("Sirius"));
-        let index = data.hip_index();
-        assert!(data.figures.iter().all(|f| f.hips.iter().all(|h| index.contains_key(h))));
+        if !data.constellations.is_empty() {
+            check_constellations(&data);
+        }
         if !data.earth.days.is_empty() {
             check_leap_seconds_against_erfa(&data.earth);
         }
+    }
+
+    /// The 88 constellations: every figure star exists and lies inside its
+    /// constellation (but for the two traditionally shared stars), and
+    /// designations find the stars they name.
+    fn check_constellations(data: &SkyData) {
+        assert_eq!(data.constellations.len(), 88);
+        let index = data.hip_index();
+        let star = |hip: u32| &data.catalog.stars[index[&hip]];
+        for c in &data.constellations {
+            assert!(!c.lines.is_empty(), "{} has no figure", c.abbr);
+            assert!(c.lines.iter().flatten().all(|h| index.contains_key(h)), "{}: a star is missing", c.abbr);
+        }
+        if let Some(b) = &data.boundaries {
+            assert_eq!(b.abbreviations().len(), 88);
+            // Alpheratz closes the Square of Pegasus; Elnath, Auriga's pentagon.
+            let shared = [("Peg", 677), ("Aur", 25428)];
+            for c in &data.constellations {
+                for &hip in c.lines.iter().flatten() {
+                    let inside = b.constellation_at(Vec3::from_f32(star(hip).dir));
+                    assert!(
+                        inside == c.abbr || shared.contains(&(c.abbr.as_str(), hip)),
+                        "{} HIP {hip} in {inside}",
+                        c.abbr
+                    );
+                }
+            }
+            assert_eq!(data.constellation_at(Vec3::from_f32(star(27989).dir)).map(|c| c.name.as_str()), Some("Orion"));
+        }
+        let hip = |q: &str| data.find_designated(q).map(|i| data.catalog.stars[i].hip);
+        assert_eq!(hip("alf Ori"), Some(27989));
+        assert_eq!(hip("Alpha Orionis"), Some(27989));
+        assert_eq!(hip("58 Ori"), Some(27989));
+        assert_eq!(hip("α CVn"), Some(63125), "the brighter component of a double");
+        assert_eq!(hip("61 cyg"), Some(104214));
+        assert_eq!(hip("zet Xyz"), None);
+        assert_eq!(data.designations[&27989].short().as_deref(), Some("α Ori"));
+        assert!(data.constellation("bootes").is_some());
     }
 
     /// The IERS leap-second table in the data agrees with ERFA.

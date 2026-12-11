@@ -48,6 +48,10 @@ cargo test --workspace
   needs a licence compatible with GPL-3.0 and an entry in
   [THIRD_PARTY.md](THIRD_PARTY.md).
 - **Copy**: short, plain and specific, as in DESIGN.md section 9.
+- **Settings**: a new setting is one declaration in
+  `crates/sky-ui/src/settings.rs` (key, label, help, kind, range). The
+  panel, the files and `docs/settings.md` follow from it; regenerate the
+  page with `HIPPARCHUS_BLESS=1 cargo test -p sky-ui reference_is_current`.
 - **Comments** explain why, not what.
 - **File header**: every source file starts with
 

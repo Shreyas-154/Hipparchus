@@ -20,6 +20,7 @@ libfuzzer-sys = "0.4"
 sky-catalog = { path = "../crates/sky-catalog" }
 sky-core = { path = "../crates/sky-core" }
 sky-ephem = { path = "../crates/sky-ephem" }
+sky-ui = { path = "../crates/sky-ui" }
 
 [[bin]]
 name = "star_file"
@@ -31,6 +32,13 @@ bench = false
 [[bin]]
 name = "text_files"
 path = "fuzz_targets/text_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "settings_files"
+path = "fuzz_targets/settings_files.rs"
 test = false
 doc = false
 bench = false

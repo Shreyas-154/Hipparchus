@@ -21,15 +21,21 @@ Direct dependencies:
 | pollster | 1.0.3 | MIT OR Apache-2.0 | waits on wgpu's async setup calls |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | safe casts of GPU structs to bytes |
 | fontdue | 0.9.5 | MIT OR Apache-2.0 OR Zlib | rasterises label glyphs |
-| png | 0.18.1 | MIT OR Apache-2.0 | writes screenshots |
-| serde | 1.0.229 | MIT OR Apache-2.0 | settings files |
-| toml | 1.2.3 | MIT OR Apache-2.0 | settings files |
+| png | 0.18.1 | MIT OR Apache-2.0 | writes screenshots, reads the logo |
+| egui | 0.38.0 | MIT OR Apache-2.0 | the interface's widgets and layout (no bundled fonts) |
+| egui-winit | 0.38.0 | MIT OR Apache-2.0 | keyboard, mouse, clipboard and text input into egui |
+| jiff | 1.1.1 | Unlicense OR MIT | time zones and their daylight-saving rules |
+| windows | 0.62.2 | MIT OR Apache-2.0 | Windows' location service, for Find my location (Windows builds only) |
+| toml_edit | 0.25.21 | MIT OR Apache-2.0 | reads and writes the settings files, keeping comments |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | error types in library crates |
 | anyhow | 1.0.105 | MIT OR Apache-2.0 | error reporting in the app |
 
-With their own dependencies, the Windows build uses 123 third-party crates.
-Every one is under MIT, Apache-2.0, Zlib, BSD-2-Clause, ISC, 0BSD,
-Unicode-3.0 or a choice that includes one of these. The full list with
+With their own dependencies, the Windows build uses 150 third-party
+crates. Every one is under MIT, Apache-2.0, Zlib, BSD-2-Clause,
+BSD-3-Clause, ISC, 0BSD, Unicode-3.0 or BSL-1.0 (clipboard-win and
+error-code, for copy and paste on Windows), or a choice that includes one
+of these. egui's own wgpu painter is not used: the app draws egui's output
+itself, so its wgpu version is never held back. The full list with
 licence texts is generated for each release with `cargo about` and shipped
 in the installer.
 
@@ -42,28 +48,38 @@ reference values for the accuracy tests are generated with pyerfa
 (BSD-3-Clause, the Python interface to ERFA) and NumPy (BSD-3-Clause),
 and fetched from JPL Horizons (NASA JPL, public) for the Sun, Moon and
 planets. `tests/golden/de440_excerpt.bsp` holds a few records of DE440 so
-the tests run offline.
+the tests run offline. The figure charts
+(`tools/pipeline/figure_chart.py`, for checking constellation figures by
+eye) use Pillow (MIT-CMU). `tools/pipeline/fonts.py`, which makes the
+bundled font files, uses fontTools (MIT).
 DuckDB (MIT), Polars (MIT) and PyArrow (Apache-2.0) are added with the
 Gaia tiling step.
 
 ## Fonts
 
-Bundled from v0.1 in `assets/fonts/`, each with its licence file:
+In `assets/fonts/`, each with its licence file (`OFL-*.txt`), made from
+the Google Fonts repository by `tools/pipeline/fonts.py`, which checks
+each source file against a pinned SHA-256:
 
-| Font | Designer | Licence | Used by |
-|---|---|---|---|
-| Marcellus SC | Astigmatic | SIL Open Font License 1.1 | Alidade theme |
-| Archivo | Omnibus-Type | SIL Open Font License 1.1 | Alidade theme |
-| Alegreya, Alegreya Sans, Alegreya Sans SC | Huerta Tipográfica | SIL Open Font License 1.1 | Plate theme |
-| B612, B612 Mono | Airbus, Intactile DESIGN | SIL Open Font License 1.1 | Console theme |
+| Font | Designer | Licence | Used by | File |
+|---|---|---|---|---|
+| Marcellus SC | Astigmatic | SIL Open Font License 1.1, Reserved Font Name "Marcellus" | Alidade: nameplates, titles | unmodified |
+| Archivo | Omnibus-Type | SIL Open Font License 1.1 | Alidade: keys, labels, numbers, text, names on the sky | fixed cuts of the variable font at 80% and 100% width, regular weight; the 80% cut has tabular figures by default |
+| Noto Sans | the Noto Project Authors | SIL Open Font License 1.1 | Greek letters and superscript digits in designations | an 80% width cut holding only those |
 
-The current development build reads Segoe UI from Windows for labels; it
-is not redistributed.
+The modified cuts are renamed ("Archivo80 Hipparchus" and so on) and stay
+under the OFL. Marcellus reserves its name, so it is never modified.
+
+For the later themes: Alegreya, Alegreya Sans and Alegreya Sans SC
+(Huerta Tipográfica) for Plate, and B612 and B612 Mono (Airbus, Intactile
+DESIGN) for Console, all under the SIL Open Font License 1.1.
 
 ## Data
 
-Downloaded and converted by the pipeline; not stored in this repository.
-Built data packs carry these credits in their `manifest.json`.
+Downloaded and converted by the pipeline; not stored in this repository,
+except `tests/golden/boundaries.tsv`, the pipeline's boundary file kept
+for the tests. Built data packs carry these credits in their
+`manifest.json`.
 
 | Data | Source | Licence or terms | Status |
 |---|---|---|---|
@@ -71,7 +87,8 @@ Built data packs carry these credits in their `manifest.json`.
 | IAU Catalog of Star Names | IAU Working Group on Star Names | CC BY 4.0 | in use |
 | Tycho-2 | Høg and others 2000, via CDS VizieR (I/259) | free use with credit | planned |
 | Gaia DR3 | ESA/Gaia/DPAC | credit required; licence to be confirmed before packs ship | planned |
-| IAU constellation boundaries | Davenhall and Leggett 1989, via CDS VizieR (VI/49) | free use with credit | planned |
+| IAU constellation boundaries (Delporte 1930) | Roman 1987, via CDS VizieR (VI/42); checked against Davenhall and Leggett 1989 (VI/49) | free use with credit | in use |
+| Bayer and Flamsteed designations | Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index, via CDS VizieR (IV/27A) | free use with credit | in use |
 | OpenNGC | Mattia Verga | CC BY-SA 4.0 | planned |
 | DE440 (`de440s.bsp`, 1849 to 2150) | NASA Jet Propulsion Laboratory; Park, Folkner, Williams and Boggs 2021 | US government work, public | in use |
 | DE441 (13,200 BC to AD 17,191) | NASA Jet Propulsion Laboratory | US government work, public | planned |
@@ -98,8 +115,10 @@ Fetched by the app only when the user asks, and not redistributed:
 ## Constellation figures
 
 Hipparchus ships its own constellation figures, made for this project and
-licensed like the code. No figures, textures or sky-culture data from
-Stellarium or any other project are used.
+licensed like the code: `data/constellations.tsv`, drawn by the rules in
+[docs/constellations.md](docs/constellations.md). The constellation names,
+genitives and abbreviations are the IAU's. No figures, textures or
+sky-culture data from Stellarium or any other project are used.
 
 ## Logo
 

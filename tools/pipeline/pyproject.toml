@@ -16,3 +16,6 @@ dependencies = []
 # For tools/pipeline/golden.py, which writes the reference values in
 # tests/golden/ from ERFA.
 golden = ["pyerfa>=2.0"]
+# For tools/pipeline/figure_chart.py, which draws constellation figures
+# for checking by eye.
+charts = ["pillow>=11"]
