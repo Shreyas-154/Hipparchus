@@ -159,8 +159,8 @@ every star.
 
 - Done: accurate stars, the Sun, Moon and planets, the physical day and
   twilight sky, all 88 constellations, 12,000 deep-sky objects, settings and
-  profile, finding your location.
-- Next: background music; a search box and an object panel; "what's up
+  profile, finding your location, background music.
+- Next: a search box and an object panel; "what's up
   tonight" from your location; a night timeline from sunset to sunrise;
   offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
   the Milky Way; red night mode; the installer and portable zip.
@@ -340,6 +340,7 @@ Hipparchus stands on the work of many people and institutions:
   the JPL Small-Body Database.
 - **Earth**: IERS Earth orientation data; GeoNames; Copernicus DEM and SRTM
   terrain; VIIRS night lights.
+- **Music**: the background loop is made by Shreyas for Hipparchus.
 - **Fonts**: Marcellus SC, Archivo and Noto Sans, under the SIL Open Font
   License.
 - **Software**: the Rust ecosystem, wgpu, winit, egui and jiff, among others.

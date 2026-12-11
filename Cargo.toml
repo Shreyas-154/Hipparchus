@@ -59,6 +59,9 @@ jiff = "1.1.1"
 # Windows' location service, to find where the computer is when asked.
 # The same version the graphics stack already uses.
 windows = { version = "0.62.2", features = ["Devices_Geolocation", "Foundation"] }
+# Plays the background music: playback only, and the pure-Rust lewton
+# decoder for Ogg Vorbis (MIT or Apache) rather than the default decoders.
+rodio = { version = "0.23.0", default-features = false, features = ["playback", "lewton"] }
 # Rasterises label glyphs from a font file; pure Rust.
 fontdue = "0.9.5"
 # Error types in libraries, and error reporting in the binary.

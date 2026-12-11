@@ -7,6 +7,7 @@
 use crate::headless;
 use crate::interface::Interface;
 use crate::location::{self, Locator};
+use crate::music::Music;
 use crate::painter::{Painter, Target, ui_format};
 use crate::state::{Sky, ViewState, site, title};
 use anyhow::{Context, Result, anyhow};
@@ -66,6 +67,9 @@ pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf,
         next_idle_redraw: Instant::now(),
         ui_repaint: None,
         locator: Locator::default(),
+        music: Music::new(),
+        minimised: false,
+        occluded: false,
     };
     event_loop.run_app(&mut app).context("window system error")?;
     app.save_now();
@@ -126,6 +130,11 @@ struct App {
     ui_repaint: Option<Instant>,
     /// Asks Windows where the computer is, when the user wants that.
     locator: Locator,
+    /// The background music, kept in step with the settings each frame.
+    music: Music,
+    /// The window is minimised (zero size) or hidden from view.
+    minimised: bool,
+    occluded: bool,
 }
 
 impl App {
@@ -428,6 +437,8 @@ impl App {
             self.files.due = Some(Instant::now());
         }
         self.take_location();
+        let sound = &self.view.settings.sound;
+        self.music.update(sound.music, sound.volume, self.minimised || self.occluded);
         if actions.use_current_view {
             let c = self.view.camera;
             self.view.settings.view = StartView {
@@ -535,6 +546,15 @@ impl ApplicationHandler for App {
             }
             WindowEvent::Resized(size) => {
                 self.resize(size.width, size.height);
+                self.minimised = size.width == 0 || size.height == 0;
+                let sound = &self.view.settings.sound;
+                self.music.update(sound.music, sound.volume, self.minimised || self.occluded);
+                self.request_redraw();
+            }
+            WindowEvent::Occluded(hidden) => {
+                self.occluded = hidden;
+                let sound = &self.view.settings.sound;
+                self.music.update(sound.music, sound.volume, self.minimised || self.occluded);
                 self.request_redraw();
             }
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),

@@ -12,6 +12,12 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Background music: a quiet loop made for Hipparchus, built into the
+  program. It plays from start-up at the Volume setting, fading in over
+  four seconds; the Music setting and the M key pause and resume it, and
+  it pauses while the window is minimised. The sound device is opened
+  only when music is wanted, and without one the app carries on silently.
+  Windows only for now.
 - Galaxies, star clusters and nebulae: 12,162 objects from OpenNGC
   (Mattia Verga and contributors, CC BY-SA 4.0), pinned to a release and
   checked against checksums, including all 110 Messier objects. Drawn as

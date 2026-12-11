@@ -26,6 +26,7 @@ Direct dependencies:
 | egui-winit | 0.38.0 | MIT OR Apache-2.0 | keyboard, mouse, clipboard and text input into egui |
 | jiff | 1.1.1 | Unlicense OR MIT | time zones and their daylight-saving rules |
 | windows | 0.62.2 | MIT OR Apache-2.0 | Windows' location service, for Find my location (Windows builds only) |
+| rodio | 0.23.0 | MIT OR Apache-2.0 | plays the background music, with the lewton Ogg Vorbis decoder (Windows builds only for now) |
 | toml_edit | 0.25.21 | MIT OR Apache-2.0 | reads and writes the settings files, keeping comments |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | error types in library crates |
 | anyhow | 1.0.105 | MIT OR Apache-2.0 | error reporting in the app |
@@ -125,3 +126,10 @@ sky-culture data from Stellarium or any other project are used.
 The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas.
 Terms for reusing the logo outside the project are to be set by the
 author.
+
+## Music
+
+The background music, `assets/audio/hipparchus-ambient-loop.ogg` (a
+64-second loop, Ogg Vorbis), was made by Shreyas for Hipparchus and is
+built into the program. Terms for reusing it outside the project are to
+be set by the author.

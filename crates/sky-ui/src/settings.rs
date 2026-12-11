@@ -783,7 +783,8 @@ pub static SPECS: &[Spec] = &[
         choice Units, profile.formats.units),
     // config.toml: sound and the interface
     spec!(Sound."music", "Music",
-        "Background music while you look at the sky. Key M turns it off and on.",
+        "A quiet loop made for Hipparchus, played while you look at the sky. It pauses while \
+         the window is minimised. Key M turns it off and on.",
         Kind::Toggle, bool sound.music),
     spec!(Sound."volume", "Volume",
         "How loud the music plays. A fraction from 0 to 1 in the file.",
