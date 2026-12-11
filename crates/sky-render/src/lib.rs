@@ -15,6 +15,7 @@ pub mod camera;
 pub mod labels;
 mod renderer;
 pub mod scene;
+mod surfaces;
 
 pub use camera::{Camera, Projector};
 pub use labels::GlyphInstance;

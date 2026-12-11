@@ -9,8 +9,9 @@
 use crate::atmosphere::{SkyGpu, SkyLighting};
 use crate::labels::{GlyphInstance, LabelSet};
 use crate::scene::{FrameUniforms, Scene, SkyLight, build_uniforms};
+use crate::surfaces::Surfaces;
 use bytemuck::{Pod, Zeroable};
-use sky_catalog::{SkyData, Symbol};
+use sky_catalog::{SkyData, SurfaceMaps, Symbol};
 use sky_core::Body;
 use sky_core::color::bv_to_rgb;
 use sky_core::scattering::SUNLIGHT;
@@ -88,6 +89,16 @@ struct BodyInstance {
     /// Fades the whole disc in as it grows, so a small one never darkens
     /// the bright point drawn beneath it.
     opacity: f32,
+    /// The axes of the body's map in the local frame (its prime meridian,
+    /// 90° east and its north pole), with its polar radius over its
+    /// equatorial one, whether it has rings (1) and its map's scale
+    /// (1 / mean luminance, 0 without a map).
+    axis_x: [f32; 3],
+    polar: f32,
+    axis_y: [f32; 3],
+    rings: f32,
+    axis_z: [f32; 3],
+    map_scale: f32,
 }
 
 /// Room for every body in the sky.
@@ -101,7 +112,9 @@ pub struct DrawList {
     /// Draw the deep-sky objects at all.
     deep_sky: bool,
     glyphs: Vec<GlyphInstance>,
+    /// Farthest first, so a nearer body covers a farther one.
     discs: Vec<BodyInstance>,
+    disc_bodies: Vec<Body>,
     points: Vec<StarInstance>,
 }
 
@@ -154,6 +167,8 @@ pub struct Renderer {
     deepsky_count: u32,
     figures_pipeline: wgpu::RenderPipeline,
     bodies_pipeline: wgpu::RenderPipeline,
+    /// The maps of the Moon and planets, and Saturn's rings.
+    surfaces: Surfaces,
     stars: wgpu::Buffer,
     /// Rewritten each frame: planets too small for a disc, drawn as stars,
     /// and the discs of the rest.
@@ -169,12 +184,14 @@ pub struct Renderer {
 
 impl Renderer {
     /// `pixel_ratio` sets the size labels are rasterised at, and
-    /// `label_font` (a TrueType or OpenType file) their typeface.
+    /// `label_font` (a TrueType or OpenType file) their typeface. `maps`
+    /// are the surfaces of the Moon and planets that have them.
     pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         format: wgpu::TextureFormat,
         data: &SkyData,
+        maps: &SurfaceMaps,
         pixel_ratio: f64,
         label_font: &[u8],
     ) -> Self {
@@ -229,16 +246,24 @@ impl Renderer {
             },
             alpha: wgpu::BlendComponent::OVER,
         };
-        let make = |label: &str,
-                    module: &wgpu::ShaderModule,
-                    vs: &str,
-                    fs: &str,
-                    buffers: &[Option<wgpu::VertexBufferLayout>],
-                    topology: wgpu::PrimitiveTopology,
-                    blend: Option<wgpu::BlendState>| {
+        let surfaces = Surfaces::new(device, queue, maps);
+        // The discs add group 2: each body's map and the ring profile.
+        let bodies_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("bodies"),
+            bind_group_layouts: &[Some(&layout), Some(&sky_gpu.layout), Some(&surfaces.layout)],
+            immediate_size: 0,
+        });
+        let make_with = |pipeline_layout: &wgpu::PipelineLayout,
+                         label: &str,
+                         module: &wgpu::ShaderModule,
+                         vs: &str,
+                         fs: &str,
+                         buffers: &[Option<wgpu::VertexBufferLayout>],
+                         topology: wgpu::PrimitiveTopology,
+                         blend: Option<wgpu::BlendState>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
-                layout: Some(&pipeline_layout),
+                layout: Some(pipeline_layout),
                 vertex: wgpu::VertexState {
                     module,
                     entry_point: Some(vs),
@@ -258,6 +283,15 @@ impl Renderer {
                 cache: None,
             })
         };
+        let make = |label: &str,
+                    module: &wgpu::ShaderModule,
+                    vs: &str,
+                    fs: &str,
+                    buffers: &[Option<wgpu::VertexBufferLayout>],
+                    topology: wgpu::PrimitiveTopology,
+                    blend: Option<wgpu::BlendState>| {
+            make_with(&pipeline_layout, label, module, vs, fs, buffers, topology, blend)
+        };
 
         let star_attrs = wgpu::vertex_attr_array![
             0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Unorm8x4
@@ -267,7 +301,8 @@ impl Renderer {
             6 => Float32
         ];
         let body_attrs = wgpu::vertex_attr_array![
-            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32
+            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32,
+            6 => Float32x3, 7 => Float32, 8 => Float32x3, 9 => Float32, 10 => Float32x3, 11 => Float32
         ];
         let deepsky_attrs = wgpu::vertex_attr_array![
             0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Uint32
@@ -311,7 +346,8 @@ impl Renderer {
             Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         );
 
-        let bodies_pipeline = make(
+        let bodies_pipeline = make_with(
+            &bodies_layout,
             "bodies",
             &bodies_sh,
             "vs_body",
@@ -431,6 +467,7 @@ impl Renderer {
             deepsky_count: deepsky_data.len() as u32,
             figures_pipeline,
             bodies_pipeline,
+            surfaces,
             stars,
             body_points,
             body_discs,
@@ -561,13 +598,15 @@ impl Renderer {
         let light = self.lighting.light(scene, f64::from(size.0.max(1)) / f64::from(size.1.max(1)));
         let sky = |enu| self.lighting.sky_luminance(enu);
         let glyphs = self.labels.as_ref().map_or_else(Vec::new, |l| l.set.frame_glyphs(scene, size, &sky));
-        let (discs, points) = body_instances(scene, size, pixel_ratio, &light, &self.lighting);
+        let (bodies, points) = body_instances(scene, size, pixel_ratio, &light, &self.lighting, &self.surfaces);
+        let (disc_bodies, discs) = bodies.into_iter().unzip();
         DrawList {
             uniforms: build_uniforms(scene, size, pixel_ratio, &light),
             stars: scene.toggles.stars,
             deep_sky: scene.toggles.deep_sky,
             glyphs,
             discs,
+            disc_bodies,
             points,
         }
     }
@@ -641,11 +680,15 @@ impl Renderer {
             pass.draw(0..4, 0..self.deepsky_count);
         }
 
-        // Discs after the stars, so the Moon hides the stars behind it.
+        // Discs after the stars, so the Moon hides the stars behind it; one
+        // at a time, each with its own map, farthest first.
         if !discs.is_empty() {
             pass.set_pipeline(&self.bodies_pipeline);
             pass.set_vertex_buffer(0, self.body_discs.slice(..));
-            pass.draw(0..4, 0..discs.len() as u32);
+            for (i, body) in list.disc_bodies.iter().take(discs.len()).enumerate() {
+                pass.set_bind_group(2, self.surfaces.group(*body), &[]);
+                pass.draw(0..4, i as u32..i as u32 + 1);
+            }
         }
 
         pass.set_pipeline(&self.overlay);
@@ -679,10 +722,14 @@ fn body_instances(
     pixel_ratio: f64,
     light: &SkyLight,
     lighting: &SkyLighting,
-) -> (Vec<BodyInstance>, Vec<StarInstance>) {
+    surfaces: &Surfaces,
+) -> (Vec<(Body, BodyInstance)>, Vec<StarInstance>) {
     let proj = scene.projector(size);
     let (mut discs, mut points) = (Vec::new(), Vec::new());
-    for v in scene.bodies.iter().filter(|v| scene.shows(v.body())) {
+    let mut shown: Vec<&sky_ephem::BodyView> = scene.bodies.iter().filter(|v| scene.shows(v.body())).collect();
+    // Farthest first, so nearer discs are drawn over farther ones.
+    shown.sort_by(|a, b| b.sighting.distance().total_cmp(&a.sighting.distance()));
+    for v in shown {
         let body = v.body();
         let rgb = tint(body);
         let disc_px = proj.angle_to_pixels(v.observed, v.angular_radius) / pixel_ratio;
@@ -714,20 +761,41 @@ fn body_instances(
             // magnitude) spread over the lit part of its disc, then dimmed
             // and reddened by the air on the way down.
             let per_area = crate::atmosphere::surface_luminance(v);
-            let colour = if body == Body::Sun { SUNLIGHT } else { rgb.map(f64::from) };
+            let map_scale = surfaces.scale(body);
+            // A map brings its own colour; the luminance is then neutral.
+            let colour = match body {
+                Body::Sun => SUNLIGHT,
+                _ if map_scale > 0.0 => [1.0; 3],
+                _ => rgb.map(f64::from),
+            };
+            // The map's axes as the body was turned when its light left.
+            let frame = scene.frame;
+            let when = frame.times.tdb - v.sighting.distance() / sky_core::astrometry::C_AU_PER_DAY;
+            let axes = sky_ephem::map_orientation(body, when)
+                .map(|o| [o.x, o.y, o.z].map(|a| (frame.icrs_to_enu * a).to_f32()))
+                .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
             let through = if scene.toggles.atmosphere {
                 lighting.transmittance_seen(light.radius_km, v.topocentric.z)
             } else {
                 [1.0; 3]
             };
-            discs.push(BodyInstance {
-                center: v.topocentric.to_f32(),
-                radius: v.angular_radius as f32,
-                toward_sun: v.toward_sun.to_f32(),
-                kind,
-                luminance: std::array::from_fn(|c| (colour[c] * per_area * through[c]) as f32),
-                opacity: opacity as f32,
-            });
+            discs.push((
+                body,
+                BodyInstance {
+                    center: v.topocentric.to_f32(),
+                    radius: v.angular_radius as f32,
+                    toward_sun: v.toward_sun.to_f32(),
+                    kind,
+                    luminance: std::array::from_fn(|c| (colour[c] * per_area * through[c]) as f32),
+                    opacity: opacity as f32,
+                    axis_x: axes[0],
+                    polar: sky_ephem::polar_ratio(body) as f32,
+                    axis_y: axes[1],
+                    rings: if body == Body::Saturn { 1.0 } else { 0.0 },
+                    axis_z: axes[2],
+                    map_scale,
+                },
+            ));
         }
     }
     (discs, points)

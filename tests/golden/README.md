@@ -27,6 +27,7 @@ tolerance the tests apply.
 | `observed_places.tsv` | ERFA (`atco13`; `apco13` with `atciq`): where eight stars are seen from five observatories on five dates, without air and through it, and their apparent places of date | `sky-core` (`tests/apparent_places.rs`), within 0.05″, and 0.25″ refracted from 15° up |
 | `earth_orbit.tsv` | ERFA (`epv00`): the Earth's position and velocity, 1600 to 2400 | `sky-core` (`tests/apparent_places.rs`), within 2 × 10⁻⁴ AU and 35 m/s |
 | `sun_moon_planets.tsv` | JPL Horizons: nine bodies from four observatories on five dates, 1987 to 2026 | `sky-ephem` (`tests/horizons.rs`): positions within 0.1″ after the 53 mas equinox offset, distances, phases, sizes and magnitudes |
+| `orientation.tsv` | JPL Horizons: the sub-observer and sub-solar points and north-pole position angle of the Moon and seven planets, from two observatories on five dates (IAU 2015 rotation models) | `sky-ephem` (`tests/horizons.rs`): within 0.02° (Mercury's 0.01° libration is left out), pole angles within 0.005° |
 | `boundaries.tsv` | `tools/pipeline/skydata.py build`: the IAU boundaries from Roman 1987 (CDS VI/42), as zones and the arcs between constellations, equinox B1875 | `sky-catalog` (`constellations::tests::golden_boundaries`): Roman's eight worked examples, and every arc separates the two constellations it names |
 | `de440_excerpt.bsp` | DE440: the 122 Chebyshev records around the test dates, as a valid SPK file | the `sky-ephem` tests, and the seed for fuzzing the SPK reader |
 

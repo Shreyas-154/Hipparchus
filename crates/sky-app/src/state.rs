@@ -7,7 +7,7 @@
 
 use crate::aim::{self, Glide};
 use anyhow::{Result, anyhow, bail};
-use sky_catalog::{DeepSky, Found, SearchIndex, SkyData, Star};
+use sky_catalog::{DeepSky, Found, SearchIndex, SkyData, Star, SurfaceMaps};
 use sky_core::astrometry::AU_KM;
 use sky_core::earth::ARCSEC;
 use sky_core::frames::altaz_from_enu;
@@ -34,6 +34,8 @@ pub struct Sky {
     pub ephemeris: Option<Spk>,
     /// Every name in the data, for the search box and `--look`.
     pub index: SearchIndex,
+    /// The surfaces of the Moon and planets that have maps.
+    pub maps: SurfaceMaps,
     /// Each constellation's figure: the middle of its stars (ICRS) and
     /// how far its farthest star is from there, radians. None for a
     /// constellation without a figure.
@@ -52,13 +54,17 @@ impl Sky {
                 None
             }
         };
-        Ok(Self::new(data, ephemeris))
+        let (maps, problems) = sky_catalog::load_maps(dir);
+        data.warnings.extend(problems);
+        let mut sky = Self::new(data, ephemeris);
+        sky.maps = maps;
+        Ok(sky)
     }
 
     pub fn new(data: SkyData, ephemeris: Option<Spk>) -> Self {
         let index = SearchIndex::new(&data);
         let figures = figures(&data);
-        Self { data, ephemeris, index, figures }
+        Self { data, ephemeris, index, maps: SurfaceMaps::new(), figures }
     }
 
     pub fn ephemeris(&self) -> Option<&dyn Ephemeris> {

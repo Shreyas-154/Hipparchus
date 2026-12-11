@@ -11,9 +11,11 @@
 //! asteroids from orbital elements come later.
 
 pub mod physical;
+pub mod rotation;
 pub mod spk;
 pub mod view;
 
+pub use rotation::{Orientation, map_orientation, orientation, polar_ratio};
 pub use spk::{Spk, SpkError};
 pub use view::{BodyView, solar_system, view};
 

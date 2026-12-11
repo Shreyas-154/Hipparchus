@@ -1,0 +1,271 @@
+# Copyright (C) 2026 Shreyas
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Surface maps of the Moon and planets, for drawing their discs up close.
+
+Every map is written the same way, whatever its source: simple cylindrical
+(equirectangular), planetocentric latitude from +90° at the top row to
+-90° at the bottom, east longitude increasing to the right from -180° at
+the left edge (0° in the middle), as an 8-bit sRGB PNG twice as wide as it
+is tall. Resizing is done in linear light, so fine detail averages to the
+right brightness.
+
+Sources (all free to use and redistribute; credits go in THIRD_PARTY.md):
+
+- Moon: LRO LROC WAC colour, from the CGI Moon Kit of NASA's Scientific
+  Visualization Studio (public domain).
+- Mars: the Viking MDIM 2.1 colorized global mosaic, NASA/JPL/USGS
+  Astrogeology (public domain). The source is a single 12.7 GB image stored
+  row by row; only the rows needed are read, by HTTP range requests.
+- Jupiter: Cassini's map of December 2000, PIA07782, NASA/JPL/Space Science
+  Institute (public domain). Its longitudes are System III west of that
+  date; the clouds have drifted since, so the map is centred on the Great
+  Red Spot and the app turns it with System II, placing the spot at its
+  current longitude.
+- Saturn: the globe from Solar System Scope (INOVE), based on NASA imagery,
+  CC BY 4.0. Its banding does not depend on longitude. The rings are not a
+  picture: the app builds them from published radii and optical depths.
+
+Requires Pillow and numpy (the `maps` extra in pyproject.toml).
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import hashlib
+import http.client
+import struct
+import threading
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    url: str
+    sha256: str
+    width: int
+    credit: str
+    licence: str
+
+
+MOON = Source(
+    name="moon",
+    url="https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_4k.tif",
+    sha256="918649a7f8ed2f1329b2cd95bb0d25483befdcb60ae1a66db681a637cc21344f",
+    width=4096,
+    credit="NASA's Scientific Visualization Studio, CGI Moon Kit (LRO LROC WAC colour)",
+    licence="public domain (NASA)",
+)
+JUPITER = Source(
+    name="jupiter",
+    url="https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia07/pia07782/PIA07782.tif",
+    sha256="f92ffc7a2fa0235c47ec8f1f168dd36bffeb6acc318292b237878a00a48cf7d9",
+    width=2048,
+    credit="NASA/JPL/Space Science Institute (Cassini, PIA07782)",
+    licence="public domain (NASA)",
+)
+SATURN = Source(
+    name="saturn",
+    url="https://www.solarsystemscope.com/textures/download/2k_saturn.jpg",
+    sha256="54a900ca9bf7ab62e70f862852759abdf342e6d6436a95a2fe9ebdb6bcd3bbac",
+    width=2048,
+    credit="Solar System Scope (INOVE), based on NASA imagery",
+    licence="CC BY 4.0",
+)
+WHOLE = [MOON, JUPITER, SATURN]
+
+MARS_URL = "https://planetarymaps.usgs.gov/mosaic/Mars_Viking_MDIM21_ClrMosaic_global_232m.tif"
+MARS_BYTES = 12_742_411_029
+MARS_SIZE = (92_160, 46_080)
+MARS_WIDTH = 2048
+MARS_CREDIT = "NASA/JPL/USGS Astrogeology Science Center (Viking MDIM 2.1 colorized global mosaic)"
+# Source rows read for each output row, spread through its band.
+MARS_ROWS_PER_BAND = 2
+# The sampled map, as written by this module from the source above.
+MARS_SHA256 = "639864d760592807f6e9982e609a5aaa014667fdf0394bbe94800d4fd462fb01"
+
+# Jupiter's Great Red Spot in the Cassini map: near 22° S, and (System III
+# west) near 50° in December 2000. Found in the image, then checked.
+GRS_LATITUDE = -22.0
+GRS_EXPECTED_WEST = (35.0, 65.0)
+
+
+def to_linear(srgb):
+    import numpy as np
+    c = srgb.astype(np.float32) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(linear):
+    import numpy as np
+    c = np.clip(linear, 0.0, 1.0)
+    s = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1.0 / 2.4) - 0.055)
+    return (s * 255.0 + 0.5).astype(np.uint8)
+
+
+def resize_linear(rgb, width: int):
+    """An RGB uint8 array resized to `width` x `width / 2`, in linear light."""
+    import numpy as np
+    from PIL import Image
+    lin = to_linear(rgb)
+    size = (width, width // 2)
+    channels = [np.asarray(Image.fromarray(lin[..., k], mode="F").resize(size, Image.Resampling.LANCZOS))
+                for k in range(3)]
+    return to_srgb(np.stack(channels, axis=-1))
+
+
+def great_red_spot_west(rgb) -> float:
+    """The System III west longitude of the Great Red Spot in the Cassini
+    map, whose west longitude runs from 180° at the left edge through 0° in
+    the middle: the reddest place in a band around 22° S."""
+    import numpy as np
+    h, w, _ = rgb.shape
+    row = int(round((90.0 - GRS_LATITUDE) / 180.0 * h))
+    band = rgb[row - h // 60: row + h // 60].astype(np.float32)
+    red = (band[..., 0] - band[..., 2]).mean(axis=0)
+    # Smooth over the spot's width (about 12° of longitude).
+    k = max(3, w // 30)
+    smooth = np.convolve(np.concatenate([red[-k:], red, red[:k]]), np.ones(k) / k, mode="same")[k:-k]
+    x = int(np.argmax(smooth))
+    east = (x + 0.5) / w * 360.0 - 180.0
+    return (-east) % 360.0
+
+
+def jupiter_centred(rgb):
+    """The Cassini map turned so the Great Red Spot is at the middle."""
+    import numpy as np
+    west = great_red_spot_west(rgb)
+    if not GRS_EXPECTED_WEST[0] <= west <= GRS_EXPECTED_WEST[1]:
+        raise SystemExit(f"Jupiter map: the Great Red Spot was found at {west:.1f}° W, not near 50° W; "
+                         "has the source changed?")
+    east = -west
+    w = rgb.shape[1]
+    shift = int(round(-east / 360.0 * w))
+    return np.roll(rgb, shift, axis=1), west
+
+
+# --- Mars, read in part --------------------------------------------------
+
+class RangeReader:
+    """Byte ranges of one large file over HTTPS, one connection per thread."""
+
+    def __init__(self, url: str, user_agent: str):
+        # Follow the redirect once, then talk to the final host directly.
+        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": user_agent})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            self.url = resp.geturl()
+            self.length = int(resp.headers["Content-Length"])
+        parts = urllib.parse.urlsplit(self.url)
+        self.host, self.path = parts.netloc, parts.path + (f"?{parts.query}" if parts.query else "")
+        self.user_agent = user_agent
+        self.local = threading.local()
+
+    def read(self, start: int, n: int) -> bytes:
+        for attempt in range(4):
+            conn = getattr(self.local, "conn", None)
+            if conn is None:
+                conn = self.local.conn = http.client.HTTPSConnection(self.host, timeout=120)
+            try:
+                conn.request("GET", self.path, headers={"Range": f"bytes={start}-{start + n - 1}",
+                                                        "User-Agent": self.user_agent})
+                resp = conn.getresponse()
+                data = resp.read()
+                if resp.status != 206 or len(data) != n:
+                    raise OSError(f"HTTP {resp.status}, {len(data)} bytes for {n}")
+                return data
+            except (OSError, http.client.HTTPException):
+                conn.close()
+                self.local.conn = None
+                if attempt == 3:
+                    raise
+        raise AssertionError("unreachable")
+
+
+def bigtiff_strips(reader: RangeReader) -> tuple[list[int], tuple[int, int]]:
+    """Strip offsets and the image size of a BigTIFF that stores each plane
+    of an uncompressed 8-bit RGB image as one strip per row."""
+    head = reader.read(0, 16)
+    if head[:4] != b"II+\x00":
+        raise SystemExit("Mars mosaic: not a little-endian BigTIFF")
+    ifd = struct.unpack("<Q", head[8:16])[0]
+    count = struct.unpack("<Q", reader.read(ifd, 8))[0]
+    raw = reader.read(ifd + 8, count * 20)
+    tags = {}
+    for i in range(count):
+        tag, typ, n = struct.unpack("<HHQ", raw[i * 20:i * 20 + 12])
+        tags[tag] = (typ, n, raw[i * 20 + 12:i * 20 + 20])
+
+    def scalar(tag):
+        typ, n, val = tags[tag]
+        return struct.unpack("<Q", val)[0] if typ == 16 else struct.unpack("<I", val[:4])[0] if typ == 4 \
+            else struct.unpack("<H", val[:2])[0]
+
+    width, height = scalar(256), scalar(257)
+    if (scalar(259), scalar(277), scalar(284), scalar(278)) != (1, 3, 2, 1):
+        raise SystemExit("Mars mosaic: expected uncompressed, 3 planes, one row per strip")
+    typ, n, val = tags[273]
+    offsets_at = struct.unpack("<Q", val)[0]
+    size = {16: 8, 4: 4}[typ]
+    raw = reader.read(offsets_at, n * size)
+    offsets = list(struct.unpack(f"<{n}{'Q' if size == 8 else 'I'}", raw))
+    return offsets, (width, height)
+
+
+def mars_sampled(user_agent: str, log) -> "object":
+    """The Mars mosaic at MARS_WIDTH x MARS_WIDTH / 2: each output row the
+    mean, in linear light, of MARS_ROWS_PER_BAND source rows spread through
+    its band, each averaged across its columns."""
+    import numpy as np
+    reader = RangeReader(MARS_URL, user_agent)
+    if reader.length != MARS_BYTES:
+        raise SystemExit(f"Mars mosaic: {reader.length} bytes, not the expected {MARS_BYTES}; check the source")
+    offsets, (width, height) = bigtiff_strips(reader)
+    if (width, height) != MARS_SIZE or len(offsets) != 3 * height:
+        raise SystemExit(f"Mars mosaic: {width} x {height}, {len(offsets)} strips; expected {MARS_SIZE}")
+    out_w, out_h = MARS_WIDTH, MARS_WIDTH // 2
+    band = height // out_h
+    picks = [(j, band * j + int((k + 0.5) * band / MARS_ROWS_PER_BAND))
+             for j in range(out_h) for k in range(MARS_ROWS_PER_BAND)]
+    acc = np.zeros((out_h, out_w, 3), dtype=np.float64)
+    done = [0]
+    lock = threading.Lock()
+
+    def row(job):
+        j, r = job
+        planes = []
+        for p in range(3):
+            data = reader.read(offsets[p * height + r], width)
+            line = to_linear(np.frombuffer(data, dtype=np.uint8))
+            planes.append(line.reshape(out_w, width // out_w).mean(axis=1))
+        with lock:
+            acc[j] += np.stack(planes, axis=-1)
+            done[0] += 1
+            if done[0] % 256 == 0:
+                log(f"Mars: {done[0]} of {len(picks)} rows read")
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(row, picks))
+    return to_srgb(acc / MARS_ROWS_PER_BAND)
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def png_bytes(rgb) -> bytes:
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.fromarray(rgb, mode="RGB").save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def read_rgb(path: Path):
+    import numpy as np
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = 200_000_000
+    with Image.open(path) as im:
+        return np.asarray(im.convert("RGB"))

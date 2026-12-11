@@ -155,9 +155,80 @@ pub fn magnitude(s: &Sighting, jd_tdb: f64, with_rings: bool) -> (f64, bool) {
     }
 }
 
+/// One band of Saturn's rings: radii from Saturn's centre, km; the normal
+/// optical depth (the fraction of light passing straight through is
+/// e^−depth); the albedo of its particles; and their colour, linear RGB
+/// with the brightest channel at 1. Gaps between bands are empty.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RingBand {
+    pub inner_km: f64,
+    pub outer_km: f64,
+    pub depth: f64,
+    pub albedo: f64,
+    pub colour: [f64; 3],
+}
+
+/// Saturn's main rings, inside out. Edges, gaps and the ranges of optical
+/// depth and albedo are NASA's Saturnian Rings Fact Sheet (NSSDCA): C ring
+/// 74,658 to 91,975 km with the Maxwell gap at 87,491; B ring to 117,507;
+/// the Cassini Division to 122,340; A ring to 136,780 with the Encke gap
+/// at 133,410 and the Keeler gap at 136,487; the F ring at 139,826. Within
+/// those ranges the values follow the rings' known structure: the C ring
+/// faint and grey, the B ring's core opaque and brightest, the A ring
+/// thinning outward. The faint D, G and E rings are not drawn.
+pub const SATURN_RINGS: [RingBand; 13] = {
+    const C: [f64; 3] = [0.86, 0.84, 0.80];
+    const B: [f64; 3] = [1.0, 0.92, 0.80];
+    const CASSINI: [f64; 3] = [0.88, 0.86, 0.83];
+    const A: [f64; 3] = [0.97, 0.92, 0.84];
+    const F: [f64; 3] = [0.95, 0.95, 0.95];
+    const fn band(inner_km: f64, outer_km: f64, depth: f64, albedo: f64, colour: [f64; 3]) -> RingBand {
+        RingBand { inner_km, outer_km, depth, albedo, colour }
+    }
+    [
+        band(74_658.0, 82_000.0, 0.06, 0.13, C),
+        band(82_000.0, 87_356.0, 0.10, 0.17, C),
+        band(87_626.0, 91_975.0, 0.14, 0.22, C),
+        band(91_975.0, 99_000.0, 1.0, 0.45, B),
+        band(99_000.0, 110_000.0, 2.5, 0.55, B),
+        band(110_000.0, 117_507.0, 1.6, 0.50, B),
+        band(117_507.0, 122_340.0, 0.08, 0.30, CASSINI),
+        band(122_340.0, 130_000.0, 0.70, 0.50, A),
+        band(130_000.0, 133_410.0, 0.55, 0.50, A),
+        band(133_735.0, 136_487.0, 0.45, 0.50, A),
+        band(136_529.0, 136_780.0, 0.40, 0.50, A),
+        band(139_801.0, 139_851.0, 0.10, 0.60, F),
+        // Keeps the table in order to the end of what is drawn.
+        band(139_851.0, 139_851.0, 0.0, 0.0, F),
+    ]
+};
+
+/// The span the ring profile covers, km: the C ring's inner edge to just
+/// past the F ring.
+pub const RINGS_INNER_KM: f64 = 74_000.0;
+pub const RINGS_OUTER_KM: f64 = 140_500.0;
+
+/// The ring band at a distance from Saturn's centre, if any.
+pub fn ring_at(km: f64) -> Option<&'static RingBand> {
+    SATURN_RINGS.iter().find(|b| km >= b.inner_km && km < b.outer_km)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saturns_rings_are_in_order_with_their_gaps() {
+        for pair in SATURN_RINGS.windows(2) {
+            assert!(pair[0].inner_km <= pair[0].outer_km && pair[0].outer_km <= pair[1].inner_km, "{pair:?}");
+        }
+        assert!(ring_at(80_000.0).is_some_and(|b| b.depth < 0.2), "the C ring is thin");
+        assert!(ring_at(105_000.0).is_some_and(|b| b.depth > 2.0), "the B ring's core is opaque");
+        assert!(ring_at(120_000.0).is_some_and(|b| b.depth < 0.1), "the Cassini Division is nearly empty");
+        assert!(ring_at(133_500.0).is_none() && ring_at(87_491.0).is_none(), "the Encke and Maxwell gaps");
+        assert!(ring_at(138_000.0).is_none() && ring_at(139_826.0).is_some(), "the F ring stands apart");
+        assert!(RINGS_INNER_KM < SATURN_RINGS[0].inner_km && RINGS_OUTER_KM > SATURN_RINGS[12].outer_km);
+    }
 
     fn at(body: Body, r: f64, d: f64, alpha_deg: f64) -> Sighting {
         // Observer along +y from the body, the Sun at angle alpha from it.

@@ -12,6 +12,30 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The surfaces of the Moon and planets, seen as they are turned at that
+  moment. The Moon from NASA's LRO colour map (4096 × 2048), with its
+  libration; Mars from the Viking MDIM 2.1 mosaic of NASA/JPL/USGS, read in
+  part from the 12.7 GB source by the pipeline; Jupiter from Cassini's map
+  (NASA/JPL/Space Science Institute), turned with System II so the Great
+  Red Spot is at its published longitude of the day (91° on 2026 June 1,
+  drifting 1.75° a month); Saturn's globe from Solar System Scope
+  (CC BY 4.0). Each map is shaded by the sunlight on it without changing the
+  body's brightness, which still comes from its magnitude.
+- Saturn's rings, built from NASA's ring fact sheet: the C, B and A rings,
+  the Cassini Division and the Encke gap at their true radii, each ring's
+  optical depth deciding how much it hides and how brightly it scatters,
+  lit from the side the Sun is on, shadowed by the globe, and casting their
+  own shadow on it.
+- Jupiter, Saturn, Uranus and Neptune are drawn as the flattened globes
+  they are, their outline the true ellipse at that tilt.
+- `sky-ephem` gains the IAU 2015 rotation models (Archinal and others 2018,
+  numbers from NASA NAIF's pck00011): pole and prime meridian of the Sun,
+  Moon and planets, with the Moon's physical libration and the periodic
+  terms of Mars, Jupiter and Neptune. Checked against JPL Horizons
+  (`tests/golden/orientation.tsv`): sub-observer and sub-solar points within
+  0.02°, pole position angles within 0.005°.
+- `skydata.py maps` fetches and builds the maps alone; the maps are
+  optional, and need Pillow and numpy.
 - Zoom to a field one arcminute high, a high-power telescope's view (it
   stopped at half a degree): Jupiter now fills the screen. The grids gain
   steps of arcminutes and arcseconds, and of seconds of time.
@@ -195,6 +219,8 @@ follow [Semantic Versioning](https://semver.org/).
   length checks, rejection of impossible values; fuzz targets.
 
 ### Fixed
+- A nearer body is drawn over a farther one: the Moon could be drawn
+  under a planet it was passing in front of.
 - Screenshots freeze the clock, so the camera is aimed and the sky drawn
   for the same instant however long the GPU takes to start.
 - Clicking no longer selects a star hidden below the ground.
