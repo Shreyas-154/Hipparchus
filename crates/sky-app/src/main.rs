@@ -33,11 +33,12 @@ usage: hipparchus [options]
   --fov <deg>           initial vertical field of view
   --look <target>       centre on the Sun, Moon or a planet, a star (IAU
                         name, designation such as 'alf Ori' or '61 Cyg',
-                        or HIP number) or a constellation (name or
-                        abbreviation)
+                        or HIP number), a galaxy, cluster or nebula
+                        ('M31', 'NGC 7000', 'Orion Nebula') or a
+                        constellation (name or abbreviation)
   --show <list>         comma-separated: ground, figures, boundaries,
-                        altaz, eq, refraction, atmosphere; prefix an item
-                        with no- to turn it off
+                        deepsky, altaz, eq, refraction, atmosphere; prefix
+                        an item with no- to turn it off
   --open <tab>          start with settings open at a tab: sky, profile
                         or app (settings means sky)
   --screenshot <file>   render one frame to a PNG and exit
@@ -166,6 +167,7 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
             "eq" | "equatorial" => d.equatorial_grid = *on,
             "refraction" => d.refraction = *on,
             "atmosphere" | "daylight" => d.atmosphere = *on,
+            "deepsky" | "deep-sky" => d.deep_sky = *on,
             other => bail!("--show: unknown item '{other}'"),
         }
     }

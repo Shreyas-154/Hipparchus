@@ -6,268 +6,265 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/transparent/hipparchus-wordmark-dark.png">
-    <img src="assets/brand/transparent/hipparchus-wordmark-light.png" alt="Hipparchus" width="420">
+    <img src="assets/brand/transparent/hipparchus-wordmark-light.png" alt="Hipparchus" width="440">
   </picture>
 </p>
 
-A planetarium and sky-planning app for Windows. It shows the sky as it is
-from any place on Earth at any time, and it is built to plan real
-observing nights: what is up tonight, above your actual horizon, with the
-Moon and the weather taken into account. It works fully offline and sends
-nothing about you anywhere.
+<p align="center">
+  <b>The sky as it really is, from wherever you stand.</b><br>
+  A free planetarium and sky-planning app for Windows.
+</p>
 
-Author: Shreyas. Licence: GPL-3.0-or-later.
+<p align="center">
+  <img alt="Licence: GPL-3.0-or-later" src="https://img.shields.io/badge/licence-GPL--3.0--or--later-2f4a7a">
+  <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-2f4a7a">
+  <img alt="Works offline" src="https://img.shields.io/badge/works-offline-2f4a7a">
+  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-86b6ff">
+</p>
 
-> **Status: in development, no release yet.** The star renderer, the core
-> astronomy and the data pipeline work today. The first release, v0.1, is
-> listed under [Features and roadmap](#features-and-roadmap).
+<p align="center">
+  <img src="docs/images/hero.png" alt="A winter evening from Greenwich: Orion, Taurus and Gemini under a moonlit sky, with Jupiter, Saturn, the Pleiades and the Orion Nebula" width="100%">
+</p>
+
+> *I know that I am mortal by nature and ephemeral, but when I trace at my
+> pleasure the windings to and fro of the heavenly bodies, I no longer touch
+> earth with my feet: I stand in the presence of Zeus himself and take my
+> fill of ambrosia.*
+>
+> Claudius Ptolemy, 2nd century AD (Greek Anthology IX.577)
+
+Hipparchus shows the sky from any place on Earth at any moment, matching the
+IAU's own reference software to a fiftieth of an arcsecond, and it is being
+built to help you plan a real
+night outside: what is up, how high, how bright, and what your own sky will
+let you see. It runs entirely on your computer. There is no account, and it
+sends nothing about you anywhere.
+
+It is named after Hipparchus of Nicaea (about 190 to 120 BC), who made the
+first known star catalogue, discovered the precession of the equinoxes, and
+is credited with the scale of magnitudes that this app still uses to draw
+every star.
+
+> **Status: in development.** Everything shown here works today; there is no
+> release yet. What remains before the first release, v0.1, is listed under
+> [Roadmap](#roadmap).
 
 ## Contents
 
-- [Why another planetarium](#why-another-planetarium)
-- [Screenshots](#screenshots)
-- [Features and roadmap](#features-and-roadmap)
+- [A look around](#a-look-around)
+- [Features](#features)
+- [Controls](#controls)
+- [Roadmap](#roadmap)
 - [Install](#install)
-- [First run and data packs](#first-run-and-data-packs)
 - [Build from source](#build-from-source)
 - [Data pipeline](#data-pipeline)
-- [Architecture](#architecture)
-- [Accuracy and validation](#accuracy-and-validation)
+- [How it is built](#how-it-is-built)
+- [Accuracy](#accuracy)
 - [Privacy](#privacy)
-- [Data sources and credits](#data-sources-and-credits)
-- [Contributing, security, licence](#contributing-security-licence)
+- [Credits](#credits)
+- [Contributing, security and licence](#contributing-security-and-licence)
 
-## Why another planetarium
+## A look around
 
-Stellarium, SkySafari, Starry Night, KStars and Celestia are good at
-showing the sky. Hipparchus is built around a different job: planning
-and enjoying a real night out. In practice that means:
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/settings.png" alt="The settings panel open beside the sky"></td>
+    <td width="50%"><img src="docs/images/deep-sky.png" alt="The Andromeda Galaxy and its neighbours drawn as chart symbols"></td>
+  </tr>
+  <tr>
+    <td><b>Settings, beside the sky.</b> Every option has a live preview and a reset. Your profile holds your location, which Windows can find for you, and how dark your sky is.</td>
+    <td><b>The deep sky.</b> The Andromeda Galaxy at its true size and tilt, with its companions; open clusters, nebulae and more galaxies around it. 12,000 objects, with more appearing as you zoom in.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/twilight.png" alt="Dusk to the south-west, with the first stars appearing"></td>
+    <td><img src="docs/images/southern-sky.png" alt="The southern sky from Paranal Observatory, with the constellation boundaries"></td>
+  </tr>
+  <tr>
+    <td><b>A sky made of light.</b> The colours of day and twilight come from sunlight scattered by air, haze and ozone. Stars appear as the sky darkens behind each one, the brightest first.</td>
+    <td><b>Anywhere on Earth.</b> The southern sky from Paranal Observatory in Chile: the Southern Cross, the Carina Nebula and both Magellanic Clouds, with the IAU constellation boundaries.</td>
+  </tr>
+</table>
 
-- **Fully local.** No account, no telemetry, no analytics, no crash
-  reports sent anywhere. The only network requests are ones you start:
-  downloading a data pack, refreshing satellite orbits, fetching a
-  weather forecast. Each names the server it contacts.
-- **Your real horizon.** The horizon is computed from terrain data for
-  your site, so rise and set times and visibility are for where you
-  actually stand (v0.2).
-- **Tonight, ranked.** A list of what is worth observing tonight, with
-  visibility windows, Moon interference, light pollution and a go or
-  no-go call from the weather forecast (v0.2).
-- **Accuracy as a requirement.** Star and planet positions are tested
-  against JPL Horizons and the IAU's reference software, with a limit of
-  1 arcsecond (v0.1).
-- **Deep, fast star data.** About 300 million Gaia stars, streamed by sky
-  area and brightness so the view stays smooth.
-- **An instrument, not a dashboard.** A designed interface (see
-  [DESIGN.md](DESIGN.md)) with three themes and deep customisation.
-- **Original data.** Constellation figures are made for Hipparchus; every
-  dataset is used under a licence that allows it.
+<p align="center">
+  <img src="docs/images/light-pollution.png" alt="The same moment from a dark site and from a city" width="100%"><br>
+  <sub><b>Your own sky.</b> Tell Hipparchus how dark your sky is, and it adds that light pollution: the faint stars fade and the bright ones remain, as they do outside.</sub>
+</p>
 
-The name honours Hipparchus of Nicaea, who made the first known star
-catalogue, introduced the magnitude scale the app uses to draw every
-star, and discovered precession.
+## Features
 
-## Screenshots
+**An accurate sky**
 
-<!-- Screenshots are added with the first release. -->
-_Screenshot: the evening sky with Orion rising (placeholder)._
+- Star places within 0.02″ of the IAU's reference software: proper motion,
+  parallax, the bending of starlight by the Sun, aberration and Earth
+  orientation, all applied on the graphics card. Refraction for the air at
+  your height, which you can turn off to see the airless sky.
+- The Sun, Moon and planets from NASA JPL's DE440 ephemeris, checked against
+  JPL Horizons: true sizes, phases lit from the right side, magnitudes, and
+  discs flattened by refraction near the horizon.
+- Any date from 4713 BC to AD 9999, at any speed, forwards or backwards.
 
-_Screenshot: the Tonight planner (placeholder, v0.2)._
+**Stars, constellations and the deep sky**
 
-_Animation: time-lapse of a night, sunset to sunrise (placeholder)._
+- 118,217 stars from ESA's Hipparcos mission, with their real colours and
+  the IAU's star names.
+- All 88 constellations, with figures drawn for Hipparchus, the official IAU
+  boundaries, and the Bayer and Flamsteed designations of their stars
+  ("α Ori", "61 Cyg").
+- 12,162 galaxies, star clusters and nebulae from OpenNGC, including all 110
+  Messier objects, drawn as chart symbols at their true size and tilt.
+- Click anything for what it is, where it is and how bright. Search by name,
+  designation or catalogue number: "Betelgeuse", "alf Ori", "M31",
+  "NGC 7000", "Orion Nebula".
 
-## Features and roadmap
+**A sky that looks like yours**
 
-**Working today**
-- 118,217 Hipparcos stars with real colours, sizes by brightness, and
-  atmospheric dimming near the horizon.
-- A physical sky: sunlight and moonlight scattered by air, haze and
-  ozone, so the day is blue, sunsets red, twilight fades through every
-  stage and a moonlit night turns faintly blue. Stars appear as the sky
-  darkens behind each one, the brightest first; by day only the Sun,
-  Moon and sky remain (D turns the daylight off).
-- The Sun, Moon and planets from JPL's DE440 ephemeris: true sizes,
-  phases lit from the right side, magnitudes, and discs flattened by
-  refraction near the horizon. Click one for its distance, phase and size.
-- Where stars really appear: annual parallax, the bending of starlight by
-  the Sun, aberration from the Earth's orbit and spin, and refraction by
-  the air for the observer's height (R turns it off). Within 0.02″ of
-  ERFA.
-- Correct sky for any date, time and place: proper motion, precession
-  (IAU 2006), sidereal time. Dates from 4713 BC to AD 9999.
-- Alt-azimuth and equatorial grids, ground and horizon, compass points.
-- The 88 constellations: figures made for Hipparchus (C), the IAU
-  boundaries (B), and names. A star's readout gives its Bayer or
-  Flamsteed designation and the constellation it is in, and so does a
-  planet's; search takes designations (`--look "alf Ori"`, `"61 Cyg"`).
-- IAU star names with automatic label placement.
-- Click to identify a star; real-time, faster, reverse or paused time.
-- Find my location: Windows' own location service places the computer
-  (GPS, or nearby Wi-Fi, usually within tens of metres) and the sky is
-  shown from there. Only when you ask; offered once on the first start.
-- Settings in the app (Ctrl+, or the Settings key), in three tabs:
-  **Sky**, with a switch for everything drawn (stars, planets, the Sun
-  and Moon, names, figures, boundaries, grids, ground, daylight,
-  refraction); **Profile**, with your location and time zone, your sky's
-  Bortle class or the faintest star you can see (which adds your light
-  pollution and hides what you would not see), your experience level
-  (Beginner names fewer stars and explains each setting, Expert adds
-  catalogue numbers and J2000 places) and formats; and **App**, with
-  music, volume and colours. Search, live preview and a reset for each.
-  All kept in two plain files, described in
-  [docs/settings.md](docs/settings.md).
-- The interface's own typefaces (Marcellus SC, Archivo), five colour
-  themes (Midnight by default, Night, Aurora, Graphite, Alidade), a top
-  strip and a site nameplate with the local date and time.
-- Rendering to PNG from the command line, with or without the interface.
+- Daylight, twilight and moonlight from a physical model of the atmosphere,
+  so the sky hides the stars exactly as the real one does.
+- Your light pollution, as a Bortle class or the faintest star you can see,
+  dims the sky the way a town does.
+- **Find my location**: Windows' own location service places you, usually
+  within tens of metres, and the sky is shown from there. Only when you ask.
+- Local times in your time zone, with its daylight saving rules.
 
-**v0.1, core sky** (in progress)
-- Gaia DR3 stars to magnitude 18, streamed in sky tiles.
-- The Milky Way.
-- Deep-sky objects (OpenNGC).
-- The rest of the interface: search, object panel, night timeline, the
-  Plate and Console themes, red night mode.
-- Location detection and offline place search.
-- Windows installer and portable zip.
+**An instrument you can make your own**
 
-**v0.2, real horizon and planning**: terrain horizon for any site;
-Tonight list with visibility windows, Moon interference, Bortle
-estimate and weather go or no-go; equipment profiles with field-of-view
-frames; observing log.
+- A settings panel in three tabs (Sky, Profile, App) with search, live
+  preview, and a switch for everything on the sky.
+- Experience levels: Beginner explains each setting and keeps readouts
+  plain; Expert adds catalogue numbers and J2000 coordinates.
+- Five colour themes, from Midnight (the default) to Graphite; your choice of
+  clock, date, angle and unit formats.
+- Everything is kept in two plain text files that you can read, edit and
+  share ([docs/settings.md](docs/settings.md)).
+- Screenshots of any moment from the command line, with or without the
+  interface.
 
-**v0.3, 3D and motion**: fly through the solar system; the 3D stellar
-neighbourhood from Gaia distances; proper-motion time-lapse over
-thousands of years; satellite passes, ISS and Starlink trains.
+## Controls
 
-**v0.4, tools**: telescope control (ASCOM Alpaca, INDI); mosaic planning
-and export for NINA; comets and asteroids from fresh orbital elements.
+| Input | Does |
+|---|---|
+| Drag, arrow keys | look around |
+| Scroll, PgUp, PgDn | zoom |
+| Click | identify a star, planet, galaxy, cluster or nebula |
+| Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
+| C, B, A, E, G | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground |
+| D, R | daylight and twilight, refraction |
+| M | music on or off |
+| Home, Ctrl+, | starting view, settings |
+| F11, F12, Esc | fullscreen, screenshot, close or clear |
+
+## Roadmap
+
+**v0.1, the core sky** (in progress)
+
+- Done: accurate stars, the Sun, Moon and planets, the physical day and
+  twilight sky, all 88 constellations, 12,000 deep-sky objects, settings and
+  profile, finding your location.
+- Next: background music; a search box and an object panel; "what's up
+  tonight" from your location; a night timeline from sunset to sunrise;
+  offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
+  the Milky Way; red night mode; the installer and portable zip.
+
+**v0.2, real horizon and planning**: the terrain horizon for any site; a
+Tonight list with visibility windows, Moon interference and a go or no-go
+call from the weather; equipment profiles with field-of-view frames; an
+observing log.
+
+**v0.3, 3D and motion**: fly through the solar system; the stars around the
+Sun in 3D from Gaia distances; proper motion over thousands of years;
+satellite passes.
+
+**v0.4, tools**: telescope control (ASCOM Alpaca, INDI); mosaic planning for
+NINA; comets and asteroids from fresh orbital elements.
 
 ## Install
 
 There is no release yet. When v0.1 is out, it will be on the
-[Releases page](https://github.com/Shreyas-154/Hipparchus/releases) in
-two forms:
+[Releases page](https://github.com/Shreyas-154/Hipparchus/releases) in two
+forms:
 
-- **Installer** (`Hipparchus-<version>-windows-x64-setup.exe`). Installs
-  for your user only and needs no administrator rights.
-- **Portable zip.** Unzip anywhere and run `hipparchus.exe`.
-
-Windows may show a SmartScreen notice for a new program. Releases are to
-be code-signed through the SignPath Foundation, which removes the
-warning once the project is accepted.
+- **Installer** (`Hipparchus-<version>-windows-x64-setup.exe`), for your user
+  only, with no administrator rights needed.
+- **Portable zip**: unzip anywhere and run `hipparchus.exe`.
 
 **System requirements**: Windows 10 or 11, 64-bit; a graphics card with
-Vulkan or Direct3D 12 support (any recent NVIDIA, AMD or Intel,
-integrated graphics included, with the lower quality preset); 4 GB of
-memory for the base data; disk space for any extra data packs.
+Vulkan or Direct3D 12 support (any recent NVIDIA, AMD or Intel, integrated
+graphics included); 4 GB of memory for the base data.
 
-## First run and data packs
+Star and sky data come in packs. The base pack is inside the installer; the
+others are optional downloads, each checked against its SHA-256 checksum and
+signature before it is installed.
 
-On first start Hipparchus opens on the sky above you, using Windows'
-location service if you allow it, or a place you type in. On the first
-start Hipparchus offers to find where you are; you can also press Find
-my location under Settings, Profile, or type your coordinates there.
+| Pack | Contents | Size |
+|---|---|---|
+| Base | Hipparcos, Tycho-2, Gaia to magnitude 12, names, constellations, deep sky, planets 1550 to 2650 | about 60 MB |
+| Extended | Gaia to magnitude 15, about 30 million stars | about 600 MB |
+| Deep | Gaia to magnitude 18, about 300 million stars | about 6 GB |
+| Long time span | DE441 ephemeris, about 13,000 BC to AD 17,000 | about 3 GB |
 
-Star and sky data come in packs:
-
-| Pack | Contents | Approx. size | How you get it |
-|---|---|---|---|
-| Base | Hipparcos, Tycho-2, Gaia to magnitude 12, names, figures, planets 1550 to 2650 | 60 MB | inside the installer |
-| Extended | Gaia to magnitude 15, about 30 million stars | 600 MB | optional download |
-| Deep | Gaia to magnitude 18, about 300 million stars | 6 GB | optional download |
-| Long time span | DE441 ephemeris, about 13,000 BC to AD 17,000 | 3 GB | optional download |
-
-Packs are stored in `%LOCALAPPDATA%\Hipparchus\skydata` by default; you
-can choose another folder or drive. Every pack is checked against its
-SHA-256 checksum and signature before it is installed. Settings are in
-`%APPDATA%\Hipparchus`: your profile in `profile.toml`, everything else in
-`config.toml` (see [docs/settings.md](docs/settings.md)).
+Data packs live in `%LOCALAPPDATA%\Hipparchus\skydata` by default, or a folder
+you choose. Settings live in `%APPDATA%\Hipparchus`: your profile in
+`profile.toml`, everything else in `config.toml`.
 
 ## Build from source
 
-You need Rust (the version is pinned in `rust-toolchain.toml`; `rustup`
-installs it automatically) and Python 3.12 or newer for the data.
-
-**Windows**
+You need Rust (the version is pinned in `rust-toolchain.toml`, and `rustup`
+installs it for you) and Python 3.12 or newer for the data.
 
 ```
 git clone https://github.com/Shreyas-154/Hipparchus.git
 cd Hipparchus
-python tools\pipeline\skydata.py all
+python tools/pipeline/skydata.py all
 cargo run --release
 ```
 
-You also need the Microsoft C++ build tools: install Visual Studio Build
-Tools with the "Desktop development with C++" workload.
+On Windows, also install the Visual Studio Build Tools with the "Desktop
+development with C++" workload. On Linux, a Vulkan driver is needed (Mesa or
+your GPU vendor's). macOS should work through Metal but is not tested yet.
 
-**Linux**
-
-```
-git clone https://github.com/Shreyas-154/Hipparchus.git
-cd Hipparchus
-python3 tools/pipeline/skydata.py all
-cargo run --release
-```
-
-A Vulkan driver is needed (Mesa or your GPU vendor's).
-
-**macOS**
-
-The same commands work; wgpu uses Metal. macOS is not tested yet.
-
-**Checks**
+**Checks**, as CI runs them:
 
 ```
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check
-cargo audit
-cargo +nightly fuzz run star_file      # needs cargo-fuzz and a nightly toolchain
+cargo +nightly fuzz run text_files     # needs cargo-fuzz and a nightly toolchain
 ```
 
-**Useful command-line options**
+**A few command-line examples**:
 
 ```
-hipparchus --lat -24.6272 --lon -70.4042 --time 2026-12-09T03:00Z --look Betelgeuse --fov 70
-hipparchus --look Alcyone --fov 3 --screenshot pleiades.png --size 1920x1080
+hipparchus --lat -24.6272 --lon -70.4042 --time 2026-04-16T03:30Z --look Crux --fov 100
+hipparchus --look "Orion Nebula" --fov 5 --screenshot orion.png --size 1920x1080
+hipparchus --look M31 --ui --open sky --screenshot settings.png
 hipparchus --help
 ```
 
 ## Data pipeline
 
-The pipeline in `tools/pipeline/` turns public catalogues into the files
-the app reads. It runs on the developer's machine and is never shipped.
+The pipeline in `tools/pipeline/` turns public catalogues into the files the
+app reads. It runs on the developer's machine and is never shipped. Every
+download is pinned or checked, and saved with a note of its source, date and
+checksum.
 
 ```
-python tools/pipeline/skydata.py fetch   # download sources into raw/
-python tools/pipeline/skydata.py build   # raw/ to skydata/
-python tools/pipeline/skydata.py all     # both
-python tools/pipeline/skydata.py nutation   # regenerate sky-core's nutation series
+python tools/pipeline/skydata.py fetch      # download the sources into raw/
+python tools/pipeline/skydata.py build      # turn raw/ into skydata/
+python tools/pipeline/skydata.py all        # both
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
-python tools/pipeline/figure_chart.py Ori   # chart a constellation's figure (needs Pillow)
+python tools/pipeline/figure_chart.py Ori   # draw a constellation's figure (needs Pillow)
+python tools/pipeline/fonts.py              # make the bundled fonts (needs fontTools)
 ```
 
-Folders come from `HIPPARCHUS_RAW_DIR` and `HIPPARCHUS_DATA_DIR`, or
-default to `raw/` and `skydata/` at the top of the repository. Every
-download is saved with a note of its source, date and SHA-256 checksum.
-The file formats are described in
-[docs/skydata-format.md](docs/skydata-format.md).
+The file formats are described in [docs/skydata-format.md](docs/skydata-format.md).
 
-**Regenerating the Gaia tiles** (being built for v0.1): the pipeline
-will query the ESA Gaia Archive in ADQL, in chunks by sky area, for
-`source_id, ra, dec, pmra, pmdec, parallax, parallax_error,
-phot_g_mean_mag, bp_rp, ruwe, radial_velocity` down to G = 18, then
-split the stars into HEALPix cells and magnitude slices with DuckDB and
-Polars, and write versioned, checksummed tiles. Large queries need a
-free ESA Cosmos account; the app itself never needs an account.
-
-## Architecture
+## How it is built
 
 ```mermaid
 flowchart TB
   app[sky-app: the program]
-  ui[sky-ui: interface, themes]
+  ui[sky-ui: interface, settings, themes]
   render[sky-render: GPU drawing]
   plan[sky-plan: tonight, weather, horizon]
   net[sky-net: opt-in downloads]
@@ -282,97 +279,91 @@ flowchart TB
   catalog --> core
 ```
 
-Lower parts never use higher ones: the maths never depends on drawing,
-and drawing never depends on the interface. Only `sky-net` may use the
-network. More in [docs/architecture.md](docs/architecture.md).
+Hipparchus is written in Rust and draws with wgpu. Lower parts never use
+higher ones: the astronomy never depends on drawing, and drawing never
+depends on the interface. Only `sky-net` may use the network. Every file the
+app reads is treated as untrusted input, and its parsers are fuzzed. More in
+[docs/architecture.md](docs/architecture.md), and the design system in
+[DESIGN.md](DESIGN.md).
 
-## Accuracy and validation
+## Accuracy
 
-- Planet and Moon positions are compared with JPL Horizons, and star
-  positions with ERFA (the open version of the IAU's SOFA software), for
-  many dates and places. The reference values live in `tests/golden/`,
-  and the tests fail well before any position is off by 1 arcsecond.
-- Refraction is compared with ERFA from 15° altitude up. Nearer the
-  horizon Hipparchus uses Bennett's formula, good to about 0.1′ for
-  standard air; real refraction there changes with the weather by more.
-- The 1″ promise covers dates with measured Earth rotation data; far in
-  the past or future, uncertainty in Delta T limits accuracy, and the app
-  says so.
-- Today star positions (proper motion, parallax, light bending,
-  aberration and Earth orientation together) agree with ERFA within
-  0.02″ in 200 cases: eight stars, five observatories from the Arctic to
-  the South Pole, five dates from 1985 to 2041. With refraction, within
-  0.15″ from 15° up. Earth orientation alone agrees within
-  0.03 milliarcseconds.
-- The Sun, Moon and planets agree with JPL Horizons in 180 cases (nine
-  bodies, four observatories, five dates from 1987 to 2026): declination
-  within 0.02″, right ascension within 0.06″ once Horizons' stated 53 mas
-  equinox offset is removed, distances to the millimetre (to a few
-  hundred km for the giant planets, whose moons Horizons includes),
-  phases within 0.01%, magnitudes within 0.02 (0.05 for Mars).
-- The sky's brightness follows a physical model (Bruneton's atmosphere,
-  Hillaire's multiple scattering): within 10 to 20% of the standard
-  daylight illuminance with the Sun high, and brighter than the tables in
-  deep twilight (2.5 times at −6°, nearly 4 at −12°), so the faintest
-  stars come out perhaps half a magnitude late at dusk.
-- Constellation boundaries are the IAU's (Delporte 1930), from Roman's
-  table at the equinox of 1875. Positions are precessed there with the
-  same IAU 2006 model as everything else, so a star and the boundary
-  beside it never disagree. Roman's eight worked examples and all 1,562
-  corners of Davenhall and Leggett's independent boundary file check the
-  table.
-- Azimuth and altitude follow the IAU convention (ERFA): measured from
-  the ground's own north. Horizons measures azimuth from the Earth's
-  instantaneous pole instead; the two differ by up to the polar motion
-  divided by the cosine of the latitude, 2″ at 78° north.
+Accuracy is tested, not assumed. Reference values come from ERFA (the open
+version of the IAU's own SOFA software) and NASA JPL Horizons, and live in
+`tests/golden/` so the tests run offline.
+
+| What | Checked against | Agreement |
+|---|---|---|
+| Star places (200 cases: 8 stars, 5 observatories, 1985 to 2041) | ERFA | within 0.02″ |
+| Star places with refraction, from 15° up | ERFA | within 0.15″ |
+| Earth orientation, 1900 to 2100 | ERFA | within 0.03 milliarcseconds |
+| Sun, Moon and planets (180 cases: 9 bodies, 4 observatories) | JPL Horizons | within 0.06″; phases within 0.01% |
+| Constellation boundaries | Roman 1987's worked examples; 1,562 corners of Davenhall and Leggett 1989 | all |
+| Daylight with the Sun high | the standard illuminance curve | within 10 to 20% |
+
+The 1″ goal holds for dates with measured Earth rotation; far in the past or
+future, uncertainty in Delta T limits it, and the app says so. Near the
+horizon, real refraction changes with the weather by more than any model's
+error.
 
 ## Privacy
 
 Hipparchus makes no network connection unless you ask for one. It has no
-account, telemetry, analytics, crash reporting or background update
-check. The network requests it can make, each started by you:
+account, telemetry, analytics, crash reporting or background update check.
+Each request it can make is started by you and names the server it contacts:
 
-| Action | Contacts | Without it |
-|---|---|---|
-| Download a data pack | github.com | the base pack works on its own |
-| Refresh satellite orbits | celestrak.org | the last orbits, with their age shown |
-| Fetch a weather forecast | api.open-meteo.com | planning without weather |
-| Refresh comet and asteroid orbits | minorplanetcenter.net, ssd.jpl.nasa.gov | the last elements |
-| Download terrain for a site | the Copernicus DEM host | a flat horizon |
+| Action | Contacts |
+|---|---|
+| Download a data pack | github.com |
+| Refresh satellite orbits | celestrak.org |
+| Fetch a weather forecast | api.open-meteo.com |
+| Refresh comet and asteroid orbits | minorplanetcenter.net, ssd.jpl.nasa.gov |
+| Download terrain for a site | the Copernicus DEM host |
 
-Your location stays on your computer. A weather request carries the
-site's coordinates because a forecast needs them, and the button says so.
+Your location stays on your computer. Find my location asks Windows, which
+may consult Microsoft's location service; Hipparchus itself sends nothing. A
+weather request carries the site's coordinates, because a forecast needs
+them, and the button says so.
 
-## Data sources and credits
+## Credits
 
-- **Stars**: ESA Hipparcos (ESA 1997, SP-1200), Tycho-2, ESA Gaia DR3
-  (ESA/Gaia/DPAC); star names from the IAU Working Group on Star Names
+Hipparchus stands on the work of many people and institutions:
+
+- **Stars**: ESA's Hipparcos mission (ESA 1997, SP-1200); Tycho-2; ESA Gaia
+  DR3 (ESA/Gaia/DPAC); star names from the IAU Working Group on Star Names
   (CC BY 4.0).
-- **Constellations**: the IAU boundaries from Roman 1987 (CDS VI/42),
-  checked against Davenhall and Leggett 1989 (CDS VI/49); Bayer and
-  Flamsteed designations from Kostjuk 2002 (CDS IV/27A); figures made for
-  Hipparchus.
-- **Deep sky**: OpenNGC (CC BY-SA 4.0).
-- **Solar system**: JPL DE440 and DE441; Minor Planet Center and JPL
-  Small-Body Database; NASA and USGS maps.
-- **Earth**: IERS Earth orientation data; GeoNames (CC BY 4.0);
-  Copernicus DEM and SRTM terrain; VIIRS night lights (CC BY 4.0).
-- **Live**: Open-Meteo forecasts (CC BY 4.0); CelesTrak satellite orbits.
-- **Fonts**: Marcellus SC, Archivo and Noto Sans (bundled), Alegreya and
-  B612 (later themes); all under the SIL Open Font License.
+- **Constellations**: the IAU boundaries from Roman 1987 (CDS VI/42), checked
+  against Davenhall and Leggett 1989 (CDS VI/49); designations from Kostjuk
+  2002 (CDS IV/27A); figures drawn for Hipparchus.
+- **Deep sky**: OpenNGC by Mattia Verga and contributors (CC BY-SA 4.0).
+- **Solar system**: NASA JPL's DE440 and DE441; the Minor Planet Center and
+  the JPL Small-Body Database.
+- **Earth**: IERS Earth orientation data; GeoNames; Copernicus DEM and SRTM
+  terrain; VIIRS night lights.
+- **Fonts**: Marcellus SC, Archivo and Noto Sans, under the SIL Open Font
+  License.
+- **Software**: the Rust ecosystem, wgpu, winit, egui and jiff, among others.
 
 Every dependency and dataset, with its licence, is listed in
-[THIRD_PARTY.md](THIRD_PARTY.md). Built data packs carry the credits and
-terms of their sources.
+[THIRD_PARTY.md](THIRD_PARTY.md).
 
-## Contributing, security, licence
+## Contributing, security and licence
 
-- Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and
-  the [Code of Conduct](CODE_OF_CONDUCT.md).
-- Report security problems privately as described in
+- Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+  [Code of Conduct](CODE_OF_CONDUCT.md).
+- Please report security problems privately, as described in
   [SECURITY.md](SECURITY.md).
 - Changes are listed in [CHANGELOG.md](CHANGELOG.md).
-- Hipparchus is free software under the GNU General Public License,
-  version 3 or later. See [LICENSE](LICENSE).
+- Hipparchus is free software under the GNU General Public License, version 3
+  or later ([LICENSE](LICENSE)). You may use it for anything, study and change
+  it, and share it; shared changes stay under the same licence.
 
-Hipparchus is made by Shreyas.
+<br>
+
+<p align="center">
+  Made by Shreyas, for everyone who has ever looked up.
+</p>
+
+<p align="center">
+  <sub><i>Why did the Sun never go to university? It already had a million degrees.</i></sub>
+</p>

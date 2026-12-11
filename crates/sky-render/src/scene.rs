@@ -19,11 +19,25 @@ pub const FLAG_EQ_GRID: u32 = 4;
 pub const FLAG_FIGURES: u32 = 8;
 pub const FLAG_SELECTION: u32 = 16;
 pub const FLAG_BOUNDARIES: u32 = 32;
+pub const FLAG_DEEPSKY: u32 = 64;
+
+/// How much fainter than the stars' limit a deep-sky symbol is still
+/// drawn: a chart marks objects the eye alone would miss, and more of
+/// them as the field narrows. 1.5 magnitudes in fields of 60° and wider,
+/// rising to 3 at 15° and narrower. The shader reads it from the uniforms.
+pub fn deep_sky_headroom(camera: &Camera) -> f64 {
+    (1.5 + 0.75 * (60.0 / camera.fov.to_degrees()).log2()).clamp(1.5, 3.0)
+}
+/// Smallest drawn radius of a deep-sky symbol, logical pixels. Mirrors
+/// MIN_RADIUS in deepsky.wgsl.
+pub const DEEP_SKY_MIN_RADIUS: f64 = 4.5;
 
 /// What is shown on the sky.
 #[derive(Clone, Copy, Debug)]
 pub struct Toggles {
     pub stars: bool,
+    /// Galaxies, clusters and nebulae.
+    pub deep_sky: bool,
     /// Mercury to Neptune.
     pub planets: bool,
     pub sun_and_moon: bool,
@@ -31,6 +45,7 @@ pub struct Toggles {
     pub constellation_names: bool,
     /// Names of the Sun, Moon and planets.
     pub planet_names: bool,
+    pub deep_sky_names: bool,
     /// N, NE, E and so on along the horizon.
     pub compass: bool,
     pub ground: bool,
@@ -65,6 +80,8 @@ pub enum Selection {
     /// Index into the star catalogue.
     Star(usize),
     Body(Body),
+    /// Index into the deep-sky objects.
+    DeepSky(usize),
 }
 
 /// One frame's worth of everything the renderer needs.
@@ -151,7 +168,7 @@ pub struct FrameUniforms {
     /// luminance (cd/m²), 1 if the atmosphere is drawn
     pub sky: [f32; 4],
     /// light pollution at the zenith (cd/m²), magnitudes added to the
-    /// eye's limit, unused, unused
+    /// eye's limit, deep-sky headroom (magnitudes), unused
     pub night: [f32; 4],
     pub flags: [u32; 4],
 }
@@ -178,6 +195,7 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
         (t.equatorial_grid, FLAG_EQ_GRID),
         (t.figures, FLAG_FIGURES),
         (t.boundaries, FLAG_BOUNDARIES),
+        (t.deep_sky, FLAG_DEEPSKY),
     ]
     .iter()
     .filter(|(on, _)| *on)
@@ -191,6 +209,10 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
         Some(Selection::Body(b)) if scene.shows(b) => {
             scene.body(b).map(|v| (v.observed, proj.angle_to_pixels(v.observed, v.angular_radius)))
         }
+        Some(Selection::DeepSky(i)) if t.deep_sky => scene.data.deep_sky.get(i).map(|d| {
+            let enu = proj.observed(Vec3::from_f32(d.dir));
+            (enu, deep_sky_radius_px(&proj, enu, d, pixel_ratio))
+        }),
         _ => None,
     };
     if let Some((enu, disc_px)) = ring
@@ -235,7 +257,7 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
         ],
         night: {
             let q = scene.effective_sky();
-            [q.artificial() as f32, q.eye as f32, 0.0, 0.0]
+            [q.artificial() as f32, q.eye as f32, deep_sky_headroom(camera) as f32, 0.0]
         },
         flags: [flags, 0, 0, 0],
     }
@@ -269,7 +291,7 @@ pub fn pick(scene: &Scene, size: (u32, u32), at: (f64, f64), radius: f64) -> Opt
     }
 
     if !scene.toggles.stars {
-        return None;
+        return pick_deep_sky(scene, &proj, at, radius);
     }
     let limit = scene.camera.magnitude_limit() as f32;
     let mut best: Option<(f64, usize)> = None;
@@ -289,7 +311,48 @@ pub fn pick(scene: &Scene, size: (u32, u32), at: (f64, f64), radius: f64) -> Opt
             best = Some((score, i));
         }
     }
-    best.map(|(_, i)| Selection::Star(i))
+    best.map(|(_, i)| Selection::Star(i)).or_else(|| pick_deep_sky(scene, &proj, at, radius))
+}
+
+/// Semi-major axis of a deep-sky object, radians.
+pub fn deep_sky_semi_major(d: &sky_catalog::DeepSky) -> f64 {
+    f64::from(d.major).to_radians() / 120.0
+}
+
+/// How big an object's symbol is drawn, in pixels from its centre.
+fn deep_sky_radius_px(proj: &Projector, enu: Vec3, d: &sky_catalog::DeepSky, pixel_ratio: f64) -> f64 {
+    proj.angle_to_pixels(enu, deep_sky_semi_major(d)).max(DEEP_SKY_MIN_RADIUS * pixel_ratio)
+}
+
+/// The deep-sky object a click picks: one whose centre is within
+/// `radius` pixels (the nearest), else the smallest whose symbol holds the
+/// point. Only objects drawn in this field count.
+fn pick_deep_sky(scene: &Scene, proj: &Projector, at: (f64, f64), radius: f64) -> Option<Selection> {
+    if !scene.toggles.deep_sky {
+        return None;
+    }
+    let limit = scene.camera.magnitude_limit() + deep_sky_headroom(scene.camera);
+    let pixel_ratio = radius / 14.0;
+    let mut near: Option<(f64, usize)> = None;
+    let mut inside: Option<(f64, usize)> = None;
+    for (i, d) in scene.data.deep_sky.iter().enumerate() {
+        if f64::from(d.visual()) > limit {
+            continue;
+        }
+        let enu = proj.observed(Vec3::from_f32(d.dir));
+        if scene.toggles.ground && enu.z < 0.0 {
+            continue;
+        }
+        let Some(p) = proj.enu_to_pixels(enu) else { continue };
+        let dist = ((p.0 - at.0).powi(2) + (p.1 - at.1).powi(2)).sqrt();
+        let size = deep_sky_radius_px(proj, enu, d, pixel_ratio);
+        if dist <= radius && near.is_none_or(|(best, _)| dist < best) {
+            near = Some((dist, i));
+        } else if dist <= size && inside.is_none_or(|(best, _)| size < best) {
+            inside = Some((size, i));
+        }
+    }
+    near.or(inside).map(|(_, i)| Selection::DeepSky(i))
 }
 
 #[cfg(test)]
@@ -300,6 +363,93 @@ mod tests {
     fn uniforms_have_the_layout_wgsl_expects() {
         // Four matrices and fourteen vectors, with nothing between them.
         assert_eq!(size_of::<FrameUniforms>(), 4 * 64 + 14 * 16);
+    }
+
+    #[test]
+    fn clicks_pick_deep_sky_objects() {
+        use sky_catalog::{DeepSky, DeepSkyKind, SkyData, StarCatalog};
+        use sky_core::Observer;
+        let eop = sky_core::time::EarthOrientation::default();
+        let frame = SkyFrame::new(2_451_545.0, &Observer::from_degrees(0.0, 0.0), &eop, None, None);
+        // A large galaxy straight overhead.
+        let overhead = (frame.icrs_to_enu.transpose() * Vec3::new(0.0, 0.0, 1.0)).normalize();
+        let galaxy = DeepSky {
+            id: "NGC 1".into(),
+            kind: DeepSkyKind::Galaxy,
+            dir: overhead.to_f32(),
+            major: 120.0,
+            minor: 60.0,
+            pa: None,
+            vmag: Some(6.0),
+            bmag: None,
+            surface: None,
+            hubble: String::new(),
+            constellation: String::new(),
+            messier: None,
+            names: Vec::new(),
+            aliases: Vec::new(),
+        };
+        let data = SkyData {
+            catalog: StarCatalog { epoch: 2000.0, source: String::new(), stars: Vec::new() },
+            names: Default::default(),
+            constellations: Vec::new(),
+            boundaries: None,
+            designations: Default::default(),
+            deep_sky: vec![galaxy],
+            earth: eop,
+            warnings: Vec::new(),
+        };
+        let camera = Camera::from_degrees(0.0, 90.0, 30.0);
+        let on = |deep_sky| Toggles {
+            stars: true,
+            deep_sky,
+            planets: true,
+            sun_and_moon: true,
+            star_names: true,
+            constellation_names: true,
+            planet_names: true,
+            deep_sky_names: true,
+            compass: true,
+            ground: true,
+            altaz_grid: false,
+            equatorial_grid: false,
+            figures: false,
+            boundaries: false,
+            atmosphere: false,
+        };
+        let scene = |deep_sky| Scene {
+            data: &data,
+            frame: &frame,
+            bodies: &[],
+            camera: &camera,
+            toggles: on(deep_sky),
+            star_brightness: 1.0,
+            star_saturation: 0.6,
+            selected: None,
+            sky_quality: SkyQuality::NATURAL,
+            name_depth: 0.0,
+        };
+        let size = (1000, 800);
+        let centre = scene(true).projector(size).enu_to_pixels(frame.observed(overhead)).unwrap();
+        assert_eq!(pick(&scene(true), size, centre, 14.0), Some(Selection::DeepSky(0)), "on its centre");
+        // 2° wide in a 30° field of 800 px: about 26 px to the end of its
+        // long axis, so 20 px off-centre is still inside the symbol.
+        let off = (centre.0, centre.1 + 20.0);
+        let near_edge =
+            pick(&scene(true), size, (centre.0 + 20.0, centre.1), 14.0).or_else(|| pick(&scene(true), size, off, 14.0));
+        assert_eq!(near_edge, Some(Selection::DeepSky(0)), "inside its symbol");
+        assert_eq!(pick(&scene(true), size, (centre.0 + 300.0, centre.1), 14.0), None, "far away");
+        assert_eq!(pick(&scene(false), size, centre, 14.0), None, "switched off");
+    }
+
+    #[test]
+    fn more_deep_sky_as_the_field_narrows() {
+        let at = |fov: f64| deep_sky_headroom(&Camera::from_degrees(180.0, 30.0, fov));
+        assert_eq!(at(100.0), 1.5);
+        assert!((at(60.0) - 1.5).abs() < 1e-9);
+        assert!((at(30.0) - 2.25).abs() < 1e-9);
+        assert_eq!(at(15.0), 3.0);
+        assert_eq!(at(1.0), 3.0);
     }
 
     #[test]

@@ -89,7 +89,7 @@ for the tests. Built data packs carry these credits in their
 | Gaia DR3 | ESA/Gaia/DPAC | credit required; licence to be confirmed before packs ship | planned |
 | IAU constellation boundaries (Delporte 1930) | Roman 1987, via CDS VizieR (VI/42); checked against Davenhall and Leggett 1989 (VI/49) | free use with credit | in use |
 | Bayer and Flamsteed designations | Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index, via CDS VizieR (IV/27A) | free use with credit | in use |
-| OpenNGC | Mattia Verga | CC BY-SA 4.0 | planned |
+| OpenNGC (release v20260501) | Mattia Verga and contributors, github.com/mattiaverga/OpenNGC | CC BY-SA 4.0; the derived `deepsky.tsv` is under the same licence and carries the credit | in use |
 | DE440 (`de440s.bsp`, 1849 to 2150) | NASA Jet Propulsion Laboratory; Park, Folkner, Williams and Boggs 2021 | US government work, public | in use |
 | DE441 (13,200 BC to AD 17,191) | NASA Jet Propulsion Laboratory | US government work, public | planned |
 | IERS leap seconds and Earth orientation (Bulletin A) | IERS | free use | in use |

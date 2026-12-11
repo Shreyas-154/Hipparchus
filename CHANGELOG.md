@@ -12,6 +12,17 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Galaxies, star clusters and nebulae: 12,162 objects from OpenNGC
+  (Mattia Verga and contributors, CC BY-SA 4.0), pinned to a release and
+  checked against checksums, including all 110 Messier objects. Drawn as
+  chart symbols at their true size and tilt: galaxies as ellipses, open
+  clusters as dashed circles, globular clusters as crossed circles,
+  nebulae as rectangles, planetary nebulae as ticked circles. More appear
+  as the field narrows; the sky hides them as it hides faint stars, so
+  daylight hides them all. Messier numbers and common names label them;
+  clicking one gives its kind, constellation, magnitude, size and place;
+  search takes "M31", "M 31", "NGC 224" or "Andromeda Galaxy". Switches
+  in Settings, Sky, and `--show no-deepsky`.
 - Settings in the app: a panel on the right (Ctrl+, or the Settings key)
   with every option, a search, live preview and a reset for each. Every
   setting is declared once, and the panel, its search, the files and

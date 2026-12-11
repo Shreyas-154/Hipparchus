@@ -108,6 +108,39 @@ possibly empty. From Kostjuk 2002 (CDS IV/27A), for stars present in
 (`alf`, `alf02` for α², `b`, and variable-star names such as `RR`), with
 `mu`, `nu` and `xi` for the catalogue's `mu.`, `nu.` and `ksi`.
 
+## deepsky.tsv
+
+UTF-8, tab-separated, `#` comments, then a header line naming the
+columns: `id`, `type`, `ra`, `dec`, `major`, `minor`, `pa`, `vmag`,
+`bmag`, `surface`, `hubble`, `constellation`, `messier`, `names`,
+`aliases`. One row per galaxy, cluster or nebula, brightest first.
+
+- `id`: the designation as people write it (`NGC 224`, `IC 434`,
+  `Mel 22`).
+- `type`: OpenNGC's code (`G` galaxy, `GPair`, `GTrpl`, `GGroup`, `OCl`
+  open cluster, `GCl` globular cluster, `*Ass` association, `Cl+N`
+  cluster with nebula, `PN` planetary nebula, `Neb`, `HII`, `EmN`, `RfN`,
+  `SNR`, `DrkN`, and `*`, `**`, `Other` for the few Messier or named
+  objects of those kinds).
+- `ra`, `dec`: J2000 degrees. `major`, `minor`: axes in arcminutes.
+  `pa`: position angle of the major axis, degrees from north through
+  east. `vmag`, `bmag`: visual and blue magnitudes. `surface`: mean
+  surface brightness, magnitudes per square arcsecond. `hubble`: a
+  galaxy's Hubble type. Any of these may be empty when unknown.
+- `constellation`: IAU abbreviation. `messier`: 1 to 110, or empty.
+- `names`, `aliases`: common names and other designations, separated by
+  `|`, for labels and search.
+
+Made by `tools/pipeline/deepsky.py` from OpenNGC (Mattia Verga and
+contributors), pinned to a release and checked against SHA-256 sums.
+Duplicate entries become aliases of the object they repeat; entries
+marked non-existent, and single and double stars that are neither
+Messier objects nor named, are left out; common names that are a star's
+name or Bayer designation are dropped, because the star's label carries
+them. The file is under OpenNGC's licence, CC BY-SA 4.0, and says so in
+its header. The reader refuses the whole file if any row is malformed or
+out of range.
+
 ## earth_orientation.tsv
 
 UTF-8, tab-separated, `#` comments. From the IERS: `Leap_Second.dat` and

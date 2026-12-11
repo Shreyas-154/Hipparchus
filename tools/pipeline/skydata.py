@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import constellations
+import deepsky
 
 REPO = Path(__file__).resolve().parents[2]
 RAW_DIR = Path(os.environ.get("HIPPARCHUS_RAW_DIR", REPO / "raw"))
@@ -65,6 +66,15 @@ DESIGNATIONS_SOURCE = ("IV/27A/catalog", 3690, "designations/catalog.tsv",
 FIGURES_SOURCE = REPO / "data" / "constellations.tsv"
 
 NAMES_URL = "https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt"
+
+# OpenNGC (CC BY-SA 4.0), pinned to a release; each file is checked
+# against the SHA-256 it had then. A new release means new checksums.
+OPENNGC_TAG = "v20260501"
+OPENNGC_FILES = {
+    "NGC.csv": "840fe0c9ee1332e551b2e722a0e92726cd7b157914a3d2177602832aadd3aa9e",
+    "addendum.csv": "1d8f0914e643ada325a5a94d88d8fefad6a4937a2f77cc34f21483af22b11983",
+}
+OPENNGC_URL = "https://raw.githubusercontent.com/mattiaverga/OpenNGC/{tag}/database_files/{name}"
 
 # IERS: leap seconds, daily Earth orientation (Bulletin A, with about a
 # year of predictions), and the IAU 2000A nutation series as published in
@@ -190,6 +200,22 @@ def fetch_constellations() -> None:
         fetch_vizier(name, source, RAW_DIR / path, rows, citation)
 
 
+def fetch_deepsky() -> None:
+    for name, digest in OPENNGC_FILES.items():
+        url = OPENNGC_URL.format(tag=OPENNGC_TAG, name=name)
+        log(f"OpenNGC: downloading {name}")
+        data = http_get(url)
+        got = hashlib.sha256(data).hexdigest()
+        if got != digest:
+            raise SystemExit(f"OpenNGC {name}: checksum {got} is not the pinned {digest}; "
+                             "check the new release, then update OPENNGC_FILES")
+        dest = RAW_DIR / "openngc" / name
+        write_atomic(dest, data)
+        write_source_note(dest, url, data, release=OPENNGC_TAG, licence="CC BY-SA 4.0",
+                          citation="OpenNGC, Mattia Verga and contributors")
+        log(f"OpenNGC: {name} -> {dest}")
+
+
 def fetch_optional(name: str, url: str, dest: Path, **extra) -> None:
     log(f"{name}: downloading {url}")
     try:
@@ -284,6 +310,7 @@ def fetch_ephemeris() -> None:
 def cmd_fetch(_args) -> None:
     fetch_hipparcos()
     fetch_constellations()
+    fetch_deepsky()
     fetch_iers()
     fetch_ephemeris()
     fetch_optional("star names", NAMES_URL, RAW_DIR / "names" / "IAU-CSN.txt",
@@ -619,6 +646,32 @@ def build_ephemeris() -> dict | None:
             "first_jd_tdb": start, "last_jd_tdb": end, "sha256": hashlib.sha256(data).hexdigest()}
 
 
+def build_deepsky() -> dict:
+    import csv
+    rows: list[dict] = []
+    for name in OPENNGC_FILES:
+        src = RAW_DIR / "openngc" / name
+        if not src.exists():
+            raise SystemExit(f"{src} is missing: run `skydata.py fetch` first")
+        rows += list(csv.DictReader(src.read_text(encoding="utf-8").splitlines(), delimiter=";"))
+    star_names: set[str] = set()
+    names_file = DATA_DIR / "star_names.tsv"
+    if names_file.exists():
+        for line in names_file.read_text(encoding="utf-8").splitlines():
+            if line and not line.startswith("#") and "\t" in line:
+                star_names.add(line.split("\t", 1)[1].strip())
+    objects, problems = deepsky.parse(rows, star_names)
+    if problems:
+        raise SystemExit("OpenNGC: " + "; ".join(problems))
+    dest = DATA_DIR / "deepsky.tsv"
+    text = deepsky.tsv(objects, f"OpenNGC release {OPENNGC_TAG}; {len(rows)} rows read, {len(objects)} kept.")
+    write_atomic(dest, text.encode("utf-8"))
+    log(f"deep sky: {len(objects)} objects -> {dest}")
+    return {"file": "deepsky.tsv", "count": len(objects), "release": OPENNGC_TAG,
+            "licence": "CC BY-SA 4.0", "attribution": "OpenNGC, Mattia Verga and contributors",
+            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+
+
 def cmd_build(_args) -> None:
     stars, star_info = build_stars()
     known = {s.hip for s in stars}
@@ -628,6 +681,7 @@ def cmd_build(_args) -> None:
         "stars": star_info,
         "star_names": build_names(known),
         **build_constellations(stars),
+        "deep_sky": build_deepsky(),
         "earth_orientation": build_earth_orientation(),
         "ephemeris": build_ephemeris(),
     }

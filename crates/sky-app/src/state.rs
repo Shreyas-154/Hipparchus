@@ -6,7 +6,7 @@
 //! `sky_render::Scene`.
 
 use anyhow::{Result, anyhow, bail};
-use sky_catalog::{SkyData, Star};
+use sky_catalog::{DeepSky, SkyData, Star};
 use sky_core::astrometry::AU_KM;
 use sky_core::earth::ARCSEC;
 use sky_core::frames::altaz_from_enu;
@@ -194,6 +194,8 @@ impl ViewState {
         let d = &self.settings.display;
         Toggles {
             stars: d.stars,
+            deep_sky: d.deep_sky,
+            deep_sky_names: d.deep_sky_names,
             planets: d.planets,
             sun_and_moon: d.sun_and_moon,
             star_names: d.star_names,
@@ -278,17 +280,24 @@ pub fn look_at(view: &mut ViewState, sky: &Sky, query: &str) -> Result<f64> {
             .or_else(|| data.find_designated(q)),
     };
 
-    let target = match star.and_then(|i| stars.get(i).map(|s| (i, s))) {
-        Some((i, s)) => {
+    let star = star.and_then(|i| stars.get(i).map(|s| (i, s)));
+    let deep =
+        if star.is_none() { data.find_deep_sky(q).and_then(|i| data.deep_sky.get(i).map(|d| (i, d))) } else { None };
+    let target = match (star, deep) {
+        (Some((i, s)), _) => {
             view.selected = Some(Selection::Star(i));
             s.astrometric(years, astrometry)
         }
-        None => {
+        (None, Some((i, d))) => {
+            view.selected = Some(Selection::DeepSky(i));
+            Vec3::from_f32(d.dir)
+        }
+        (None, None) => {
             let index = data.hip_index();
             let members: std::collections::BTreeSet<u32> =
                 data.constellation(q).map(|c| c.lines.iter().flatten().copied().collect()).unwrap_or_default();
             if members.is_empty() {
-                bail!("no star or constellation called '{q}'");
+                bail!("no star, deep-sky object or constellation called '{q}'");
             }
             members
                 .iter()
@@ -355,6 +364,9 @@ pub fn title(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView])
             let place = data.constellation_at(v.sighting.geometric.normalize()).map(|c| c.name.as_str());
             describe_body(v, frame, place, view.formats(), view.experience())
         }),
+        Some(Selection::DeepSky(i)) => {
+            data.deep_sky.get(i).map(|d| describe_deep_sky(d, data, frame, view.formats(), view.experience()))
+        }
         None => None,
     };
     match readout {
@@ -425,6 +437,82 @@ pub fn describe_body(
     s
 }
 
+/// An angle in arcminutes as people write sizes: "3.0°", "8.5′", "45′",
+/// "40″".
+fn arcmin_text(x: f32) -> String {
+    match x {
+        x if x >= 60.0 => format!("{:.1}°", x / 60.0),
+        x if x >= 10.0 => format!("{x:.0}′"),
+        x if x >= 1.0 => format!("{x:.1}′"),
+        x => format!("{:.0}″", x * 60.0),
+    }
+}
+
+/// What a galaxy, cluster or nebula is, where, how bright and how big. A
+/// beginner gets the plain part; an expert also gets the J2000 place and
+/// the surface brightness.
+pub fn describe_deep_sky(d: &DeepSky, data: &SkyData, frame: &SkyFrame, f: &Formats, experience: Experience) -> String {
+    let dir = Vec3::from_f32(d.dir);
+    let (ra, dec) = (frame.npb * frame.apparent(dir)).to_spherical();
+    let (alt, az) = altaz_from_enu(frame.observed(dir));
+    let constellation = data.constellation(&d.constellation).map_or(d.constellation.as_str(), |c| c.name.as_str());
+    let kind =
+        if d.hubble.is_empty() { d.kind.words().to_string() } else { format!("{} ({})", d.kind.words(), d.hubble) };
+    let size = match (d.major, d.minor) {
+        (a, _) if a <= 0.0 => None,
+        (a, b) if (a - b).abs() < 0.01 * a => Some(format!("{} across", arcmin_text(a))),
+        (a, b) => Some(format!("{} × {}", arcmin_text(a), arcmin_text(b))),
+    };
+    let name = d.names.first();
+    if experience == Experience::Beginner {
+        let called = match (name, d.messier) {
+            (Some(n), Some(m)) => format!("{n} (M{m})"),
+            (Some(n), None) => n.clone(),
+            (None, _) => d.short(),
+        };
+        let mut s = format!("{called}, a {} in {constellation}", d.kind.words());
+        if let Some(m) = d.magnitude() {
+            s += &format!(", magnitude {m:.1}");
+        }
+        s += &format!(", {}", plain_place(alt, az, f));
+        if let Some(size) = size {
+            s += &format!(", {size}");
+        }
+        return s;
+    }
+    let mut s = d.short();
+    if let Some(n) = name {
+        s += &format!(", {n}");
+    }
+    if d.messier.is_some() {
+        s += &format!(", {}", d.id);
+    }
+    s += &format!(", {kind} in {constellation}");
+    match (d.vmag, d.bmag) {
+        (Some(v), _) => s += &format!(", V {v:.1}"),
+        (None, Some(b)) => s += &format!(", B {b:.1}"),
+        (None, None) => {}
+    }
+    if let Some(size) = size {
+        s += &format!(", {size}");
+    }
+    s += &format!(
+        ", RA {}, Dec {} (apparent), alt {}, az {}",
+        f.ra(ra),
+        f.dec(dec),
+        f.angle(alt.to_degrees(), 2),
+        f.angle(az.to_degrees(), 2)
+    );
+    if experience == Experience::Expert {
+        let (ra0, dec0) = dir.to_spherical();
+        s += &format!(", J2000 RA {}, Dec {}", f.ra(ra0), f.dec(dec0));
+        if let Some(sb) = d.surface {
+            s += &format!(", surface brightness {sb:.1}");
+        }
+    }
+    s
+}
+
 /// Name, designation, constellation, brightness and place of a star:
 /// apparent right ascension and declination of date, and the altitude and
 /// azimuth it is seen at. A beginner gets the plain part; an expert also
@@ -483,6 +571,7 @@ mod tests {
             boundaries: None,
             designations: [(32349, Designation { bayer: "alf".into(), flamsteed: 9, constellation: "CMa".into() })]
                 .into(),
+            deep_sky: Vec::new(),
             earth: sky_core::time::EarthOrientation::default(),
             warnings: Vec::new(),
         };
@@ -522,6 +611,52 @@ mod tests {
         f.units = sky_ui::settings::Units::Imperial;
         let plain = describe_body(&moon, &frame, None, &f, Experience::Beginner);
         assert!(plain.starts_with("Moon, magnitude -") && plain.ends_with(" mi away"), "{plain}");
+    }
+
+    #[test]
+    fn deep_sky_readout() {
+        use sky_catalog::{DeepSkyKind, StarCatalog};
+        let (ra, dec) = (10.684_79f64.to_radians(), 41.269_06f64.to_radians());
+        let m31 = DeepSky {
+            id: "NGC 224".into(),
+            kind: DeepSkyKind::Galaxy,
+            dir: Vec3::from_spherical(ra, dec).to_f32(),
+            major: 177.83,
+            minor: 69.66,
+            pa: Some(35.0),
+            vmag: Some(3.44),
+            bmag: Some(4.29),
+            surface: Some(23.63),
+            hubble: "Sb".into(),
+            constellation: "And".into(),
+            messier: Some(31),
+            names: vec!["Andromeda Galaxy".into()],
+            aliases: Vec::new(),
+        };
+        let data = SkyData {
+            catalog: StarCatalog { epoch: 2000.0, source: String::new(), stars: Vec::new() },
+            names: Default::default(),
+            constellations: Vec::new(),
+            boundaries: None,
+            designations: Default::default(),
+            deep_sky: vec![m31.clone()],
+            earth: sky_core::time::EarthOrientation::default(),
+            warnings: Vec::new(),
+        };
+        let frame = SkyFrame::new(2_451_545.0, &Observer::from_degrees(51.4769, 0.0), &data.earth, None, None);
+        let f = Formats::default();
+        let text = describe_deep_sky(&m31, &data, &frame, &f, Experience::Observer);
+        assert!(
+            text.starts_with("M31, Andromeda Galaxy, NGC 224, galaxy (Sb) in And, V 3.4, 3.0° × 1.2°, RA 00h 4"),
+            "{text}"
+        );
+        assert!(!text.contains("J2000"), "{text}");
+        let expert = describe_deep_sky(&m31, &data, &frame, &f, Experience::Expert);
+        assert!(expert.ends_with(", J2000 RA 00h 42m 44.3s, Dec +41° 16′ 09″, surface brightness 23.6"), "{expert}");
+        let plain = describe_deep_sky(&m31, &data, &frame, &f, Experience::Beginner);
+        assert!(plain.starts_with("Andromeda Galaxy (M31), a galaxy in And, magnitude 3.4, "), "{plain}");
+        assert_eq!(arcmin_text(8.46), "8.5′");
+        assert_eq!(arcmin_text(0.5), "30″");
     }
 
     #[test]
