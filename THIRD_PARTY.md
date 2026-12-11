@@ -52,7 +52,10 @@ planets. `tests/golden/de440_excerpt.bsp` holds a few records of DE440 so
 the tests run offline. The figure charts
 (`tools/pipeline/figure_chart.py`, for checking constellation figures by
 eye) use Pillow (MIT-CMU). `tools/pipeline/fonts.py`, which makes the
-bundled font files, uses fontTools (MIT).
+bundled font files, uses fontTools (MIT). The surface maps
+(`tools/pipeline/maps.py`) use Pillow and NumPy; the moons
+(`tools/pipeline/moons.py`) use NumPy. The catalogues are fetched through
+the VizieR service of the CDS, Strasbourg.
 DuckDB (MIT), Polars (MIT) and PyArrow (Apache-2.0) are added with the
 Gaia tiling step.
 
@@ -97,7 +100,7 @@ for the tests. Built data packs carry these credits in their
 | IAU 2000A nutation series, IERS Conventions (2010) tables 5.3a and 5.3b | IERS | free use; compiled into `sky-core` as a generated table | in use |
 | Keplerian elements for approximate positions of the major planets, table 1 (the Earth-Moon barycentre) | E. M. Standish, NASA JPL Solar System Dynamics | published constants, cited in `sky-core` | in use, when no ephemeris covers the date |
 | GeoNames | geonames.org | CC BY 4.0 | planned |
-| IANA time zone database | IANA | public domain | planned |
+| IANA time zone database | IANA, through jiff (bundled as jiff-tzdb on Windows; the system's copy elsewhere) | public domain | in use |
 | Copernicus DEM | European Union, ESA | free with attribution | planned |
 | SRTM | NASA | public | planned |
 | VIIRS night lights | Earth Observation Group, Colorado School of Mines | CC BY 4.0 | planned |
@@ -109,7 +112,7 @@ for the tests. Built data packs carry these credits in their
 | Saturn's rings (radii, gaps, optical depths, albedos) | NASA's Saturnian Rings Fact Sheet (NSSDCA) | published facts, compiled into `sky-ephem` | in use |
 | Rotation of the Sun, Moon and planets (IAU 2015) | IAU WGCCRE, Archinal and others 2018, as NASA NAIF gives them in `pck00011.tpc` | published constants, compiled into `sky-ephem` | in use |
 | Moons of Jupiter, Saturn, Uranus and Neptune (`moons.bin`) | NASA JPL satellite ephemerides JUP365, SAT441, URA184, NEP098 (Jacobson and others), via NASA NAIF; refitted to within 5 km by the pipeline | US government work, public | in use |
-| Moon sizes and brightness | IAU WGCCRE mean radii (Archinal and others 2018); absolute magnitudes V(1,0) as published in the Astronomical Almanac | published facts, compiled into `sky-core` | in use |
+| Moon sizes and brightness | IAU WGCCRE mean radii (Archinal and others 2018); absolute magnitudes V(1,0) and the Galilean moons' phase laws as JPL Horizons gives them | published facts, compiled into `sky-core` | in use |
 | Great Red Spot longitude and drift | Sky & Telescope's transit model from JUPOS measurements | a published fact, compiled into `sky-ephem` | in use |
 | Minor Planet Center orbits | IAU Minor Planet Center | free use with credit | planned |
 | JPL Small-Body Database | NASA JPL | public | planned |
@@ -120,6 +123,24 @@ Fetched by the app only when the user asks, and not redistributed:
 |---|---|---|
 | Weather forecasts | Open-Meteo | data CC BY 4.0; free API for non-commercial use |
 | Satellite orbits (TLE) | CelesTrak | free public data |
+
+## Published methods
+
+Formulas and models the code follows, each cited where it is used:
+
+| Method | Source | Used in |
+|---|---|---|
+| Earth orientation (IAU 2006/2000A), astrometry | IERS Conventions (2010); *Explanatory Supplement to the Astronomical Almanac* | `sky-core` (`earth`, `astrometry`), checked against ERFA |
+| ΔT outside the IERS data | Espenak and Meeus 2006, after Morrison and Stephenson 2004 | `sky-core::time` |
+| Refraction | Edlén's formula in the form of Birch and Downs 1994; R. M. Green, *Spherical Astronomy*; G. G. Bennett, Journal of Navigation 1982 | `sky-core::refraction` |
+| Sky light | E. Bruneton, *Precomputed Atmospheric Scattering* (2008, revised 2017); S. Hillaire, *A Scalable and Production Ready Sky and Atmosphere Rendering Technique* (2020) | `sky-core::scattering`, `air.wgsl` |
+| The eye's limit against the sky | B. E. Schaefer 1990 | `sky-core::scattering` |
+| Airmass near the horizon | Rozenberg | `stars.wgsl` |
+| Dark skies | J. E. Bortle's dark-sky scale (Sky & Telescope, 2001) | `sky-core::sky_quality` |
+| Star colours | Ballesteros 2012 (B−V to temperature); Kim and others 2002 (black-body colours) | `sky-core::color` |
+| Planet magnitudes | A. Mallama and J. L. Hilton 2018 | `sky-ephem::physical` |
+| The Moon's phase law | *Allen's Astrophysical Quantities* | `sky-ephem::physical` |
+| Worked examples for tests | J. Meeus, *Astronomical Algorithms* | tests |
 
 ## Constellation figures
 
