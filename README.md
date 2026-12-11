@@ -109,6 +109,12 @@ every star.
 - The Sun, Moon and planets from NASA JPL's DE440 ephemeris, checked against
   JPL Horizons: true sizes, phases lit from the right side, magnitudes, and
   discs flattened by refraction near the horizon.
+- Zoom to a telescope's view, one arcminute across: the Moon's seas and
+  craters turned with its libration, Mars's markings, Jupiter's belts with
+  the Great Red Spot where it is today, and Saturn with its rings, the
+  Cassini Division and the shadows of globe and rings, all turned as the
+  IAU's rotation models say (checked against JPL Horizons to 0.02°).
+  Jupiter and Saturn are drawn flattened, as they are.
 - Any date from 4713 BC to AD 9999, at any speed, forwards or backwards.
 
 **Stars, constellations and the deep sky**
@@ -175,7 +181,7 @@ every star.
 - Done: accurate stars, the Sun, Moon and planets, the physical day and
   twilight sky, all 88 constellations, 12,000 deep-sky objects, settings and
   profile, finding your location, background music, search and the object
-  nameplate.
+  nameplate, the surfaces of the Moon and planets.
 - Next: "what's up tonight" from your location, with rise and set times; a
   night timeline from sunset to sunrise;
   offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
@@ -268,6 +274,7 @@ checksum.
 python tools/pipeline/skydata.py fetch      # download the sources into raw/
 python tools/pipeline/skydata.py build      # turn raw/ into skydata/
 python tools/pipeline/skydata.py all        # both
+python tools/pipeline/skydata.py maps       # only the Moon and planet maps (needs Pillow and numpy)
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
 python tools/pipeline/figure_chart.py Ori   # draw a constellation's figure (needs Pillow)
 python tools/pipeline/fonts.py              # make the bundled fonts (needs fontTools)
@@ -352,8 +359,13 @@ Hipparchus stands on the work of many people and institutions:
   against Davenhall and Leggett 1989 (CDS VI/49); designations from Kostjuk
   2002 (CDS IV/27A); figures drawn for Hipparchus.
 - **Deep sky**: OpenNGC by Mattia Verga and contributors (CC BY-SA 4.0).
-- **Solar system**: NASA JPL's DE440 and DE441; the Minor Planet Center and
-  the JPL Small-Body Database.
+- **Solar system**: NASA JPL's DE440 and DE441; rotation models from the
+  IAU WGCCRE (2015) as NASA NAIF gives them; the Minor Planet Center and the
+  JPL Small-Body Database.
+- **Surfaces**: the Moon from NASA's Scientific Visualization Studio (LRO);
+  Mars from NASA/JPL/USGS (Viking MDIM 2.1); Jupiter from NASA/JPL/Space
+  Science Institute (Cassini); Saturn from Solar System Scope (CC BY 4.0);
+  Saturn's rings from NASA's ring fact sheet.
 - **Earth**: IERS Earth orientation data; GeoNames; Copernicus DEM and SRTM
   terrain; VIIRS night lights.
 - **Music**: the background loop is made by Shreyas for Hipparchus.

@@ -297,6 +297,63 @@ def sun_moon_planets() -> None:
     print(f"{len(lines) - 6} Horizons rows -> {path}")
 
 
+def orientation() -> None:
+    """Where each body's north pole and centre point face, from JPL Horizons:
+    the sub-observer and sub-solar points and the pole's position angle, for
+    the rotation models (IAU 2015) the app draws the surfaces with."""
+    import json
+    import urllib.parse
+    import urllib.request
+
+    leaps, days = earth_orientation_table()
+    header = ["body", "site", "mjd_utc", "tai_minus_utc", "dut1", "xp_arcsec", "yp_arcsec", "lat_deg", "lon_deg",
+              "height_m", "longitude_west", "obs_lon_deg", "obs_lat_deg", "sun_lon_deg", "sun_lat_deg",
+              "pole_angle_deg", "pole_distance_arcsec"]
+    lines = [
+        "# Orientation of the Moon and planets from JPL Horizons (IAU 2015 rotation models): apparent",
+        "# planetodetic longitude and latitude of the sub-observer and sub-solar points (longitude_west 1",
+        "# where Horizons counts longitude to the west), and the position angle of the north pole on the sky,",
+        "# east of north, with its distance from the disc centre (negative when it is on the far side).",
+        f"# Generated {dt.date.today().isoformat()} from {HORIZONS_API} by tools/pipeline/golden.py.",
+        "\t".join(header),
+    ]
+    jds, eops = [], []
+    for y, mo, d, h, mi in BODY_DATES:
+        u1, u2 = erfa.dtf2d("UTC", y, mo, d, h, mi, 0.0)
+        mjd = (u1 - 2_400_000.5) + u2
+        jds.append(u1 + u2)
+        tai_utc = [s for m, s in leaps if m <= mjd][-1]
+        eops.append((mjd, tai_utc) + eop_at(days, mjd))
+    for site, lat, lon, height in [BODY_SITES[0], BODY_SITES[2]]:
+        for name, command in BODIES[1:]:
+            params = {
+                "format": "json", "COMMAND": f"'{command}'", "OBJ_DATA": "'NO'", "MAKE_EPHEM": "'YES'",
+                "EPHEM_TYPE": "'OBSERVER'", "CENTER": "'coord@399'", "COORD_TYPE": "'GEODETIC'",
+                "SITE_COORD": f"'{lon},{lat},{height / 1000.0}'",
+                "TLIST": "'" + " ".join(f"{float(j):.9f}" for j in jds) + "'", "TLIST_TYPE": "'JD'",
+                "TIME_TYPE": "'UT'", "QUANTITIES": "'14,15,17'", "ANG_FORMAT": "'DEG'", "CSV_FORMAT": "'YES'",
+                "APPARENT": "'AIRLESS'", "EXTRA_PREC": "'YES'",
+            }
+            url = HORIZONS_API + "?" + urllib.parse.urlencode(params)
+            req = urllib.request.Request(url, headers={"User-Agent": "hipparchus-golden/0.1"})
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                text = json.load(resp)["result"]
+            rows = text.splitlines()
+            target = next(r for r in rows if r.startswith("Target pole/equ"))
+            west = "1" if "West-longitude positive" in target else "0"
+            body = rows[rows.index("$$SOE") + 1:rows.index("$$EOE")]
+            assert len(body) == len(jds), (site, name, body)
+            for (mjd, tai_utc, xp, yp, dut1), r in zip(eops, body):
+                f = [x.strip() for x in r.split(",")]
+                # date, sun flag, moon flag, obs lon, obs lat, sun lon, sun lat, NP.ang, NP.dist
+                lines.append("\t".join([name, site, fmt(mjd), fmt(tai_utc), fmt(dut1), fmt(xp), fmt(yp), fmt(lat),
+                                        fmt(lon), fmt(height), west, f[3], f[4], f[5], f[6], f[7], f[8]]))
+            print(f"  {site:12} {name}")
+    path = GOLDEN / "orientation.tsv"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(lines) - 6} Horizons rows -> {path}")
+
+
 def write_spk(path: Path, segments: list[tuple[int, int, int, float, float, list[float]]], name: str) -> None:
     """A little-endian DAF/SPK file of type 2 segments, laid out as NAIF's
     DAF Required Reading describes: file record, summary and name records
@@ -366,10 +423,17 @@ def de440_excerpt() -> None:
 
 
 if __name__ == "__main__":
+    import sys
+
     GOLDEN.mkdir(parents=True, exist_ok=True)
+    # `golden.py orientation` writes only the orientation table.
+    if sys.argv[1:] == ["orientation"]:
+        orientation()
+        sys.exit()
     earth_orientation()
     leap_seconds()
     observed_places()
     earth_orbit()
     sun_moon_planets()
+    orientation()
     de440_excerpt()

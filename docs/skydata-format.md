@@ -173,6 +173,28 @@ records the file's size, SHA-256 and coverage in `manifest.json`. Without
 the file the app runs without the Sun, Moon and planets, and takes the
 Earth's orbit from mean elements (0.02″ in aberration).
 
+## maps/
+
+Surface maps of the Moon and planets, one PNG each (`moon.png`,
+`mars.png`, `jupiter.png`, `saturn.png`; a body without one is drawn as a
+plain shaded disc). All share one layout, whatever their source: simple
+cylindrical, twice as wide as tall (64 to 8192 pixels wide), 8-bit sRGB,
+rows from planetocentric latitude +90° at the top to −90° at the bottom,
+east longitude increasing to the right from −180° at the left edge (0° in
+the middle). The pipeline (`tools/pipeline/maps.py`) turns, resizes (in
+linear light) and checks each source, and records its credit, licence and
+SHA-256 in `manifest.json`.
+
+Longitudes follow the IAU 2015 rotation models, with one exception:
+Jupiter's clouds drift against its interior's rotation, so its map is
+centred on the Great Red Spot, and the app turns it with System II and
+places the spot at its published longitude of the day.
+
+`sky-catalog` refuses a map that is not a PNG of that shape before
+decoding its pixels; the renderer averages its mip levels in linear light
+and scales it by its mean luminance, so the map shades the disc without
+changing the body's brightness, which comes from its magnitude.
+
 ## manifest.json
 
 What was built, when, from which sources, with counts, checksums and the

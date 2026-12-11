@@ -35,6 +35,7 @@ from pathlib import Path
 
 import constellations
 import deepsky
+import maps
 
 REPO = Path(__file__).resolve().parents[2]
 RAW_DIR = Path(os.environ.get("HIPPARCHUS_RAW_DIR", REPO / "raw"))
@@ -307,6 +308,52 @@ def fetch_ephemeris() -> None:
     raise SystemExit("ephemeris: every source failed:\n  " + "\n  ".join(errors))
 
 
+def have_imaging() -> bool:
+    try:
+        import numpy  # noqa: F401
+        import PIL  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def fetch_maps() -> None:
+    """Surface maps of the Moon and planets (optional: the app draws plain
+    discs without them). Needs Pillow and numpy."""
+    if not have_imaging():
+        log("maps: Pillow and numpy are not installed; skipping (pip install pillow numpy)")
+        return
+    folder = RAW_DIR / "maps"
+    for src in maps.WHOLE:
+        dest = folder / Path(urllib.parse.urlsplit(src.url).path).name
+        if dest.exists() and (not src.sha256 or hashlib.sha256(dest.read_bytes()).hexdigest() == src.sha256):
+            log(f"maps: {src.name}: already downloaded")
+            continue
+        log(f"maps: {src.name}: downloading {src.url}")
+        data = http_get(src.url, timeout=600)
+        got = hashlib.sha256(data).hexdigest()
+        if src.sha256 and got != src.sha256:
+            raise SystemExit(f"maps: {src.name}: checksum {got} is not the pinned {src.sha256}")
+        if not src.sha256:
+            log(f"maps: {src.name}: not pinned yet; sha256 {got}")
+        write_atomic(dest, data)
+        write_source_note(dest, src.url, data, credit=src.credit, licence=src.licence)
+    mars = folder / "mars.png"
+    if mars.exists():
+        log("maps: mars: already sampled")
+        return
+    log(f"maps: mars: reading {maps.MARS_WIDTH // 2} bands of {maps.MARS_URL} (about 0.6 GB of 12.7)")
+    data = maps.png_bytes(maps.mars_sampled(USER_AGENT, log))
+    got = hashlib.sha256(data).hexdigest()
+    if maps.MARS_SHA256 and got != maps.MARS_SHA256:
+        raise SystemExit(f"maps: mars: the sampled map's checksum {got} is not the pinned {maps.MARS_SHA256}")
+    if not maps.MARS_SHA256:
+        log(f"maps: mars: not pinned yet; sha256 {got}")
+    write_atomic(mars, data)
+    write_source_note(mars, maps.MARS_URL, data, credit=maps.MARS_CREDIT, licence="public domain (NASA/USGS)",
+                      sampled=f"{maps.MARS_ROWS_PER_BAND} rows per band, averaged in linear light")
+
+
 def cmd_fetch(_args) -> None:
     fetch_hipparcos()
     fetch_constellations()
@@ -316,6 +363,7 @@ def cmd_fetch(_args) -> None:
     fetch_optional("star names", NAMES_URL, RAW_DIR / "names" / "IAU-CSN.txt",
                    licence="CC BY 4.0 (IAU)",
                    citation="IAU Working Group on Star Names (WGSN), IAU Catalog of Star Names")
+    fetch_maps()
 
 
 # ============================================================================
@@ -672,6 +720,40 @@ def build_deepsky() -> dict:
             "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
 
 
+def build_maps() -> dict | None:
+    """The surface maps in the app's one layout (see maps.py), as PNGs in
+    the maps folder of the sky data."""
+    if not have_imaging():
+        log("maps: Pillow and numpy are not installed; skipping")
+        return None
+    folder = RAW_DIR / "maps"
+    out = {}
+    for src in maps.WHOLE + [None]:
+        if src is None:
+            name, path, credit, licence, width = ("mars", folder / "mars.png", maps.MARS_CREDIT,
+                                                  "public domain (NASA/USGS)", maps.MARS_WIDTH)
+        else:
+            name, credit, licence, width = src.name, src.credit, src.licence, src.width
+            path = folder / Path(urllib.parse.urlsplit(src.url).path).name
+        if not path.exists():
+            log(f"maps: {name}: {path} is missing (run fetch); the app will draw a plain disc")
+            continue
+        rgb = maps.read_rgb(path)
+        extra = {}
+        if name == "jupiter":
+            rgb, west = maps.jupiter_centred(rgb)
+            extra["great_red_spot_west_in_source"] = round(west, 2)
+        if rgb.shape[1] != width or rgb.shape[0] * 2 != rgb.shape[1]:
+            rgb = maps.resize_linear(rgb, width)
+        data = maps.png_bytes(rgb)
+        dest = DATA_DIR / "maps" / f"{name}.png"
+        write_atomic(dest, data)
+        log(f"maps: {name}: {rgb.shape[1]} x {rgb.shape[0]} -> {dest}")
+        out[name] = {"file": f"maps/{name}.png", "width": int(rgb.shape[1]), "credit": credit,
+                     "licence": licence, "sha256": hashlib.sha256(data).hexdigest(), **extra}
+    return out
+
+
 def cmd_build(_args) -> None:
     stars, star_info = build_stars()
     known = {s.hip for s in stars}
@@ -684,6 +766,7 @@ def cmd_build(_args) -> None:
         "deep_sky": build_deepsky(),
         "earth_orientation": build_earth_orientation(),
         "ephemeris": build_ephemeris(),
+        "maps": build_maps(),
     }
     write_atomic(DATA_DIR / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
     log(f"manifest -> {DATA_DIR / 'manifest.json'}")
@@ -696,6 +779,7 @@ def main(argv=None) -> None:
     sub.add_parser("build", help="convert raw catalogues into app data")
     sub.add_parser("all", help="fetch, then build")
     sub.add_parser("nutation", help="regenerate sky-core's nutation series from the IERS tables")
+    sub.add_parser("maps", help="fetch and build only the surface maps of the Moon and planets")
     args = ap.parse_args(argv)
     log(f"raw folder:  {RAW_DIR}\ndata folder: {DATA_DIR}")
     if args.cmd in ("fetch", "all"):
@@ -704,6 +788,9 @@ def main(argv=None) -> None:
         cmd_build(args)
     if args.cmd == "nutation":
         generate_nutation(args)
+    if args.cmd == "maps":
+        fetch_maps()
+        build_maps()
 
 
 if __name__ == "__main__":

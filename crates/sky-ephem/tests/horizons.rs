@@ -163,3 +163,72 @@ fn stars_match_erfa_with_the_de440_orbit() {
     // ERFA's own Earth orbit (epv00) is good to a few km and mm/s.
     assert!(worst < 0.005 * ARCSEC, "stars off by {:.4}″", worst / ARCSEC);
 }
+
+/// Angle difference in degrees, wrapped to ±180.
+fn wrapped(a: f64, b: f64) -> f64 {
+    (a - b + 180.0).rem_euclid(360.0) - 180.0
+}
+
+/// The rotation models (IAU 2015): the points of each surface facing the
+/// observer and the Sun, and the north pole's position angle on the sky,
+/// against Horizons, which uses the same models. Latitudes are compared as
+/// planetodetic ones, as Horizons gives them: on Saturn, flattened by a
+/// tenth, these differ from the direction's latitude by up to 5°.
+#[test]
+fn surfaces_face_as_horizons_says() {
+    use sky_core::astrometry::C_AU_PER_DAY;
+    let spk = Spk::parse(EXCERPT).unwrap();
+    let golden = include_str!("../../../tests/golden/orientation.tsv");
+    let mut worst: [(f64, String); 4] = Default::default();
+    let mut checked = 0;
+    for c in rows(golden) {
+        let num = |i: usize| c[i].parse::<f64>().unwrap_or(f64::NAN);
+        let body = Body::from_name(c[0]).unwrap();
+        let what = format!("{} from {}, MJD {}", c[0], c[1], c[2]);
+        let mjd = num(2);
+        let eop = earth_orientation(mjd, num(3), num(4), num(5), num(6));
+        let observer = Observer::from_degrees(num(7), num(8)).at_height(num(9));
+        let frame = SkyFrame::new(mjd + MJD_ZERO, &observer, &eop, None, Some(&spk));
+        let v = view(&frame, &spk, body).unwrap();
+        // Turned as it was when the light left it.
+        let o = sky_ephem::orientation(body, frame.times.tdb - v.sighting.distance() / C_AU_PER_DAY).unwrap();
+        let flat = sky_ephem::polar_ratio(body);
+        let west = c[10] == "1";
+        let place = |toward: Vec3| {
+            let b = o.to_body(toward);
+            let east = b.y.atan2(b.x).to_degrees();
+            // Where the line toward it meets the surface, as a planetodetic
+            // latitude (that of the surface's normal there).
+            let lat = b.z.atan2(b.x.hypot(b.y) * flat * flat).to_degrees();
+            ((if west { -east } else { east }).rem_euclid(360.0), lat)
+        };
+        let (lon, lat) = place(-v.sighting.apparent);
+        let mut note = |slot: usize, err: f64| {
+            if err.abs() > worst[slot].0 {
+                worst[slot] = (err.abs(), what.clone());
+            }
+        };
+        note(0, wrapped(lon, num(11)) * lat.to_radians().cos());
+        note(1, lat - num(12));
+        if body != Body::Moon || num(14).abs() < 90.0 {
+            let (sun_lon, sun_lat) = place(-v.sighting.from_sun.normalize());
+            note(2, (wrapped(sun_lon, num(13)) * sun_lat.to_radians().cos()).hypot(sun_lat - num(14)));
+        }
+        // The pole's position angle, east of north, on the apparent sky.
+        let u = frame.npb * v.sighting.apparent;
+        let p = frame.npb * o.z;
+        let north = (Vec3::new(0.0, 0.0, 1.0) - u * u.z).normalize();
+        let east = Vec3::new(0.0, 0.0, 1.0).cross(u).normalize();
+        let angle = p.dot(east).atan2(p.dot(north)).to_degrees().rem_euclid(360.0);
+        note(3, wrapped(angle, num(15)));
+        assert_eq!(p.dot(u) < 0.0, num(16) > 0.0, "{what}: the pole on the near side");
+        checked += 1;
+    }
+    eprintln!("orientation against Horizons, worst (degrees): {worst:?}");
+    assert_eq!(checked, 80);
+    // Mercury's libration (0.01°), left out of the model, is most of what remains.
+    let limits = [0.02, 0.01, 0.02, 0.005];
+    for ((err, what), limit) in worst.iter().zip(limits) {
+        assert!(*err < limit, "{err}° at {what}");
+    }
+}

@@ -179,6 +179,7 @@ impl App {
             &queue,
             config.format,
             &self.sky.data,
+            &self.sky.maps,
             window.scale_factor(),
             sky_ui::fonts::ARCHIVO_80,
         );

@@ -43,9 +43,11 @@ fn exposure(adaptation: f64) -> f64 {
 }
 const EXPOSURE_POWER: f64 = 0.646;
 
-/// What a surface is shown at when the eye has adapted to it: 1 − e^−1.2,
-/// about 0.7, bright but with its detail kept.
-const ADAPTED_SHOWING: f64 = 1.2;
+/// What a surface's mean is shown at when the eye has adapted to it:
+/// 1 − e^−0.6, about 0.45 in linear light (0.7 on screen). Brighter, and a
+/// coloured surface such as Mars, already at the edge of what a screen
+/// shows, would fade toward white.
+const ADAPTED_SHOWING: f64 = 0.6;
 
 /// The adaptation at which a surface of `luminance` cd/m² is shown at
 /// `ADAPTED_SHOWING`: `exposure` solved for it.
@@ -54,12 +56,16 @@ fn adapted_to(luminance: f64) -> f64 {
 }
 
 /// How far the eye adapts to a disc filling `share` of the view: not at all
-/// while it is small, fully once it fills a twentieth of the view (the Moon
-/// in a field about 2° high).
+/// while it is a speck, fully once it fills a hundredth of the view (Mars
+/// a tenth of the field's height across, as at the eyepiece of a telescope;
+/// the Moon in a field 5° high). A Moon in a 10° field leaves the eye
+/// almost dark-adapted.
 fn disc_hold(share: f64) -> f64 {
-    let t = ((share - 0.002) / (0.05 - 0.002)).clamp(0.0, 1.0);
+    let t = ((share - HOLD_FROM) / (HOLD_FULL - HOLD_FROM)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
+const HOLD_FROM: f64 = 0.0005;
+const HOLD_FULL: f64 = 0.01;
 
 /// Luminance of the lit surface of the Sun, Moon or a planet, above the
 /// air, cd/m²: its illuminance (from its magnitude) spread over the lit
@@ -483,9 +489,10 @@ mod tests {
             assert!((shown - ADAPTED_SHOWING).abs() < 1e-9, "{luminance}: {shown}");
         }
         assert_eq!(disc_hold(0.0), 0.0);
-        assert_eq!(disc_hold(0.002), 0.0);
-        assert_eq!(disc_hold(0.05), 1.0);
-        assert!(disc_hold(0.02) > 0.3 && disc_hold(0.02) < 0.7);
+        assert_eq!(disc_hold(HOLD_FROM), 0.0);
+        assert_eq!(disc_hold(HOLD_FULL), 1.0);
+        let middle = disc_hold((HOLD_FROM + HOLD_FULL) / 2.0);
+        assert!((middle - 0.5).abs() < 1e-9, "{middle}");
     }
 
     #[test]
