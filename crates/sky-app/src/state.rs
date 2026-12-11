@@ -5,7 +5,6 @@
 //! shows, and what is selected. Each frame it is turned into a
 //! `sky_render::Scene`.
 
-use crate::settings::Settings;
 use anyhow::{Result, anyhow, bail};
 use sky_catalog::{SkyData, Star};
 use sky_core::astrometry::AU_KM;
@@ -15,6 +14,9 @@ use sky_core::time::{DateTime, RotationSource, SECONDS_PER_DAY, now_jd};
 use sky_core::{Atmosphere, Body, Ephemeris, Observer, SkyFrame, Vec3};
 use sky_ephem::{BodyView, EPHEMERIS_FILE, Spk, solar_system};
 use sky_render::{Camera, Scene, Selection, Toggles};
+use sky_ui::chrome::Site;
+use sky_ui::format::Zone;
+use sky_ui::settings::{Experience, Formats, Settings};
 use std::path::Path;
 use std::time::Instant;
 
@@ -145,44 +147,79 @@ impl Clock {
 }
 
 pub struct ViewState {
-    pub observer: Observer,
-    pub observer_name: String,
+    /// Everything the settings hold, as in effect now: the files' values,
+    /// changed by the command line and by the user since.
+    pub settings: Settings,
     pub camera: Camera,
     pub clock: Clock,
-    pub toggles: Toggles,
-    pub star_brightness: f32,
-    pub star_saturation: f32,
-    /// Refract starlight through a standard atmosphere for the observer's
-    /// height; off shows the geometric sky.
-    pub refraction: bool,
     pub selected: Option<Selection>,
+    /// The time zone named in the profile.
+    pub zone: Zone,
 }
 
 impl ViewState {
-    pub fn from_settings(s: &Settings) -> Self {
-        Self {
-            observer: Observer::from_degrees(s.observer.latitude, s.observer.longitude).at_height(s.observer.elevation),
-            observer_name: s.observer.name.clone(),
-            camera: Camera::from_degrees(s.view.azimuth, s.view.altitude, s.view.fov),
+    pub fn new(settings: Settings) -> Self {
+        let zone = Zone::from_setting(&settings.profile.home.time_zone);
+        let mut view = Self {
+            camera: Camera::from_degrees(0.0, 0.0, 60.0),
+            settings,
             clock: Clock::real_time(),
-            toggles: Toggles {
-                ground: s.display.ground,
-                altaz_grid: s.display.altaz_grid,
-                equatorial_grid: s.display.equatorial_grid,
-                figures: s.display.constellations,
-                boundaries: s.display.boundaries,
-                atmosphere: s.display.atmosphere,
-            },
-            star_brightness: s.display.star_brightness,
-            star_saturation: s.display.star_saturation.clamp(0.0, 1.0),
-            refraction: s.display.refraction,
             selected: None,
+            zone,
+        };
+        view.camera = view.start_camera();
+        view
+    }
+
+    /// Where the view starts, and where Home returns to.
+    pub fn start_camera(&self) -> Camera {
+        let v = &self.settings.view;
+        Camera::from_degrees(v.azimuth, v.altitude, v.fov)
+    }
+
+    pub fn observer(&self) -> Observer {
+        let home = &self.settings.profile.home;
+        Observer::from_degrees(home.latitude, home.longitude).at_height(home.elevation)
+    }
+
+    pub fn formats(&self) -> &Formats {
+        &self.settings.profile.formats
+    }
+
+    pub fn experience(&self) -> Experience {
+        self.settings.profile.you.experience
+    }
+
+    pub fn toggles(&self) -> Toggles {
+        let d = &self.settings.display;
+        Toggles {
+            stars: d.stars,
+            planets: d.planets,
+            sun_and_moon: d.sun_and_moon,
+            star_names: d.star_names,
+            constellation_names: d.constellation_names,
+            planet_names: d.planet_names,
+            compass: d.compass,
+            ground: d.ground,
+            altaz_grid: d.altaz_grid,
+            equatorial_grid: d.equatorial_grid,
+            figures: d.constellations,
+            boundaries: d.boundaries,
+            atmosphere: d.atmosphere,
+        }
+    }
+
+    /// Reloads the time zone if the profile names a different one.
+    pub fn sync_zone(&mut self) {
+        if self.zone.setting != self.settings.profile.home.time_zone {
+            self.zone = Zone::from_setting(&self.settings.profile.home.time_zone);
         }
     }
 
     pub fn sky_frame(&self, sky: &Sky) -> SkyFrame {
-        let air = self.refraction.then(|| Atmosphere::standard(self.observer.height));
-        SkyFrame::new(self.clock.jd(), &self.observer, &sky.data.earth, air.as_ref(), sky.ephemeris())
+        let observer = self.observer();
+        let air = self.settings.display.refraction.then(|| Atmosphere::standard(observer.height));
+        SkyFrame::new(self.clock.jd(), &observer, &sky.data.earth, air.as_ref(), sky.ephemeris())
     }
 
     /// The Sun, Moon and planets for this frame; empty without an
@@ -193,15 +230,18 @@ impl ViewState {
 
     /// Everything the renderer needs for one frame.
     pub fn scene<'a>(&'a self, sky: &'a Sky, frame: &'a SkyFrame, bodies: &'a [BodyView]) -> Scene<'a> {
+        let d = &self.settings.display;
         Scene {
             data: &sky.data,
             frame,
             bodies,
             camera: &self.camera,
-            toggles: self.toggles,
-            star_brightness: self.star_brightness,
-            star_saturation: self.star_saturation,
+            toggles: self.toggles(),
+            star_brightness: d.star_brightness,
+            star_saturation: d.star_saturation.clamp(0.0, 1.0),
             selected: self.selected,
+            sky_quality: self.settings.sky_quality(),
+            name_depth: self.experience().name_depth(),
         }
     }
 }
@@ -262,81 +302,120 @@ pub fn look_at(view: &mut ViewState, sky: &Sky, query: &str) -> Result<f64> {
     Ok(alt.to_degrees())
 }
 
-/// One-line status for the title bar.
-pub fn status_line(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> String {
-    let data = &sky.data;
-    let lat = view.observer.latitude.to_degrees();
-    let lon = view.observer.longitude.to_degrees();
-    let mut s = format!(
-        "Hipparchus  ·  {} UTC ({})  ·  {} {:.2}°{} {:.2}°{}  ·  looking {:.0}° az, {:.0}° alt, field {:.1}°",
-        DateTime::from_jd(frame.jd_utc),
-        view.clock.describe_rate(),
-        view.observer_name,
-        lat.abs(),
-        if lat >= 0.0 { "N" } else { "S" },
-        lon.abs(),
-        if lon >= 0.0 { "E" } else { "W" },
-        view.camera.azimuth.to_degrees(),
-        view.camera.altitude.to_degrees(),
-        view.camera.fov.to_degrees(),
-    );
+/// What the site nameplate shows: the place, its coordinates, the local
+/// date and time, and anything that makes the sky less than accurate.
+pub fn site(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> Site {
+    let f = view.formats();
+    let home = &view.settings.profile.home;
+    let local = view.zone.local(frame.jd_utc);
+    let utc = DateTime::from_jd(frame.jd_utc);
+    let lst = frame.lst.to_degrees().rem_euclid(360.0) / 15.0;
+    let lst = format!("{:02}h {:02}m", lst.floor() as u32, ((lst.fract() * 60.0).floor() as u32).min(59));
+    let mut notes = Vec::new();
+    if !view.settings.display.refraction {
+        notes.push("Refraction off".to_string());
+    }
+    if !view.settings.display.atmosphere {
+        notes.push("Daylight off".to_string());
+    }
     if frame.times.source == RotationSource::Model {
-        s += "  ·  Earth rotation from a model";
-    }
-    if !view.refraction {
-        s += "  ·  refraction off";
-    }
-    if !view.toggles.atmosphere {
-        s += "  ·  atmosphere off";
+        notes.push("Earth rotation from a model".to_string());
     }
     if let (Some(spk), true) = (&sky.ephemeris, bodies.is_empty()) {
         let (first, last) = spk.coverage();
-        s += &format!(
-            "  ·  no Sun, Moon or planets for this date (the ephemeris covers {} to {})",
+        notes.push(format!(
+            "No Sun, Moon or planets: the ephemeris covers {} to {}",
             DateTime::from_jd(first).year + 1,
             DateTime::from_jd(last).year
-        );
+        ));
     }
-    match view.selected {
+    let rate = view.clock.describe_rate();
+    Site {
+        place: if home.name.trim().is_empty() { "Unnamed site".to_string() } else { home.name.clone() },
+        coordinates: format!("{}  {}", f.latitude(home.latitude), f.longitude(home.longitude)),
+        height: f.height(home.elevation),
+        date: f.date(&local.time),
+        time: f.time(&local.time, true),
+        zone: local.zone_text(),
+        detail: format!("UTC {} {}\nLocal sidereal time {lst}", f.date(&utc), f.time(&utc, true)),
+        rate: (rate != "1×").then_some(rate),
+        notes,
+    }
+}
+
+/// The window title: the app's name and, when something is selected, what
+/// it is and where.
+pub fn title(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> String {
+    let data = &sky.data;
+    let readout = match view.selected {
         Some(Selection::Star(i)) => {
-            if let Some(star) = data.catalog.stars.get(i) {
-                s += &format!("  ·  {}", describe_star(star, data, frame));
-            }
+            data.catalog.stars.get(i).map(|star| describe_star(star, data, frame, view.formats(), view.experience()))
         }
-        Some(Selection::Body(b)) => {
-            if let Some(v) = bodies.iter().find(|v| v.body() == b) {
-                let place = data.constellation_at(v.sighting.geometric.normalize()).map(|c| c.name.as_str());
-                s += &format!("  ·  {}", describe_body(v, frame, place));
-            }
-        }
-        None => {}
+        Some(Selection::Body(b)) => bodies.iter().find(|v| v.body() == b).map(|v| {
+            let place = data.constellation_at(v.sighting.geometric.normalize()).map(|c| c.name.as_str());
+            describe_body(v, frame, place, view.formats(), view.experience())
+        }),
+        None => None,
+    };
+    match readout {
+        Some(r) => format!("Hipparchus  ·  {r}"),
+        None => "Hipparchus".to_string(),
     }
-    s
+}
+
+/// The nearest of sixteen compass points to an azimuth in radians.
+fn compass(azimuth: f64) -> &'static str {
+    const POINTS: [&str; 16] =
+        ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+    let i = (azimuth.to_degrees().rem_euclid(360.0) / 22.5).round() as usize % 16;
+    POINTS[i]
+}
+
+/// Where something is, for a beginner: "34° up in the SSE", or below the
+/// horizon.
+fn plain_place(alt: f64, az: f64, f: &Formats) -> String {
+    if alt < 0.0 {
+        format!("{} below the horizon, {}", f.angle(-alt.to_degrees(), 0), compass(az))
+    } else {
+        format!("{} up in the {}", f.angle(alt.to_degrees(), 0), compass(az))
+    }
 }
 
 /// Name, the constellation it is in, brightness, place, distance, phase
-/// and size of the Sun, Moon or a planet.
-pub fn describe_body(v: &BodyView, frame: &SkyFrame, constellation: Option<&str>) -> String {
+/// and size of the Sun, Moon or a planet. A beginner gets the plain part.
+pub fn describe_body(
+    v: &BodyView,
+    frame: &SkyFrame,
+    constellation: Option<&str>,
+    f: &Formats,
+    experience: Experience,
+) -> String {
     let body = v.body();
     let (ra, dec) = (frame.npb * v.sighting.apparent).to_spherical();
     let (alt, az) = altaz_from_enu(v.observed);
     let distance = match body {
-        Body::Moon => format!("{} km", thousands((v.sighting.distance() * AU_KM).round() as u64)),
+        Body::Moon => f.distance_km(v.sighting.distance() * AU_KM),
         _ => format!("{:.3} AU", v.sighting.distance()),
     };
     let place = constellation.map(|c| format!(", in {c}")).unwrap_or_default();
+    let lit = if body == Body::Sun { String::new() } else { format!(", {:.0}% lit", v.sighting.illuminated() * 100.0) };
+    if experience == Experience::Beginner {
+        return format!(
+            "{}{place}, magnitude {:.1}, {}{lit}, {distance} away",
+            body.name(),
+            v.magnitude,
+            plain_place(alt, az, f)
+        );
+    }
     let mut s = format!(
-        "{}{place}, V {:.1}, RA {}, Dec {} (apparent), alt {:.2}°, az {:.2}°, {distance}",
+        "{}{place}, V {:.1}, RA {}, Dec {} (apparent), alt {}, az {}, {distance}{lit}",
         body.name(),
         v.magnitude,
-        format_ra(ra),
-        format_dec(dec),
-        alt.to_degrees(),
-        az.to_degrees(),
+        f.ra(ra),
+        f.dec(dec),
+        f.angle(alt.to_degrees(), 2),
+        f.angle(az.to_degrees(), 2),
     );
-    if body != Body::Sun {
-        s += &format!(", {:.0}% lit", v.sighting.illuminated() * 100.0);
-    }
     let diameter = 2.0 * v.angular_radius / ARCSEC;
     s += &if diameter >= 60.0 {
         format!(", {:.1}′ across", diameter / 60.0)
@@ -346,73 +425,51 @@ pub fn describe_body(v: &BodyView, frame: &SkyFrame, constellation: Option<&str>
     s
 }
 
-/// 384400 → "384,400".
-fn thousands(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
 /// Name, designation, constellation, brightness and place of a star:
 /// apparent right ascension and declination of date, and the altitude and
-/// azimuth it is seen at.
-pub fn describe_star(star: &Star, data: &SkyData, frame: &SkyFrame) -> String {
+/// azimuth it is seen at. A beginner gets the plain part; an expert also
+/// gets the J2000 place.
+pub fn describe_star(star: &Star, data: &SkyData, frame: &SkyFrame, f: &Formats, experience: Experience) -> String {
     let astrometric = star.astrometric(frame.years_since_j2000 + (2000.0 - data.catalog.epoch), &frame.astrometry);
     let (ra, dec) = (frame.npb * frame.apparent(astrometric)).to_spherical();
     let (alt, az) = altaz_from_enu(frame.observed(astrometric));
-    let name = data.names.get(&star.hip).map(|n| format!("{n}, ")).unwrap_or_default();
-    let designation = data.designations.get(&star.hip).and_then(|d| d.short()).map(|d| format!("{d}, "));
+    let name = data.names.get(&star.hip);
+    let designation = data.designations.get(&star.hip).and_then(|d| d.short());
     let place = data.constellation_at(astrometric).map(|c| format!(", in {}", c.name)).unwrap_or_default();
+    let distance = (star.parallax_mas > 1.0).then(|| format!(", about {:.0} ly", 3261.56 / star.parallax_mas));
+    if experience == Experience::Beginner {
+        let called = name.cloned().or(designation).unwrap_or_else(|| format!("HIP {}", star.hip));
+        return format!(
+            "{called}{place}, magnitude {:.1}, {}{}",
+            star.vmag,
+            plain_place(alt, az, f),
+            distance.unwrap_or_default()
+        );
+    }
     let mut s = format!(
-        "{name}{}HIP {}{place}, V {:.2}, RA {}, Dec {} (apparent), alt {:.2}°, az {:.2}°",
-        designation.unwrap_or_default(),
+        "{}{}HIP {}{place}, V {:.2}, RA {}, Dec {} (apparent), alt {}, az {}",
+        name.map(|n| format!("{n}, ")).unwrap_or_default(),
+        designation.map(|d| format!("{d}, ")).unwrap_or_default(),
         star.hip,
         star.vmag,
-        format_ra(ra),
-        format_dec(dec),
-        alt.to_degrees(),
-        az.to_degrees(),
+        f.ra(ra),
+        f.dec(dec),
+        f.angle(alt.to_degrees(), 2),
+        f.angle(az.to_degrees(), 2),
     );
-    if star.parallax_mas > 1.0 {
-        s += &format!(", about {:.0} ly", 3261.56 / star.parallax_mas);
+    if experience == Experience::Expert {
+        let (ra0, dec0) = astrometric.to_spherical();
+        s += &format!(", J2000 RA {}, Dec {}", f.ra(ra0), f.dec(dec0));
+    }
+    if let Some(d) = distance {
+        s += &d;
     }
     s
-}
-
-/// Right ascension in hours, minutes and seconds of time, to a tenth of a
-/// second. Whole-number arithmetic, so rounding never shows 60 seconds.
-fn format_ra(ra: f64) -> String {
-    let tenths = (ra.to_degrees() / 15.0 * 36_000.0).round().rem_euclid(864_000.0) as u32;
-    format!("{:02}h {:02}m {:02}.{}s", tenths / 36_000, tenths / 600 % 60, tenths / 10 % 60, tenths % 10)
-}
-
-/// Declination in degrees, minutes and seconds of arc.
-fn format_dec(dec: f64) -> String {
-    let arcsec = (dec.to_degrees().abs() * 3600.0).round() as u32;
-    let sign = if dec < 0.0 && arcsec > 0 { "−" } else { "+" };
-    format!("{sign}{:02}° {:02}′ {:02}″", arcsec / 3600, arcsec / 60 % 60, arcsec % 60)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn coordinates_read_like_a_catalogue() {
-        let hms = |h: f64, m: f64, s: f64| (h + m / 60.0 + s / 3600.0) * 15f64.to_radians();
-        assert_eq!(format_ra(hms(6.0, 45.0, 8.917)), "06h 45m 08.9s");
-        assert_eq!(format_ra(hms(1.0, 59.0, 59.96)), "02h 00m 00.0s");
-        assert_eq!(format_ra(hms(23.0, 59.0, 59.99)), "00h 00m 00.0s");
-        assert_eq!(format_dec((-16.716_116f64).to_radians()), "−16° 42′ 58″");
-        assert_eq!(format_dec(89.999_99f64.to_radians()), "+90° 00′ 00″");
-        assert_eq!(format_dec(-1e-9), "+00° 00′ 00″");
-    }
 
     #[test]
     fn star_readout() {
@@ -430,11 +487,18 @@ mod tests {
             warnings: Vec::new(),
         };
         let frame = SkyFrame::new(2_451_545.0, &Observer::from_degrees(51.4769, 0.0), &data.earth, None, None);
-        let text = describe_star(&star, &data, &frame);
+        let f = Formats::default();
+        let text = describe_star(&star, &data, &frame, &f, Experience::Observer);
         // Within aberration and nutation (tens of arcseconds) of the J2000 place.
         assert!(text.starts_with("Sirius, α CMa, HIP 32349, V -1.46, RA 06h 45m "), "{text}");
         assert!(text.contains(", Dec −16° 4"), "{text}");
-        assert!(text.contains("(apparent), alt "), "{text}");
+        assert!(text.contains("(apparent), alt ") && text.ends_with(", about 9 ly"), "{text}");
+        assert!(!text.contains("J2000"), "{text}");
+        let expert = describe_star(&star, &data, &frame, &f, Experience::Expert);
+        assert!(expert.contains(", J2000 RA 06h 45m 08.9s, Dec −16° 42′ 58″, about 9 ly"), "{expert}");
+        let plain = describe_star(&star, &data, &frame, &f, Experience::Beginner);
+        assert!(plain.starts_with("Sirius, magnitude -1.5, ") && plain.ends_with(", about 9 ly"), "{plain}");
+        assert!(plain.contains("below the horizon") || plain.contains(" up in the "), "{plain}");
     }
 
     #[test]
@@ -445,22 +509,27 @@ mod tests {
         let eop = sky_core::time::EarthOrientation::default();
         let frame = SkyFrame::new(2_461_383.875, &Observer::from_degrees(51.4769, 0.0), &eop, None, Some(&spk));
         let moon = sky_ephem::view(&frame, &spk, Body::Moon).unwrap();
-        let text = describe_body(&moon, &frame, None);
+        let mut f = Formats::default();
+        let o = Experience::Observer;
+        let text = describe_body(&moon, &frame, None, &f, o);
         assert!(text.starts_with("Moon, V -"), "{text}");
-        assert!(describe_body(&moon, &frame, Some("Aquarius")).starts_with("Moon, in Aquarius, V -"));
+        assert!(describe_body(&moon, &frame, Some("Aquarius"), &f, o).starts_with("Moon, in Aquarius, V -"));
         assert!(text.contains(" km, ") && text.contains("% lit, ") && text.ends_with("′ across"), "{text}");
-        let jupiter = describe_body(&sky_ephem::view(&frame, &spk, Body::Jupiter).unwrap(), &frame, None);
+        let jupiter = describe_body(&sky_ephem::view(&frame, &spk, Body::Jupiter).unwrap(), &frame, None, &f, o);
         assert!(jupiter.contains(" AU, ") && jupiter.ends_with("″ across"), "{jupiter}");
-        let sun = describe_body(&sky_ephem::view(&frame, &spk, Body::Sun).unwrap(), &frame, None);
+        let sun = describe_body(&sky_ephem::view(&frame, &spk, Body::Sun).unwrap(), &frame, None, &f, o);
         assert!(!sun.contains("lit"), "{sun}");
+        f.units = sky_ui::settings::Units::Imperial;
+        let plain = describe_body(&moon, &frame, None, &f, Experience::Beginner);
+        assert!(plain.starts_with("Moon, magnitude -") && plain.ends_with(" mi away"), "{plain}");
     }
 
     #[test]
-    fn distances_read_easily() {
-        assert_eq!(thousands(384_400), "384,400");
-        assert_eq!(thousands(999), "999");
-        assert_eq!(thousands(1_000), "1,000");
-        assert_eq!(thousands(0), "0");
+    fn compass_points() {
+        assert_eq!(compass(0.0), "N");
+        assert_eq!(compass(157.5f64.to_radians()), "SSE");
+        assert_eq!(compass(359.0f64.to_radians()), "N");
+        assert_eq!(compass(-90.0f64.to_radians()), "W");
     }
 
     #[test]

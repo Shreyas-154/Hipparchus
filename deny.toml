@@ -25,6 +25,9 @@ allow = [
     "Zlib",
     "0BSD",
     "Unicode-3.0",
+    # Boost 1.0, a lax permissive licence the FSF lists as GPL-compatible:
+    # clipboard-win and error-code, which copy and paste text on Windows.
+    "BSL-1.0",
 ]
 confidence-threshold = 0.9
 

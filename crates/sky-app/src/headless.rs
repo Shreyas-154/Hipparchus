@@ -3,20 +3,29 @@
 
 //! Off-screen rendering to a PNG, without opening a window.
 
-use crate::state::{Sky, ViewState};
+use crate::interface::Interface;
+use crate::painter::{Painter, Target, ui_format};
+use crate::state::{Sky, ViewState, site};
 use anyhow::{Context, Result, anyhow};
 use sky_render::{Renderer, open_device};
+use sky_ui::egui;
 use std::path::Path;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
-pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path) -> Result<()> {
+/// Renders one frame to a PNG at `out`: the sky, and the interface over it
+/// if `ui` is given. The profile's name, if set, is written as the image's
+/// author.
+pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui: Option<&mut Interface>) -> Result<()> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let (adapter, device, queue) = pollster::block_on(open_device(&instance, None)).map_err(|e| anyhow!(e))?;
     let info = adapter.get_info();
     eprintln!("rendering on {} ({:?})", info.name, info.backend);
+    let view_formats = adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::VIEW_FORMATS);
+    let ui_target = ui_format(FORMAT, view_formats);
+    let extra_views = [ui_target];
 
-    let renderer = Renderer::new(&device, &queue, FORMAT, &sky.data, 1.0);
+    let renderer = Renderer::new(&device, &queue, FORMAT, &sky.data, 1.0, sky_ui::fonts::ARCHIVO_80);
     if let Some(problem) = &renderer.labels_problem {
         eprintln!("warning: {problem}");
     }
@@ -28,7 +37,7 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path) -> 
         dimension: wgpu::TextureDimension::D2,
         format: FORMAT,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
+        view_formats: if ui_target == FORMAT { &[] } else { &extra_views },
         texture_binding_view_dimension: None,
     });
     let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -50,6 +59,28 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path) -> 
 
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("screenshot") });
     renderer.render(&queue, &mut encoder, &target, &list);
+    if let Some(interface) = ui {
+        let site = site(view, sky, &frame, &bodies);
+        let mut settings = view.settings.clone();
+        let input = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size.0 as f32, size.1 as f32))),
+            ..Default::default()
+        };
+        // The first frame lays out and loads fonts; the second is drawn.
+        let mut painter = Painter::new(&device, ui_target);
+        let (mut first, _) = interface.run(input(), &mut settings, &site);
+        painter.update_textures(&device, &queue, &first.textures_delta);
+        first.textures_delta.clear();
+        let (mut output, _) = interface.run(input(), &mut settings, &site);
+        painter.update_textures(&device, &queue, &output.textures_delta);
+        output.textures_delta.clear();
+        let ppp = output.pixels_per_point;
+        let primitives = interface.ctx.tessellate(output.shapes, ppp);
+        let ui_view =
+            texture.create_view(&wgpu::TextureViewDescriptor { format: Some(ui_target), ..Default::default() });
+        let target = Target { view: &ui_view, size, pixels_per_point: ppp };
+        painter.paint(&device, &queue, &mut encoder, &target, &primitives);
+    }
     encoder.copy_texture_to_buffer(
         wgpu::TexelCopyTextureInfo {
             texture: &texture,
@@ -84,16 +115,21 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path) -> 
     drop(mapped);
     readback.unmap();
 
-    write_png(out, size, &pixels)
+    let author = view.settings.profile.you.name.trim();
+    write_png(out, size, &pixels, (!author.is_empty()).then_some(author))
 }
 
-pub fn write_png(path: &Path, size: (u32, u32), rgba: &[u8]) -> Result<()> {
+pub fn write_png(path: &Path, size: (u32, u32), rgba: &[u8], author: Option<&str>) -> Result<()> {
     let what = || format!("writing {}", path.display());
     let file = std::fs::File::create(path).with_context(what)?;
     let mut enc = png::Encoder::new(std::io::BufWriter::new(file), size.0, size.1);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     enc.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    enc.add_itxt_chunk("Software".into(), "Hipparchus".into()).with_context(what)?;
+    if let Some(author) = author {
+        enc.add_itxt_chunk("Author".into(), author.into()).with_context(what)?;
+    }
     let mut w = enc.write_header().with_context(what)?;
     w.write_image_data(rgba).with_context(what)?;
     w.finish().with_context(what)

@@ -11,9 +11,10 @@
 @group(1) @binding(3) var clamp_sampler: sampler;
 
 // Everything seen in direction `enu` behind the stars, cd/m²: light
-// scattered by the air, and the natural night sky.
+// scattered by the air, the natural night sky and light pollution.
 fn sky_luminance(enu: vec3<f32>) -> vec3<f32> {
-    let night = night_sky(asin(clamp(enu.z, -1.0, 1.0))) * NIGHT_TINT;
+    let elevation = asin(clamp(enu.z, -1.0, 1.0));
+    let night = night_glow(elevation) * (NIGHT_SKY_ZENITH * NIGHT_TINT + frame.night.x * POLLUTION_TINT);
     if frame.sky.w == 0.0 {
         return night;
     }

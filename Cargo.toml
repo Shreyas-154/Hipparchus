@@ -32,7 +32,8 @@ sky-core = { path = "crates/sky-core" }
 sky-catalog = { path = "crates/sky-catalog" }
 sky-ephem = { path = "crates/sky-ephem" }
 sky-render = { path = "crates/sky-render" }
-# sky-ui, sky-plan and sky-net join this list when they have code.
+sky-ui = { path = "crates/sky-ui" }
+# sky-plan and sky-net join this list when they have code.
 
 # Every dependency is listed here with the reason it is needed.
 # GPU access on Vulkan, Direct3D 12 and Metal.
@@ -45,9 +46,19 @@ pollster = "1.0.3"
 bytemuck = { version = "1.25.2", features = ["derive"] }
 # Writes screenshots.
 png = "0.18.1"
-# Settings files.
-serde = { version = "1.0.229", features = ["derive"] }
-toml = "1.2.3"
+# Reads and writes the settings files, keeping the user's comments and
+# layout.
+toml_edit = "0.25.21"
+# The interface: immediate-mode widgets drawn by our own wgpu painter. No
+# default features, so none of egui's bundled fonts are linked in.
+egui = { version = "0.38.0", default-features = false }
+# Keyboard, mouse, clipboard and text input from winit into egui.
+egui-winit = { version = "0.38.0", default-features = false, features = ["clipboard", "wayland", "x11"] }
+# Time zones: the user's zone, its daylight-saving rules and abbreviation.
+jiff = "1.1.1"
+# Windows' location service, to find where the computer is when asked.
+# The same version the graphics stack already uses.
+windows = { version = "0.62.2", features = ["Devices_Geolocation", "Foundation"] }
 # Rasterises label glyphs from a font file; pure Rust.
 fontdue = "0.9.5"
 # Error types in libraries, and error reporting in the binary.

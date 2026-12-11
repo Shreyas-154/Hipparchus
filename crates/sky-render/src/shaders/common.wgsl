@@ -38,6 +38,8 @@ struct Frame {
     // exposure, observer's distance from the Earth's centre (km), ground
     // luminance (cd/m²), 1 if the atmosphere is drawn
     sky: vec4<f32>,
+    // light pollution at the zenith (cd/m^2), magnitudes added to the eye's limit
+    night: vec4<f32>,
     flags: vec4<u32>,
 };
 
