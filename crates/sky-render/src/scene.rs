@@ -175,6 +175,30 @@ pub struct FrameUniforms {
 
 /// Picks a "nice" grid step a few times smaller than the field. `steps`
 /// runs from coarse to fine; the finest is the fallback.
+/// Grid spacings in degrees, coarse to fine, down to the narrowest field:
+/// degrees, then arcminutes (5′, 2′, 1′), then arcseconds (30″, 10″).
+const ANGLE_STEPS: [f64; 15] = [
+    30.0,
+    15.0,
+    10.0,
+    5.0,
+    2.0,
+    1.0,
+    0.5,
+    0.25,
+    0.1,
+    5.0 / 60.0,
+    2.0 / 60.0,
+    1.0 / 60.0,
+    30.0 / 3600.0,
+    10.0 / 3600.0,
+    5.0 / 3600.0,
+];
+const DEC_STEPS: [f64; 13] =
+    [30.0, 10.0, 5.0, 2.0, 1.0, 0.5, 0.25, 0.1, 5.0 / 60.0, 1.0 / 60.0, 30.0 / 3600.0, 10.0 / 3600.0, 5.0 / 3600.0];
+/// Right ascension steps are whole hours, minutes and seconds of time.
+const RA_STEPS: [f64; 10] = [30.0, 15.0, 7.5, 2.5, 1.25, 0.25, 1.0 / 24.0, 1.0 / 120.0, 1.0 / 240.0, 1.0 / 1200.0];
+
 fn grid_step(fov_deg: f64, steps: &[f64]) -> f64 {
     let target = fov_deg / 5.0;
     steps.iter().copied().find(|&s| s <= target).or(steps.last().copied()).unwrap_or(1.0)
@@ -236,10 +260,9 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
         proj: [camera.proj_scale() as f32, (w / h) as f32, camera.fov as f32, pixel_ratio as f32],
         stars: [scene.years() as f32, camera.magnitude_limit() as f32, scene.star_brightness, scene.star_saturation],
         grid: [
-            grid_step(fov_deg, &[30.0, 15.0, 10.0, 5.0, 2.0, 1.0, 0.5, 0.25, 0.1]) as f32,
-            grid_step(fov_deg, &[30.0, 10.0, 5.0, 2.0, 1.0, 0.5, 0.25, 0.1]) as f32,
-            // RA steps are whole hours and minutes of time, in degrees.
-            grid_step(fov_deg, &[30.0, 15.0, 7.5, 2.5, 1.25, 0.25]) as f32,
+            grid_step(fov_deg, &ANGLE_STEPS) as f32,
+            grid_step(fov_deg, &DEC_STEPS) as f32,
+            grid_step(fov_deg, &RA_STEPS) as f32,
             0.0,
         ],
         selection,
