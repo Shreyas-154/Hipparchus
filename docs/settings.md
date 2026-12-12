@@ -71,6 +71,7 @@ defaults and leaves the profile alone.
 | `planets` Planets | `true` | `true` or `false` | Mercury, Venus, Mars, Jupiter, Saturn, Uranus and Neptune. |
 | `sun_and_moon` Sun and Moon | `true` | `true` or `false` | Their discs. Off hides them, but the daylight and moonlight they give stay. |
 | `deep_sky` Galaxies, clusters and nebulae | `true` | `true` or `false` | Deep-sky objects from OpenNGC, as chart symbols at their true size and tilt: galaxies as ellipses, open clusters as dashed circles, globular clusters as crossed circles, nebulae as squares. More appear as you zoom in. |
+| `milky_way` Milky Way | `true` | `true` or `false` | The glow of the billions of faint stars of our galaxy, with its dark lanes of dust, from NASA's Deep Star Maps (Gaia DR2). Twilight, moonlight and light pollution hide it as they do outdoors. Key W. |
 
 ### [display] Names
 

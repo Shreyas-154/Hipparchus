@@ -36,6 +36,7 @@ from pathlib import Path
 import constellations
 import deepsky
 import maps
+import milkyway
 import moons
 
 REPO = Path(__file__).resolve().parents[2]
@@ -355,6 +356,43 @@ def fetch_maps() -> None:
                       sampled=f"{maps.MARS_ROWS_PER_BAND} rows per band, averaged in linear light")
 
 
+def fetch_milky_way() -> None:
+    """The Milky Way's glow from NASA's Deep Star Maps 2020 (optional: the
+    night sky has no Milky Way without it). Needs numpy, Pillow, OpenEXR."""
+    if not have_imaging():
+        log("Milky Way: numpy and Pillow are not installed; skipping")
+        return
+    dest = RAW_DIR / "milkyway" / Path(urllib.parse.urlsplit(milkyway.SOURCE_URL).path).name
+    if dest.exists() and hashlib.sha256(dest.read_bytes()).hexdigest() == milkyway.SOURCE_SHA256:
+        log("Milky Way: already downloaded")
+        return
+    log(f"Milky Way: downloading {milkyway.SOURCE_URL}")
+    data = http_get(milkyway.SOURCE_URL, timeout=600)
+    got = hashlib.sha256(data).hexdigest()
+    if got != milkyway.SOURCE_SHA256:
+        raise SystemExit(f"Milky Way: checksum {got} is not the pinned {milkyway.SOURCE_SHA256}")
+    write_atomic(dest, data)
+    write_source_note(dest, milkyway.SOURCE_URL, data, credit=milkyway.CREDIT,
+                      licence="NASA SVS (public domain); Gaia DR2 under ESA's terms")
+
+
+def build_milky_way() -> dict | None:
+    src = RAW_DIR / "milkyway" / Path(urllib.parse.urlsplit(milkyway.SOURCE_URL).path).name
+    if not src.exists():
+        log("Milky Way: the source is missing (run fetch); the night sky will have no Milky Way")
+        return None
+    try:
+        rgb = milkyway.build(src)
+    except ImportError as e:
+        log(f"Milky Way: {e}; skipping (pip install OpenEXR)")
+        return None
+    data = maps.png_bytes(rgb)
+    write_atomic(DATA_DIR / "milkyway.png", data)
+    log(f"Milky Way: {rgb.shape[1]} x {rgb.shape[0]} -> {DATA_DIR / 'milkyway.png'}")
+    return {"file": "milkyway.png", "credit": milkyway.CREDIT, "reference_value": milkyway.REFERENCE_VALUE,
+            "reference_mag_arcsec2": milkyway.REFERENCE_MAG_ARCSEC2, "sha256": hashlib.sha256(data).hexdigest()}
+
+
 def fetch_moons() -> None:
     """The major moons of Jupiter, Saturn, Uranus and Neptune, read in part
     from JPL's satellite ephemerides and fitted again (optional: the app
@@ -384,6 +422,7 @@ def cmd_fetch(_args) -> None:
                    licence="CC BY 4.0 (IAU)",
                    citation="IAU Working Group on Star Names (WGSN), IAU Catalog of Star Names")
     fetch_maps()
+    fetch_milky_way()
     fetch_moons()
 
 
@@ -801,6 +840,7 @@ def cmd_build(_args) -> None:
         "earth_orientation": build_earth_orientation(),
         "ephemeris": build_ephemeris(),
         "maps": build_maps(),
+        "milky_way": build_milky_way(),
         "moons": build_moons(),
     }
     write_atomic(DATA_DIR / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
@@ -816,6 +856,7 @@ def main(argv=None) -> None:
     sub.add_parser("nutation", help="regenerate sky-core's nutation series from the IERS tables")
     sub.add_parser("maps", help="fetch and build only the surface maps of the Moon and planets")
     sub.add_parser("moons", help="fetch and build only the moons of the planets")
+    sub.add_parser("milkyway", help="fetch and build only the Milky Way's glow")
     args = ap.parse_args(argv)
     log(f"raw folder:  {RAW_DIR}\ndata folder: {DATA_DIR}")
     if args.cmd in ("fetch", "all"):
@@ -827,6 +868,9 @@ def main(argv=None) -> None:
     if args.cmd == "maps":
         fetch_maps()
         build_maps()
+    if args.cmd == "milkyway":
+        fetch_milky_way()
+        build_milky_way()
     if args.cmd == "moons":
         fetch_moons()
         build_moons()

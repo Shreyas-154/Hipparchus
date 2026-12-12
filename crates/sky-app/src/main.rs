@@ -40,7 +40,8 @@ usage: hipparchus [options]
                         Nebula') or a constellation (name or abbreviation)
   --search <text>       start with this text in the search box
   --show <list>         comma-separated: ground, figures, boundaries,
-                        deepsky, altaz, eq, refraction, atmosphere; prefix
+                        deepsky, milkyway, altaz, eq, refraction,
+                        atmosphere; prefix
                         an item with no- to turn it off
   --open <tab>          start with settings open at a tab: sky, profile
                         or app (settings means sky)
@@ -61,7 +62,7 @@ In the window: drag to look around, scroll to zoom, click a star to
 identify it. Keys: / or Ctrl+F search, T track the selected object, Esc
 let it go, space pause, [ ] slower/faster, N now, - = step a day,
 G ground, C constellations, B constellation boundaries, A alt-az grid,
-E equatorial grid, R refraction, D daylight (the lit sky), arrows look
+E equatorial grid, W Milky Way, R refraction, D daylight (the lit sky), arrows look
 around, PgUp/PgDn zoom, Home starting view, M music, Ctrl+, settings,
 F11 fullscreen, F12 screenshot.
 ";
@@ -174,6 +175,7 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
             "refraction" => d.refraction = *on,
             "atmosphere" | "daylight" => d.atmosphere = *on,
             "deepsky" | "deep-sky" => d.deep_sky = *on,
+            "milkyway" | "milky-way" => d.milky_way = *on,
             other => bail!("--show: unknown item '{other}'"),
         }
     }

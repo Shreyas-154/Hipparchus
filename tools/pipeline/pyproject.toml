@@ -19,5 +19,6 @@ golden = ["pyerfa>=2.0"]
 # For tools/pipeline/figure_chart.py, which draws constellation figures
 # for checking by eye.
 charts = ["pillow>=11"]
-# For the surface maps of the Moon and planets (skydata.py maps).
-maps = ["pillow>=11", "numpy>=2"]
+# For the surface maps of the Moon and planets, the moons and the Milky Way
+# (skydata.py maps, moons, milkyway).
+maps = ["pillow>=11", "numpy>=2", "OpenEXR>=3.3"]

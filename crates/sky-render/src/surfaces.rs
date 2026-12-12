@@ -114,7 +114,7 @@ fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 
 /// A texture with the given mip levels (width, height, RGBA8 bytes), and
 /// its view.
-fn upload(
+pub(crate) fn upload(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     label: &str,

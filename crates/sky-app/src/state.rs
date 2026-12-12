@@ -38,6 +38,8 @@ pub struct Sky {
     pub index: SearchIndex,
     /// The surfaces of the Moon and planets that have maps.
     pub maps: SurfaceMaps,
+    /// The glow of the Milky Way, if the sky data holds it.
+    pub milky_way: Option<sky_catalog::SurfaceMap>,
     /// Each constellation's figure: the middle of its stars (ICRS) and
     /// how far its farthest star is from there, radians. None for a
     /// constellation without a figure.
@@ -58,6 +60,8 @@ impl Sky {
         };
         let (maps, problems) = sky_catalog::load_maps(dir);
         data.warnings.extend(problems);
+        let (milky_way, problem) = sky_catalog::load_milky_way(dir);
+        data.warnings.extend(problem);
         let path = dir.join(MOONS_FILE);
         let moons = match MoonEphemeris::load(&path) {
             Ok(m) => Some(m),
@@ -74,6 +78,7 @@ impl Sky {
         };
         let mut sky = Self::new(data, ephemeris);
         sky.maps = maps;
+        sky.milky_way = milky_way;
         sky.moons = moons;
         Ok(sky)
     }
@@ -81,7 +86,7 @@ impl Sky {
     pub fn new(data: SkyData, ephemeris: Option<Spk>) -> Self {
         let index = SearchIndex::new(&data);
         let figures = figures(&data);
-        Self { data, ephemeris, moons: None, index, maps: SurfaceMaps::new(), figures }
+        Self { data, ephemeris, moons: None, index, maps: SurfaceMaps::new(), milky_way: None, figures }
     }
 
     pub fn ephemeris(&self) -> Option<&dyn Ephemeris> {
@@ -382,6 +387,7 @@ impl ViewState {
         Toggles {
             stars: d.stars,
             deep_sky: d.deep_sky,
+            milky_way: d.milky_way,
             deep_sky_names: d.deep_sky_names,
             planets: d.planets,
             sun_and_moon: d.sun_and_moon,

@@ -268,6 +268,7 @@ impl SkyGpu {
         queue: &wgpu::Queue,
         frame_layout: &wgpu::BindGroupLayout,
         scattering: &Scattering,
+        milky_way: Option<&sky_catalog::SurfaceMap>,
         shader: impl Fn(&str, &str) -> wgpu::ShaderModule,
     ) -> Self {
         let transmittance = upload(device, queue, "transmittance table", &scattering.transmittance);
@@ -298,6 +299,21 @@ impl SkyGpu {
         };
         let clamp = linear(wgpu::AddressMode::ClampToEdge, "clamp");
         let around = linear(wgpu::AddressMode::Repeat, "sky view");
+        // The Milky Way's glow, with its mip levels; black without the map.
+        let limit = device.limits().max_texture_dimension_2d;
+        let levels =
+            milky_way.map_or_else(|| vec![(1, 1, vec![0, 0, 0, 255])], |m| crate::surfaces::mip_chain(m, limit));
+        let milky_way =
+            crate::surfaces::upload(device, queue, "Milky Way", wgpu::TextureFormat::Rgba8UnormSrgb, &levels);
+        let trilinear = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("Milky Way"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
 
         let texture_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,
@@ -333,7 +349,14 @@ impl SkyGpu {
         // The main pass reads the sky-view table and the transmittance.
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("sky"),
-            entries: &[texture_entry(0), texture_entry(1), sampler_entry(2), sampler_entry(3)],
+            entries: &[
+                texture_entry(0),
+                texture_entry(1),
+                sampler_entry(2),
+                sampler_entry(3),
+                texture_entry(4),
+                sampler_entry(5),
+            ],
         });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("sky"),
@@ -343,6 +366,8 @@ impl SkyGpu {
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&transmittance) },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&around) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&clamp) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&milky_way) },
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&trilinear) },
             ],
         });
 
@@ -550,6 +575,7 @@ mod tests {
         let toggles = Toggles {
             stars: true,
             deep_sky: true,
+            milky_way: true,
             planets: true,
             sun_and_moon: true,
             star_names: true,

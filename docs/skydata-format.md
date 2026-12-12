@@ -203,6 +203,20 @@ each test date).
 wrong. Without it the planets are drawn at their barycentres (Jupiter up
 to 0.07″ off) and without moons.
 
+## milkyway.png
+
+The glow of the Milky Way, from NASA's *Deep Star Maps 2020*: the version
+without the Hipparcos and Tycho stars, which Hipparchus draws itself, so
+only the light of fainter stars is left. Built by
+`tools/pipeline/milkyway.py` from `milkyway_2020_4k.exr` (pinned by
+SHA-256): smoothed by a Gaussian of one pixel, and scaled so that a linear
+value of 0.8 is 20.3 magnitudes per square arcsecond in V, the star clouds
+of Sagittarius (Leinert and others 1998). An 8-bit sRGB PNG, 4096 × 2048,
+plate carrée in ICRS: rows from declination +90° down, columns from right
+ascension 180° at the left through 0° in the middle to 180° at the right
+(right ascension increases to the left). It has the maps' checks. Without
+it the night sky has no Milky Way.
+
 ## maps/
 
 Surface maps of the Moon and planets, one PNG each (`moon.png`,
