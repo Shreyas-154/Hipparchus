@@ -54,7 +54,8 @@ the tests run offline. The figure charts
 eye) use Pillow (MIT-CMU). `tools/pipeline/fonts.py`, which makes the
 bundled font files, uses fontTools (MIT). The surface maps
 (`tools/pipeline/maps.py`) use Pillow and NumPy; the moons
-(`tools/pipeline/moons.py`) use NumPy. The catalogues are fetched through
+(`tools/pipeline/moons.py`) use NumPy; the Milky Way
+(`tools/pipeline/milkyway.py`) uses NumPy, Pillow and OpenEXR (BSD-3-Clause). The catalogues are fetched through
 the VizieR service of the CDS, Strasbourg.
 DuckDB (MIT), Polars (MIT) and PyArrow (Apache-2.0) are added with the
 Gaia tiling step.
@@ -104,7 +105,7 @@ for the tests. Built data packs carry these credits in their
 | Copernicus DEM | European Union, ESA | free with attribution | planned |
 | SRTM | NASA | public | planned |
 | VIIRS night lights | Earth Observation Group, Colorado School of Mines | CC BY 4.0 | planned |
-| Milky Way panorama | NASA Scientific Visualization Studio | NASA media terms, checked per image | planned |
+| Milky Way glow (`milkyway.png`, from `milkyway_2020_4k.exr`) | NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020 (Ernie Wright), made from Gaia DR2 (ESA/Gaia/DPAC), Tycho-2 and Hipparcos-2; changed by the pipeline: smoothed by one pixel and scaled to a surface brightness | NASA work, public domain; the Gaia DR2 data it is made from are under ESA's terms (credit ESA/Gaia/DPAC; licence to be confirmed with the Gaia packs) | in use |
 | Moon map (`maps/moon.png`, from `lroc_color_poles_4k.tif`) | NASA's Scientific Visualization Studio, CGI Moon Kit; LRO LROC WAC colour | public domain (NASA); credit NASA's Scientific Visualization Studio | in use |
 | Mars map (`maps/mars.png`) | NASA/JPL/USGS Astrogeology Science Center: Viking MDIM 2.1 colorized global mosaic, sampled by the pipeline | public domain | in use |
 | Jupiter map (`maps/jupiter.png`) | NASA/JPL/Space Science Institute: Cassini, PIA07782 (December 2000) | public domain (NASA) | in use |
@@ -137,6 +138,7 @@ Formulas and models the code follows, each cited where it is used:
 | The eye's limit against the sky | B. E. Schaefer 1990 | `sky-core::scattering` |
 | Airmass near the horizon | Rozenberg | `stars.wgsl` |
 | Dark skies | J. E. Bortle's dark-sky scale (Sky & Telescope, 2001) | `sky-core::sky_quality` |
+| The Milky Way's surface brightness | C. Leinert and others, *The 1997 reference of diffuse night sky brightness*, A&AS 127, 1 (1998) | `tools/pipeline/milkyway.py` |
 | Star colours | Ballesteros 2012 (B−V to temperature); Kim and others 2002 (black-body colours) | `sky-core::color` |
 | Planet magnitudes | A. Mallama and J. L. Hilton 2018 | `sky-ephem::physical` |
 | The Moon's phase law | *Allen's Astrophysical Quantities* | `sky-ephem::physical` |

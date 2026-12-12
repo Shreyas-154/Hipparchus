@@ -14,9 +14,38 @@ fn vs_fullscreen(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32>
 @fragment
 fn fs_background(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     // The sky as the eye sees it: day, twilight, moonlight or the dark
-    // night sky, through the exposure the eye has adapted to.
+    // night sky, with the glow of the Milky Way, through the exposure the
+    // eye has adapted to. The sky's own light hides the Milky Way's as it
+    // does outdoors.
     let enu = (frame.view_to_enu * vec4<f32>(unproject(pos.xy), 0.0)).xyz;
-    return vec4<f32>(tone(sky_luminance(enu)), 1.0);
+    return vec4<f32>(tone(sky_luminance(enu) + milky_way(enu)), 1.0);
+}
+
+// The glow of the Milky Way: NASA's Deep Star Maps 2020 without its bright
+// stars, plate carrée in right ascension (0h in the middle, increasing to
+// the left) and declination, calibrated by the pipeline.
+@group(1) @binding(4) var milky_way_map: texture_2d<f32>;
+@group(1) @binding(5) var milky_way_sampler: sampler;
+
+// Its light at a pixel showing `enu`, cd/m², dimmed by the air.
+fn milky_way(enu: vec3<f32>) -> vec3<f32> {
+    // Where the pixel looks on the celestial sphere (ICRS). Aberration, at
+    // 20″, is far below the map's 5′ pixels.
+    let icrs = (vec4<f32>(unrefract(enu), 0.0) * frame.icrs_to_enu).xyz;
+    let u = fract(0.5 - atan2(icrs.y, icrs.x) / (2.0 * PI));
+    let v = 0.5 - asin(clamp(icrs.z, -1.0, 1.0)) / PI;
+    // The right ascension's derivatives across the seam, without a jump.
+    var du = vec2<f32>(dpdx(u), dpdy(u));
+    du -= round(du);
+    let c = textureSampleGrad(milky_way_map, milky_way_sampler, vec2<f32>(u, v), vec2<f32>(du.x, dpdx(v)),
+        vec2<f32>(du.y, dpdy(v))).rgb;
+    // Light this faint is seen with little colour.
+    let light = mix(vec3<f32>(luma(c)), c, 0.3) * frame.night.w;
+    // Through the air, as the stars are: a quarter magnitude per airmass.
+    let up = max(enu.z, 0.0);
+    let airmass = 1.0 / (up + 0.025 * exp(-11.0 * up));
+    let through = select(1.0, pow(10.0, -0.1 * (airmass - 1.0)), frame.sky.w > 0.0);
+    return light * through;
 }
 
 // Coverage of grid lines every `step` degrees, `width` pixels wide, for a

@@ -18,7 +18,7 @@ pub use constellations::{
     parse_constellations, parse_designations,
 };
 pub use deepsky::{DEEPSKY_FILE, DeepSky, DeepSkyKind, Symbol, parse_deepsky};
-pub use maps::{MAPPED, MAPS_DIR, SurfaceMap, SurfaceMaps, load_maps, parse_map};
+pub use maps::{MAPPED, MAPS_DIR, MILKY_WAY_FILE, SurfaceMap, SurfaceMaps, load_maps, load_milky_way, parse_map};
 pub use search::{Found, Hit, Match, SearchIndex};
 use sky_core::constellations::Boundaries;
 use sky_core::earth::ARCSEC;

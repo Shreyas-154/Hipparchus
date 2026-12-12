@@ -93,11 +93,11 @@ every star.
   </tr>
   <tr>
     <td><img src="docs/images/twilight.png" alt="Dusk to the south-west, with the first stars appearing"></td>
-    <td><img src="docs/images/southern-sky.png" alt="The southern sky from Paranal Observatory, with the constellation boundaries"></td>
+    <td><img src="docs/images/southern-sky.png" alt="The southern sky from Paranal Observatory: the Milky Way from Sagittarius to Carina, the Magellanic Clouds and the constellation boundaries"></td>
   </tr>
   <tr>
     <td><b>A sky made of light.</b> The colours of day and twilight come from sunlight scattered by air, haze and ozone. Stars appear as the sky darkens behind each one, the brightest first.</td>
-    <td><b>Anywhere on Earth.</b> The southern sky from Paranal Observatory in Chile: the Southern Cross, the Carina Nebula and both Magellanic Clouds, with the IAU constellation boundaries.</td>
+    <td><b>Anywhere on Earth.</b> The southern sky from Paranal Observatory in Chile: the Milky Way from Sagittarius through the Southern Cross to Carina, both Magellanic Clouds, and the IAU constellation boundaries.</td>
   </tr>
 </table>
 
@@ -148,6 +148,9 @@ every star.
 
 **A sky that looks like yours**
 
+- The Milky Way, from NASA's maps of 1.7 billion stars measured by Gaia: its
+  star clouds and dark lanes of dust, as bright as they really are, so
+  twilight, moonlight and town lights hide it as they do outdoors.
 - Daylight, twilight and moonlight from a physical model of the atmosphere,
   so the sky hides the stars exactly as the real one does.
 - Your light pollution, as a Bortle class or the faintest star you can see,
@@ -179,7 +182,7 @@ every star.
 | `/`, Ctrl+F | search: arrow keys to choose, Enter to go |
 | T | track the selected object |
 | Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
-| C, B, A, E, G | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground |
+| C, B, A, E, G, W | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way |
 | D, R | daylight and twilight, refraction |
 | M | music on or off |
 | Home, Ctrl+, | starting view, settings |
@@ -287,6 +290,7 @@ python tools/pipeline/skydata.py build      # turn raw/ into skydata/
 python tools/pipeline/skydata.py all        # both
 python tools/pipeline/skydata.py maps       # only the Moon and planet maps (needs Pillow and numpy)
 python tools/pipeline/skydata.py moons      # only the moons of the planets (needs numpy)
+python tools/pipeline/skydata.py milkyway   # only the Milky Way's glow (needs numpy, Pillow, OpenEXR)
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
 python tools/pipeline/figure_chart.py Ori   # draw a constellation's figure (needs Pillow)
 python tools/pipeline/fonts.py              # make the bundled fonts (needs fontTools)
@@ -384,6 +388,13 @@ licence and terms.
 - Constellation names, genitives and abbreviations: the IAU.
 - The figures are drawn for Hipparchus.
 
+**The Milky Way**
+
+- Its glow: NASA/Goddard Space Flight Center Scientific Visualization
+  Studio, *Deep Star Maps 2020* (Ernie Wright), made from ESA's Gaia DR2
+  (ESA/Gaia/DPAC), Tycho-2 and Hipparcos-2; smoothed and scaled to its
+  surface brightness by the pipeline, after C. Leinert and others 1998.
+
 **Galaxies, clusters and nebulae**
 
 - OpenNGC (release v20260501), by Mattia Verga and contributors (CC BY-SA
@@ -451,7 +462,7 @@ licence and terms.
   png, rodio (with lewton), windows, bytemuck, pollster, thiserror and
   anyhow. With their own dependencies, 150 crates under MIT, Apache-2.0
   and similar licences, each listed with its licence text in every release.
-- The data pipeline: Python, pyerfa, NumPy, Pillow and fontTools.
+- The data pipeline: Python, pyerfa, NumPy, Pillow, OpenEXR and fontTools.
 - Catalogue access: the VizieR service of the CDS, Strasbourg.
 
 Planned for later steps, and credited here as each arrives: Tycho-2 and

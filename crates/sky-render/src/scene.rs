@@ -38,6 +38,7 @@ pub struct Toggles {
     pub stars: bool,
     /// Galaxies, clusters and nebulae.
     pub deep_sky: bool,
+    pub milky_way: bool,
     /// Mercury to Neptune.
     pub planets: bool,
     pub sun_and_moon: bool,
@@ -211,6 +212,26 @@ fn grid_step(fov_deg: f64, steps: &[f64]) -> f64 {
     steps.iter().copied().find(|&s| s <= target).or(steps.last().copied()).unwrap_or(1.0)
 }
 
+/// The Milky Way map's calibration, as `tools/pipeline/milkyway.py` writes
+/// it: a linear value of 0.8 is 20.3 magnitudes per square arcsecond, the
+/// star clouds of Sagittarius (Leinert and others 1998).
+const MILKY_WAY_REFERENCE_VALUE: f64 = 0.8;
+const MILKY_WAY_REFERENCE_MAG: f64 = 20.3;
+
+/// The dark-adapted eye sees faint, broad light such as the Milky Way's far
+/// more strongly than a screen showing its luminance does (a screen's
+/// night sky is nearly black). This gain, a perceptual choice like
+/// `POLLUTION_KEPT` in the star shader, not a measurement, brings it back
+/// to how it looks from a dark site, while twilight, moonlight and light
+/// pollution still hide it in proportion.
+const MILKY_WAY_SEEN: f64 = 3.0;
+
+/// Luminance, cd/m², drawn for a linear value of 1 in the Milky Way map.
+pub fn milky_way_scale() -> f64 {
+    sky_core::sky_quality::luminance_of_surface_brightness(MILKY_WAY_REFERENCE_MAG) / MILKY_WAY_REFERENCE_VALUE
+        * MILKY_WAY_SEEN
+}
+
 pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: &SkyLight) -> FrameUniforms {
     let (w, h) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
     let camera = scene.camera;
@@ -290,7 +311,8 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
         ],
         night: {
             let q = scene.effective_sky();
-            [q.artificial() as f32, q.eye as f32, deep_sky_headroom(camera) as f32, 0.0]
+            let milky_way = if t.milky_way { milky_way_scale() } else { 0.0 };
+            [q.artificial() as f32, q.eye as f32, deep_sky_headroom(camera) as f32, milky_way as f32]
         },
         flags: [flags, 0, 0, 0],
     }
@@ -451,6 +473,7 @@ mod tests {
         let on = |deep_sky| Toggles {
             stars: true,
             deep_sky,
+            milky_way: true,
             planets: true,
             sun_and_moon: true,
             star_names: true,

@@ -162,6 +162,14 @@ struct Labels {
     capacity: usize,
 }
 
+/// The pictures the renderer draws with, each optional: the surfaces of the
+/// Moon and planets, and the glow of the Milky Way.
+#[derive(Clone, Copy, Default)]
+pub struct Imagery<'a> {
+    pub maps: Option<&'a SurfaceMaps>,
+    pub milky_way: Option<&'a sky_catalog::SurfaceMap>,
+}
+
 pub struct Renderer {
     uniforms: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
@@ -192,14 +200,14 @@ pub struct Renderer {
 
 impl Renderer {
     /// `pixel_ratio` sets the size labels are rasterised at, and
-    /// `label_font` (a TrueType or OpenType file) their typeface. `maps`
-    /// are the surfaces of the Moon and planets that have them.
+    /// `label_font` (a TrueType or OpenType file) their typeface.
+    /// `imagery` holds the pictures it draws with.
     pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         format: wgpu::TextureFormat,
         data: &SkyData,
-        maps: &SurfaceMaps,
+        imagery: Imagery,
         pixel_ratio: f64,
         label_font: &[u8],
     ) -> Self {
@@ -228,7 +236,7 @@ impl Renderer {
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniforms.as_entire_binding() }],
         });
         let lighting = SkyLighting::new();
-        let sky_gpu = SkyGpu::new(device, queue, &layout, &lighting.scattering, |label, body| {
+        let sky_gpu = SkyGpu::new(device, queue, &layout, &lighting.scattering, imagery.milky_way, |label, body| {
             shader(device, label, &[AIR_WGSL, body])
         });
         // Group 0: the frame; group 1: the sky (labels use group 1 for their
@@ -254,7 +262,8 @@ impl Renderer {
             },
             alpha: wgpu::BlendComponent::OVER,
         };
-        let surfaces = Surfaces::new(device, queue, maps);
+        let empty = SurfaceMaps::new();
+        let surfaces = Surfaces::new(device, queue, imagery.maps.unwrap_or(&empty));
         // The discs add group 2: each body's map and the ring profile.
         let bodies_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("bodies"),

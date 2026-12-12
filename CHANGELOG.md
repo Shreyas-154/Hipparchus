@@ -12,6 +12,17 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The Milky Way, from NASA's *Deep Star Maps 2020* (made from Gaia DR2,
+  Tycho-2 and Hipparcos-2) without the stars Hipparchus draws itself: its
+  star clouds, the Great Rift and the other dark lanes, and the Magellanic
+  Clouds, at their true surface brightness (20.3 magnitudes per square
+  arcsecond in Sagittarius, after Leinert and others 1998), dimmed by the
+  air like the stars. The sky's own light hides it, so twilight, moonlight
+  and light pollution take it away as outdoors. A screen shows a dark sky
+  nearly black where the dark-adapted eye does not, so its light is drawn
+  three times brighter, a perceptual choice like the one for bright stars
+  in a polluted sky. The Milky Way setting and the W key turn it off;
+  `skydata.py milkyway` builds it alone.
 - The major moons of Jupiter, Saturn, Uranus and Neptune: Io, Europa,
   Ganymede and Callisto; Mimas, Enceladus, Tethys, Dione, Rhea, Titan,
   Hyperion and Iapetus; Miranda, Ariel, Umbriel, Titania and Oberon; and

@@ -68,6 +68,24 @@ pub fn load_maps(dir: &Path) -> (SurfaceMaps, Vec<String>) {
     (maps, warnings)
 }
 
+/// The glow of the Milky Way (tools/pipeline/milkyway.py), in the sky-data
+/// folder.
+pub const MILKY_WAY_FILE: &str = "milkyway.png";
+
+/// The Milky Way map, if the sky data holds one, and a warning if it
+/// could not be used. It has the maps' shape and checks; its columns run
+/// in right ascension from 180° at the left through 0° to 180° again.
+pub fn load_milky_way(dir: &Path) -> (Option<SurfaceMap>, Option<String>) {
+    let path = dir.join(MILKY_WAY_FILE);
+    if !path.exists() {
+        return (None, None);
+    }
+    match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| parse_map(&b)) {
+        Ok(map) => (Some(map), None),
+        Err(e) => (None, Some(format!("{}: {e}; the night sky is drawn without the Milky Way", path.display()))),
+    }
+}
+
 /// Reads one map from PNG bytes. Refuses anything that is not an 8-bit
 /// RGB or RGBA (or grey) image twice as wide as tall, within the size
 /// limits, before decoding its pixels.
@@ -148,5 +166,6 @@ mod tests {
     fn a_missing_folder_is_no_maps() {
         let (maps, warnings) = load_maps(Path::new("no such folder"));
         assert!(maps.is_empty() && warnings.is_empty());
+        assert_eq!(load_milky_way(Path::new("no such folder")), (None, None));
     }
 }

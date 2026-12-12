@@ -216,6 +216,8 @@ pub struct Display {
     pub sun_and_moon: bool,
     /// Galaxies, clusters and nebulae.
     pub deep_sky: bool,
+    /// The glow of the Milky Way.
+    pub milky_way: bool,
     pub star_names: bool,
     pub constellation_names: bool,
     pub planet_names: bool,
@@ -240,6 +242,7 @@ impl Default for Display {
             planets: true,
             sun_and_moon: true,
             deep_sky: true,
+            milky_way: true,
             star_names: true,
             constellation_names: true,
             planet_names: true,
@@ -665,6 +668,11 @@ pub static SPECS: &[Spec] = &[
          as ellipses, open clusters as dashed circles, globular clusters as crossed circles, \
          nebulae as squares. More appear as you zoom in.",
         Kind::Toggle, bool display.deep_sky),
+    spec!(Objects."milky_way", "Milky Way",
+        "The glow of the billions of faint stars of our galaxy, with its dark lanes of dust, \
+         from NASA's Deep Star Maps (Gaia DR2). Twilight, moonlight and light pollution hide it \
+         as they do outdoors. Key W.",
+        Kind::Toggle, bool display.milky_way),
     spec!(Names."star_names", "Star names",
         "Names of the brighter named stars; more appear as you zoom in.",
         Kind::Toggle, bool display.star_names),

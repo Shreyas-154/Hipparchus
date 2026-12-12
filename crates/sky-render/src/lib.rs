@@ -19,5 +19,5 @@ mod surfaces;
 
 pub use camera::{Camera, Projector};
 pub use labels::GlyphInstance;
-pub use renderer::{DrawList, Renderer, open_device};
+pub use renderer::{DrawList, Imagery, Renderer, open_device};
 pub use scene::{FrameUniforms, Scene, Selection, SkyLight, Toggles, build_uniforms, pick};
