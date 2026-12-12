@@ -354,6 +354,85 @@ def orientation() -> None:
     print(f"{len(lines) - 6} Horizons rows -> {path}")
 
 
+# The major moons, by NAIF code, and the planets' centres.
+MOONS = [("Io", "501"), ("Europa", "502"), ("Ganymede", "503"), ("Callisto", "504"), ("Mimas", "601"),
+         ("Enceladus", "602"), ("Tethys", "603"), ("Dione", "604"), ("Rhea", "605"), ("Titan", "606"),
+         ("Hyperion", "607"), ("Iapetus", "608"), ("Miranda", "705"), ("Ariel", "701"), ("Umbriel", "702"),
+         ("Titania", "703"), ("Oberon", "704"), ("Triton", "801")]
+PLANET_CENTRES = [("Jupiter", "599"), ("Saturn", "699"), ("Uranus", "799"), ("Neptune", "899")]
+
+
+def moons_table() -> None:
+    """The moons and the planets' centres from JPL Horizons: apparent place,
+    magnitude, separation from the planet and Horizons' visibility code
+    (* clear, u or p in the planet's umbra or penumbra, O or P hidden by
+    it, / in front of it)."""
+    import json
+    import urllib.parse
+    import urllib.request
+
+    leaps, days = earth_orientation_table()
+    header = ["body", "site", "mjd_utc", "tai_minus_utc", "dut1", "xp_arcsec", "yp_arcsec", "lat_deg", "lon_deg",
+              "height_m", "ra_deg", "dec_deg", "magnitude", "separation_arcsec", "visibility"]
+    lines = [
+        "# The major moons and the planets' centres from JPL Horizons (DE440 with the satellite ephemerides",
+        "# JUP365, SAT441, URA184, NEP098): airless apparent topocentric RA/Dec of date (equinox as in",
+        "# sun_moon_planets.tsv), visual magnitude, separation from the planet's centre and visibility code.",
+        f"# Generated {dt.date.today().isoformat()} from {HORIZONS_API} by tools/pipeline/golden.py.",
+        "\t".join(header),
+    ]
+    jds, eops = [], []
+    for y, mo, d, h, mi in BODY_DATES:
+        u1, u2 = erfa.dtf2d("UTC", y, mo, d, h, mi, 0.0)
+        mjd = (u1 - 2_400_000.5) + u2
+        jds.append(u1 + u2)
+        tai_utc = [s for m, s in leaps if m <= mjd][-1]
+        eops.append((mjd, tai_utc) + eop_at(days, mjd))
+    for site, lat, lon, height in [BODY_SITES[0], BODY_SITES[2]]:
+        for name, command in MOONS + PLANET_CENTRES:
+            moon = (name, command) in MOONS
+            params = {
+                "format": "json", "COMMAND": f"'{command}'", "OBJ_DATA": "'NO'", "MAKE_EPHEM": "'YES'",
+                "EPHEM_TYPE": "'OBSERVER'", "CENTER": "'coord@399'", "COORD_TYPE": "'GEODETIC'",
+                "SITE_COORD": f"'{lon},{lat},{height / 1000.0}'",
+                "TLIST": "'" + " ".join(f"{float(j):.9f}" for j in jds) + "'", "TLIST_TYPE": "'JD'",
+                "TIME_TYPE": "'UT'", "QUANTITIES": "'2,9,12'" if moon else "'2,9'", "ANG_FORMAT": "'DEG'",
+                "CSV_FORMAT": "'YES'", "APPARENT": "'AIRLESS'", "EXTRA_PREC": "'YES'",
+            }
+            url = HORIZONS_API + "?" + urllib.parse.urlencode(params)
+            req = urllib.request.Request(url, headers={"User-Agent": "hipparchus-golden/0.1"})
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                text = json.load(resp)["result"]
+            rows = text.splitlines()
+            body = rows[rows.index("$$SOE") + 1:rows.index("$$EOE")]
+            assert len(body) == len(jds), (site, name, body)
+            for (mjd, tai_utc, xp, yp, dut1), r in zip(eops, body):
+                f = [x.strip() for x in r.split(",")]
+                # date, sun flag, moon flag, RA, Dec, APmag, S-brt[, ang-sep, vis.]
+                sep, vis = (f[7], f[8]) if moon else ("", "")
+                lines.append("\t".join([name, site, fmt(mjd), fmt(tai_utc), fmt(dut1), fmt(xp), fmt(yp), fmt(lat),
+                                        fmt(lon), fmt(height), f[3], f[4], f[5], sep, vis]))
+            print(f"  {site:12} {name}")
+    path = GOLDEN / "moons.tsv"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(lines) - 5} Horizons rows -> {path}")
+
+
+def moons_excerpt() -> None:
+    """The moons' Chebyshev records around the test dates, in the app's
+    own moons.bin format (tools/pipeline/moons.py), for the tests."""
+    import moons
+
+    spans = []
+    for y, mo, d, h, mi in BODY_DATES:
+        u1, u2 = erfa.dtf2d("UTC", y, mo, d, h, mi, 0.0)
+        spans.append((u1 + u2 - 3.0, u1 + u2 + 3.0))
+    data, _ = moons.build("hipparchus-golden/0.1", print, spans)
+    path = GOLDEN / "moons_excerpt.bin"
+    path.write_bytes(data)
+    print(f"{len(data)} bytes of moon records -> {path}")
+
+
 def write_spk(path: Path, segments: list[tuple[int, int, int, float, float, list[float]]], name: str) -> None:
     """A little-endian DAF/SPK file of type 2 segments, laid out as NAIF's
     DAF Required Reading describes: file record, summary and name records
@@ -426,9 +505,13 @@ if __name__ == "__main__":
     import sys
 
     GOLDEN.mkdir(parents=True, exist_ok=True)
-    # `golden.py orientation` writes only the orientation table.
+    # `golden.py orientation` or `golden.py moons` writes only those files.
     if sys.argv[1:] == ["orientation"]:
         orientation()
+        sys.exit()
+    if sys.argv[1:] == ["moons"]:
+        moons_table()
+        moons_excerpt()
         sys.exit()
     earth_orientation()
     leap_seconds()
@@ -436,4 +519,6 @@ if __name__ == "__main__":
     earth_orbit()
     sun_moon_planets()
     orientation()
+    moons_table()
+    moons_excerpt()
     de440_excerpt()

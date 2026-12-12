@@ -84,6 +84,14 @@ every star.
     <td><b>What it is, and can you see it.</b> The nameplate gives the place, brightness and size, and says plainly whether your eyes, binoculars or a telescope will show it from your sky.</td>
   </tr>
   <tr>
+    <td><img src="docs/images/jupiter.png" alt="Jupiter up close, with Io crossing its disc and Io's shadow on its clouds"></td>
+    <td><img src="docs/images/saturn.png" alt="Saturn up close, with its rings, the Cassini Division and the rings' shadow on the globe"></td>
+  </tr>
+  <tr>
+    <td><b>A telescope's view.</b> Jupiter on 3 December 2026: Io crossing its disc with its shadow beside it, Ganymede above, all where JPL's ephemerides put them.</td>
+    <td><b>Saturn and its rings.</b> The C, B and A rings and the Cassini Division at their true radii, lit by the Sun and laying their shadow across the globe.</td>
+  </tr>
+  <tr>
     <td><img src="docs/images/twilight.png" alt="Dusk to the south-west, with the first stars appearing"></td>
     <td><img src="docs/images/southern-sky.png" alt="The southern sky from Paranal Observatory, with the constellation boundaries"></td>
   </tr>
@@ -115,6 +123,9 @@ every star.
   Cassini Division and the shadows of globe and rings, all turned as the
   IAU's rotation models say (checked against JPL Horizons to 0.02°).
   Jupiter and Saturn are drawn flattened, as they are.
+- The major moons of Jupiter, Saturn, Uranus and Neptune from JPL's
+  ephemerides: Jupiter's four moons dance around it, slip behind it, fade in
+  its shadow and throw their own shadows on its clouds.
 - Any date from 4713 BC to AD 9999, at any speed, forwards or backwards.
 
 **Stars, constellations and the deep sky**
@@ -181,7 +192,7 @@ every star.
 - Done: accurate stars, the Sun, Moon and planets, the physical day and
   twilight sky, all 88 constellations, 12,000 deep-sky objects, settings and
   profile, finding your location, background music, search and the object
-  nameplate, the surfaces of the Moon and planets.
+  nameplate, the surfaces of the Moon and planets, the planets' moons.
 - Next: "what's up tonight" from your location, with rise and set times; a
   night timeline from sunset to sunrise;
   offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
@@ -275,6 +286,7 @@ python tools/pipeline/skydata.py fetch      # download the sources into raw/
 python tools/pipeline/skydata.py build      # turn raw/ into skydata/
 python tools/pipeline/skydata.py all        # both
 python tools/pipeline/skydata.py maps       # only the Moon and planet maps (needs Pillow and numpy)
+python tools/pipeline/skydata.py moons      # only the moons of the planets (needs numpy)
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
 python tools/pipeline/figure_chart.py Ori   # draw a constellation's figure (needs Pillow)
 python tools/pipeline/fonts.py              # make the bundled fonts (needs fontTools)
@@ -350,31 +362,102 @@ them, and the button says so.
 
 ## Credits
 
-Hipparchus stands on the work of many people and institutions:
+Hipparchus stands on the work of many people and institutions. Every source
+it uses is listed here; [THIRD_PARTY.md](THIRD_PARTY.md) gives each one's
+licence and terms.
 
-- **Stars**: ESA's Hipparcos mission (ESA 1997, SP-1200); Tycho-2; ESA Gaia
-  DR3 (ESA/Gaia/DPAC); star names from the IAU Working Group on Star Names
-  (CC BY 4.0).
-- **Constellations**: the IAU boundaries from Roman 1987 (CDS VI/42), checked
-  against Davenhall and Leggett 1989 (CDS VI/49); designations from Kostjuk
-  2002 (CDS IV/27A); figures drawn for Hipparchus.
-- **Deep sky**: OpenNGC by Mattia Verga and contributors (CC BY-SA 4.0).
-- **Solar system**: NASA JPL's DE440 and DE441; rotation models from the
-  IAU WGCCRE (2015) as NASA NAIF gives them; the Minor Planet Center and the
-  JPL Small-Body Database.
-- **Surfaces**: the Moon from NASA's Scientific Visualization Studio (LRO);
-  Mars from NASA/JPL/USGS (Viking MDIM 2.1); Jupiter from NASA/JPL/Space
-  Science Institute (Cassini); Saturn from Solar System Scope (CC BY 4.0);
-  Saturn's rings from NASA's ring fact sheet.
-- **Earth**: IERS Earth orientation data; GeoNames; Copernicus DEM and SRTM
-  terrain; VIIRS night lights.
-- **Music**: the background loop is made by Shreyas for Hipparchus.
-- **Fonts**: Marcellus SC, Archivo and Noto Sans, under the SIL Open Font
-  License.
-- **Software**: the Rust ecosystem, wgpu, winit, egui and jiff, among others.
+**Stars**
 
-Every dependency and dataset, with its licence, is listed in
-[THIRD_PARTY.md](THIRD_PARTY.md).
+- The Hipparcos main catalogue: ESA 1997, *The Hipparcos and Tycho
+  Catalogues*, ESA SP-1200, via CDS VizieR (I/239).
+- Star names: the IAU Working Group on Star Names (WGSN), IAU Catalog of
+  Star Names (CC BY 4.0).
+- Bayer and Flamsteed designations: Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-
+  Flamsteed Cross Index, via CDS VizieR (IV/27A).
+- Star colours: B−V to temperature after Ballesteros 2012, and the black-body
+  colours of Kim and others 2002.
+
+**Constellations**
+
+- The IAU boundaries (Delporte 1930) as digitised by Roman 1987, via CDS
+  VizieR (VI/42), checked against Davenhall and Leggett 1989 (VI/49).
+- Constellation names, genitives and abbreviations: the IAU.
+- The figures are drawn for Hipparchus.
+
+**Galaxies, clusters and nebulae**
+
+- OpenNGC (release v20260501), by Mattia Verga and contributors (CC BY-SA
+  4.0).
+
+**The Sun, Moon, planets and moons**
+
+- Positions: NASA JPL's DE440 ephemeris (Park, Folkner, Williams and Boggs
+  2021).
+- The moons of Jupiter, Saturn, Uranus and Neptune: NASA JPL's satellite
+  ephemerides JUP365, SAT441, URA184 and NEP098, via NASA NAIF.
+- Rotation, poles and shapes: the IAU Working Group on Cartographic
+  Coordinates and Rotational Elements, 2015 report (Archinal and others
+  2018), with the numbers of NASA NAIF's planetary constants kernel
+  (pck00011); the moons' mean radii from the same report.
+- Brightness: planets after Mallama and Hilton 2018; the Moon's phase law
+  from *Allen's Astrophysical Quantities*; the moons' absolute magnitudes
+  and the Galilean moons' phase laws as JPL Horizons gives them.
+- Saturn's rings: NASA's Saturnian Rings Fact Sheet (NSSDCA).
+- The Great Red Spot's longitude and drift: Sky & Telescope's model from
+  JUPOS measurements.
+- Without the ephemeris: E. M. Standish's Keplerian elements for the
+  planets (NASA JPL).
+
+**Surfaces**
+
+- The Moon: NASA's Scientific Visualization Studio, CGI Moon Kit (LRO LROC
+  WAC colour).
+- Mars: NASA/JPL/USGS Astrogeology Science Center, Viking MDIM 2.1
+  colorized global mosaic.
+- Jupiter: NASA/JPL/Space Science Institute, Cassini (PIA07782).
+- Saturn: Solar System Scope (INOVE), based on NASA imagery (CC BY 4.0).
+
+**The Earth, time and the sky**
+
+- Earth orientation: IAU 2006/2000A precession and nutation as in the IERS
+  Conventions (2010), with the IERS nutation tables 5.3a and 5.3b; leap
+  seconds and Earth orientation from IERS Bulletin A; before and after
+  those, ΔT from Espenak and Meeus 2006, after Morrison and Stephenson 2004.
+- Astrometry: the *Explanatory Supplement to the Astronomical Almanac* and
+  the IERS Conventions.
+- Refraction: Edlén's formula in the form of Birch and Downs 1994, R. M.
+  Green's *Spherical Astronomy*, and G. G. Bennett 1982.
+- The lit sky: E. Bruneton's *Precomputed Atmospheric Scattering* (2008,
+  revised 2017) and S. Hillaire 2020; the eye's limit after B. E. Schaefer
+  1990; airmass after Rozenberg; dark skies by J. E. Bortle's scale (2001).
+- Time zones: the IANA time zone database (public domain), through jiff.
+- J. Meeus, *Astronomical Algorithms*, for worked examples in the tests.
+
+**Checked against**
+
+- ERFA, the open version of the IAU's SOFA software, through pyerfa; and
+  NASA JPL's Horizons system.
+
+**Fonts, music and logo**
+
+- Marcellus SC (Astigmatic), Archivo (Omnibus-Type) and Noto Sans (the Noto
+  Project Authors), under the SIL Open Font License, from the Google Fonts
+  repository.
+- The background music and the logo are by Shreyas.
+
+**Software**
+
+- Rust crates: wgpu, winit, egui, egui-winit, jiff, toml_edit, fontdue,
+  png, rodio (with lewton), windows, bytemuck, pollster, thiserror and
+  anyhow. With their own dependencies, 150 crates under MIT, Apache-2.0
+  and similar licences, each listed with its licence text in every release.
+- The data pipeline: Python, pyerfa, NumPy, Pillow and fontTools.
+- Catalogue access: the VizieR service of the CDS, Strasbourg.
+
+Planned for later steps, and credited here as each arrives: Tycho-2 and
+ESA's Gaia DR3 stars, DE441 for dates beyond DE440, the Minor Planet Center
+and the JPL Small-Body Database, GeoNames, Copernicus DEM and SRTM terrain,
+VIIRS night lights, CelesTrak orbits and Open-Meteo weather.
 
 ## Contributing, security and licence
 

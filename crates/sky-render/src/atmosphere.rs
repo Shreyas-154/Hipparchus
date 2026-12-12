@@ -569,6 +569,7 @@ mod tests {
                 data: &data,
                 frame: &frame,
                 bodies: &bodies,
+                moons: &[],
                 camera: &camera,
                 toggles,
                 star_brightness: 1.0,

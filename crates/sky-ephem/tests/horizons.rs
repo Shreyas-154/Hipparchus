@@ -232,3 +232,74 @@ fn surfaces_face_as_horizons_says() {
         assert!(*err < limit, "{err}° at {what}");
     }
 }
+
+/// The major moons and the planets' centres against Horizons: apparent
+/// places (after the 53 mas equinox offset, as above), each moon's
+/// separation from its planet, its magnitude, and whether it is in its
+/// planet's shadow, in front of it or hidden behind it.
+#[test]
+fn moons_match_horizons() {
+    use sky_ephem::{Moon, MoonEphemeris, centre_planets, moon_views, solar_system};
+    let spk = Spk::parse(EXCERPT).unwrap();
+    let moons = MoonEphemeris::parse(include_bytes!("../../../tests/golden/moons_excerpt.bin")).unwrap();
+    let golden = include_str!("../../../tests/golden/moons.tsv");
+    let mut ra_offsets = Vec::new();
+    let mut worst: [(f64, String); 3] = Default::default();
+    let mut checked = 0;
+    for c in rows(golden) {
+        let num = |i: usize| c[i].parse::<f64>().unwrap_or(f64::NAN);
+        let what = format!("{} from {}, MJD {}", c[0], c[1], c[2]);
+        let mjd = num(2);
+        let eop = earth_orientation(mjd, num(3), num(4), num(5), num(6));
+        let observer = Observer::from_degrees(num(7), num(8)).at_height(num(9));
+        let frame = SkyFrame::new(mjd + MJD_ZERO, &observer, &eop, None, Some(&spk));
+        let mut bodies = solar_system(&frame, &spk);
+        centre_planets(&frame, &moons, &mut bodies);
+        let views = moon_views(&frame, &moons, &spk, &bodies);
+        let (apparent, moon) = match Moon::from_name(c[0]) {
+            Some(m) => {
+                let v = views.iter().find(|v| v.moon == m).unwrap_or_else(|| panic!("{what}: not placed"));
+                (v.apparent, Some(*v))
+            }
+            None => (bodies.iter().find(|v| v.body().name() == c[0]).unwrap().sighting.apparent, None),
+        };
+        let (ra, dec) = (frame.npb * apparent).to_spherical();
+        let d_ra =
+            (ra - num(10).to_radians() + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+        ra_offsets.push(d_ra * dec.cos());
+        let mut note = |slot: usize, err: f64| {
+            if err.abs() > worst[slot].0 {
+                worst[slot] = (err.abs(), what.clone());
+            }
+        };
+        note(0, (dec - num(11).to_radians()) / ARCSEC);
+        if let Some(v) = moon {
+            let planet = bodies.iter().find(|b| b.body() == v.moon.planet()).unwrap();
+            let separation = v.apparent.angle_to(planet.sighting.apparent) / ARCSEC;
+            note(1, separation - num(13));
+            if num(12).is_finite() {
+                note(2, v.seen_magnitude() - num(12));
+            }
+            let inside = separation < planet.angular_radius / ARCSEC;
+            match c[14] {
+                "u" => assert!(v.sunlit < 0.05, "{what}: in the umbra, sunlit {}", v.sunlit),
+                "p" => assert!(v.sunlit < 1.0, "{what}: in the penumbra"),
+                "O" => assert!(!v.in_front && inside, "{what}: hidden behind its planet"),
+                "/" => assert!(v.in_front && inside, "{what}: in front of its planet"),
+                "*" => assert!(v.sunlit > 0.95 && !inside, "{what}: in the clear, sunlit {}", v.sunlit),
+                _ => {}
+            }
+        }
+        checked += 1;
+    }
+    let mean = ra_offsets.iter().sum::<f64>() / ra_offsets.len() as f64;
+    let spread = ra_offsets.iter().map(|d| (d - mean).abs()).fold(0.0, f64::max) / ARCSEC;
+    eprintln!("moons against Horizons: RA offset {:.4}″, spread {spread:.4}″, worst {worst:?}", mean / ARCSEC);
+    assert_eq!(checked, 220);
+    // Absolute places as for the planets above; the moons' places relative
+    // to their planets, which is what is drawn, much more tightly.
+    assert!((mean / ARCSEC - 0.05).abs() < 0.01 && spread < POSITION / ARCSEC, "{mean} {spread}");
+    assert!(worst[0].0 < POSITION / ARCSEC, "declination: {:?}", worst[0]);
+    assert!(worst[1].0 < 0.002, "separation from the planet: {:?}", worst[1]);
+    assert!(worst[2].0 < 0.005, "magnitude: {:?}", worst[2]);
+}

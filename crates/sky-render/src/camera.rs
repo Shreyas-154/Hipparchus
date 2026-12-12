@@ -65,9 +65,11 @@ impl Camera {
         self.set(self.azimuth, self.altitude, self.fov * factor);
     }
 
-    /// Faintest magnitude drawn, deeper as the field narrows.
+    /// Faintest magnitude drawn, deeper as the field narrows: 15 at the
+    /// narrowest, as a telescope at high power shows, so the moons of
+    /// Uranus and Neptune appear.
     pub fn magnitude_limit(&self) -> f64 {
-        (6.3 + 2.4 * (60.0 / self.fov.to_degrees()).log10()).clamp(5.6, 12.5)
+        (6.3 + 2.4 * (60.0 / self.fov.to_degrees()).log10()).clamp(5.6, 15.0)
     }
 
     /// Faintest star that gets a name label: only the brighter ones in a

@@ -88,9 +88,9 @@ impl Surfaces {
         Self { layout, groups, plain, scales }
     }
 
-    /// The bind group for `body`'s disc.
-    pub fn group(&self, body: Body) -> &wgpu::BindGroup {
-        self.groups.get(&body).unwrap_or(&self.plain)
+    /// The bind group for a disc: `body`'s map, or a plain one.
+    pub fn group(&self, body: Option<Body>) -> &wgpu::BindGroup {
+        body.and_then(|b| self.groups.get(&b)).unwrap_or(&self.plain)
     }
 
     /// 1 / the mean luminance of `body`'s map, or 0 without one.

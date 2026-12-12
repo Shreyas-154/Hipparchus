@@ -173,6 +173,36 @@ records the file's size, SHA-256 and coverage in `manifest.json`. Without
 the file the app runs without the Sun, Moon and planets, and takes the
 Earth's orbit from mean elements (0.02″ in aberration).
 
+## moons.bin
+
+The major moons of Jupiter (Io, Europa, Ganymede, Callisto), Saturn
+(Mimas, Enceladus, Tethys, Dione, Rhea, Titan, Hyperion, Iapetus), Uranus
+(Miranda, Ariel, Umbriel, Titania, Oberon) and Neptune (Triton), from 1950
+to 2100. The pipeline (`tools/pipeline/moons.py`) reads JPL's satellite
+ephemerides (JUP365, SAT441, URA184, NEP098, from NASA NAIF) in part, by
+HTTP range requests, and fits again each moon's position relative to its
+planet's centre, and each planet's centre relative to its system's
+barycentre (DE440 gives only the barycentre), to within 5 km of JPL at
+every point tested.
+
+Little-endian. A 64-byte header: `HIPMOONS`, the version (u32, 1), the
+number of entries (u32), the first and last Julian dates covered (f64,
+TDB), then zeros. Then one 40-byte entry per stretch of records: the NAIF
+code of the body (u32: 501 Io and so on, or 599, 699, 799, 899 for a
+planet's centre), the code it is measured from (u32: the planet's centre,
+or the barycentre 5, 6, 7, 8), the start of the first record (f64, TDB
+Julian date), the length of each record in days (f64), the number of
+records (u32), the number of Chebyshev coefficients per component (u32, 1
+to 32), and the byte offset of its data (u64). The data are, per record,
+the coefficients for x, then y, then z (f32, km, ICRF). Within a record of
+length L starting at t0, a time t maps to 2 (t − t0) / L − 1 in [−1, 1].
+A body may have several entries (the test excerpt holds a few days around
+each test date).
+
+`sky-ephem` refuses the whole file if any table, offset or number is
+wrong. Without it the planets are drawn at their barycentres (Jupiter up
+to 0.07″ off) and without moons.
+
 ## maps/
 
 Surface maps of the Moon and planets, one PNG each (`moon.png`,

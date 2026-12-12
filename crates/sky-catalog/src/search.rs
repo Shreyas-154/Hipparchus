@@ -12,13 +12,15 @@
 //! short names, so each search simply looks at all of them.
 
 use crate::SkyData;
-use sky_core::Body;
+use sky_core::{Body, Moon};
 use std::collections::HashMap;
 
 /// Something a search can find.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Found {
     Body(Body),
+    /// A major moon of a planet.
+    Moon(Moon),
     /// Index into the star catalogue.
     Star(usize),
     /// Index into the deep-sky objects.
@@ -77,6 +79,8 @@ const CONSTELLATION_WEIGHT: f32 = 1.0;
 /// Weight of the Sun; the Moon and planets follow in order. They come
 /// before everything else.
 const BODY_WEIGHT: f32 = -30.0;
+/// Weight of the planets' moons: after the planets, before the stars.
+const MOON_WEIGHT: f32 = -15.0;
 
 impl SearchIndex {
     pub fn new(data: &SkyData) -> Self {
@@ -89,6 +93,9 @@ impl SearchIndex {
         };
         for (i, body) in Body::IN_THE_SKY.into_iter().enumerate() {
             add(body.name(), body.name(), Found::Body(body), BODY_WEIGHT + i as f32);
+        }
+        for (i, moon) in Moon::ALL.into_iter().enumerate() {
+            add(moon.name(), moon.name(), Found::Moon(moon), MOON_WEIGHT + i as f32 * 0.1);
         }
 
         let stars = &data.catalog.stars;
@@ -392,6 +399,8 @@ mod tests {
             ("cvn", Found::Constellation(2), "Canes Venatici"),
             ("Orionis", Found::Constellation(0), "Orion"),
             ("jupiter", Found::Body(Body::Jupiter), "Jupiter"),
+            ("io", Found::Moon(Moon::Io), "Io"),
+            ("Titan", Found::Moon(Moon::Titan), "Titan"),
         ] {
             assert_eq!(first(&index, query), Some((found, Match::Exact, name.to_string())), "{query}");
             assert_eq!(index.find(query), Some(found), "{query}");
@@ -429,7 +438,7 @@ mod tests {
         // One letter: only names starting with it. The Moon and planets
         // first, then by brightness.
         let m: Vec<String> = names("m").into_iter().map(|(n, _)| n).collect();
-        assert_eq!(m, ["Moon", "Mercury", "Mars", "M31", "M42"]);
+        assert_eq!(m, ["Moon", "Mercury", "Mars", "Mimas", "Miranda", "M31", "M42"]);
         assert_eq!(names("ebula"), [("Orion Nebula".to_string(), Match::Inside)]);
         assert!(names("eb").is_empty(), "two letters do not match inside names");
         assert_eq!(index.search("m", 2).len(), 2);

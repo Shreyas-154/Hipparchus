@@ -99,10 +99,15 @@ struct BodyInstance {
     rings: f32,
     axis_z: [f32; 3],
     map_scale: f32,
+    /// Up to four moons whose shadows may fall on it: where each is in the
+    /// map's axes, in equatorial radii, and its radius (0 for none).
+    casters: [[f32; 4]; CASTERS],
+    /// The Sun's angular radius seen from it, radians, then spare.
+    sun: [f32; 4],
 }
 
-/// Room for every body in the sky.
-const MAX_BODIES: usize = 9;
+/// Room for every body and major moon in the sky.
+const MAX_BODIES: usize = 32;
 
 /// Everything one frame draws, worked out on the CPU first.
 pub struct DrawList {
@@ -114,8 +119,11 @@ pub struct DrawList {
     glyphs: Vec<GlyphInstance>,
     /// Farthest first, so a nearer body covers a farther one.
     discs: Vec<BodyInstance>,
-    disc_bodies: Vec<Body>,
+    disc_bodies: Vec<Option<Body>>,
+    /// Points drawn before the discs, then those drawn after them (moons in
+    /// front of their planet), in one list.
     points: Vec<StarInstance>,
+    points_behind: usize,
 }
 
 /// One line segment: part of a constellation figure (from star to star)
@@ -301,8 +309,8 @@ impl Renderer {
             6 => Float32
         ];
         let body_attrs = wgpu::vertex_attr_array![
-            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32,
-            6 => Float32x3, 7 => Float32, 8 => Float32x3, 9 => Float32, 10 => Float32x3, 11 => Float32
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4,
+            6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4, 10 => Float32x4
         ];
         let deepsky_attrs = wgpu::vertex_attr_array![
             0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Uint32
@@ -598,8 +606,11 @@ impl Renderer {
         let light = self.lighting.light(scene, f64::from(size.0.max(1)) / f64::from(size.1.max(1)));
         let sky = |enu| self.lighting.sky_luminance(enu);
         let glyphs = self.labels.as_ref().map_or_else(Vec::new, |l| l.set.frame_glyphs(scene, size, &sky));
-        let (bodies, points) = body_instances(scene, size, pixel_ratio, &light, &self.lighting, &self.surfaces);
-        let (disc_bodies, discs) = bodies.into_iter().unzip();
+        let bodies = body_instances(scene, size, pixel_ratio, &light, &self.lighting, &self.surfaces);
+        let (disc_bodies, discs) = bodies.discs.into_iter().map(|(body, _, disc)| (body, disc)).unzip();
+        let points_behind = bodies.points.len();
+        let mut points = bodies.points;
+        points.extend(bodies.front);
         DrawList {
             uniforms: build_uniforms(scene, size, pixel_ratio, &light),
             stars: scene.toggles.stars,
@@ -608,6 +619,7 @@ impl Renderer {
             discs,
             disc_bodies,
             points,
+            points_behind,
         }
     }
 
@@ -668,9 +680,10 @@ impl Renderer {
             pass.set_vertex_buffer(0, self.stars.slice(..));
             pass.draw(0..4, 0..self.star_count);
         }
-        if !points.is_empty() {
+        let behind = list.points_behind.min(points.len()) as u32;
+        if behind > 0 {
             pass.set_vertex_buffer(0, self.body_points.slice(..));
-            pass.draw(0..4, 0..points.len() as u32);
+            pass.draw(0..4, 0..behind);
         }
 
         // Deep-sky symbols over the stars, under the discs.
@@ -689,6 +702,12 @@ impl Renderer {
                 pass.set_bind_group(2, self.surfaces.group(*body), &[]);
                 pass.draw(0..4, i as u32..i as u32 + 1);
             }
+        }
+        // Moons in front of their planet, over its disc.
+        if points.len() as u32 > behind {
+            pass.set_pipeline(&self.stars_pipeline);
+            pass.set_vertex_buffer(0, self.body_points.slice(..));
+            pass.draw(0..4, behind..points.len() as u32);
         }
 
         pass.set_pipeline(&self.overlay);
@@ -711,11 +730,40 @@ fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// The point drawn for a body or moon while its disc is small, in its
+/// colour, fainter by five magnitudes as the disc takes over (`fade`).
+fn point(astrometric: sky_core::Vec3, magnitude: f64, fade: f64, rgb: [f32; 3]) -> StarInstance {
+    let c = rgb.map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u8);
+    StarInstance {
+        dir: astrometric.to_f32(),
+        vmag: (magnitude + 5.0 * fade) as f32,
+        vel: [0.0; 3],
+        plx: 0.0,
+        color: u32::from_le_bytes([c[0], c[1], c[2], 255]),
+    }
+}
+
+/// The Sun's radius, km, for the penumbrae of moons' shadows.
+const SUN_RADIUS_KM: f64 = 695_700.0;
+/// Shadows a planet can show at once.
+const CASTERS: usize = 4;
+
+/// What one frame draws of the Sun, Moon, planets and moons: discs
+/// farthest first (each with the body whose map it uses, if any), points
+/// drawn before the discs, and points of moons in front of their planet,
+/// drawn after.
+struct Bodies {
+    discs: Vec<(Option<Body>, f64, BodyInstance)>,
+    points: Vec<StarInstance>,
+    front: Vec<StarInstance>,
+}
+
 /// Every body is also drawn as a bright star-like point while its disc is
 /// small, so a Moon four pixels wide still outshines everything around it,
 /// as it does in the sky. A planet's point gives way to its disc between
 /// 1.5 and 4 pixels; the Sun and Moon are always discs, and their points
-/// fade out between 4 and 16 pixels.
+/// fade out between 4 and 16 pixels. Moons of the planets are points that
+/// become discs as a planet's do.
 fn body_instances(
     scene: &Scene,
     size: (u32, u32),
@@ -723,82 +771,132 @@ fn body_instances(
     light: &SkyLight,
     lighting: &SkyLighting,
     surfaces: &Surfaces,
-) -> (Vec<(Body, BodyInstance)>, Vec<StarInstance>) {
+) -> Bodies {
     let proj = scene.projector(size);
-    let (mut discs, mut points) = (Vec::new(), Vec::new());
-    let mut shown: Vec<&sky_ephem::BodyView> = scene.bodies.iter().filter(|v| scene.shows(v.body())).collect();
-    // Farthest first, so nearer discs are drawn over farther ones.
-    shown.sort_by(|a, b| b.sighting.distance().total_cmp(&a.sighting.distance()));
-    for v in shown {
+    let frame = scene.frame;
+    let mut out = Bodies { discs: Vec::new(), points: Vec::new(), front: Vec::new() };
+    let through = |topocentric: sky_core::Vec3| {
+        if scene.toggles.atmosphere { lighting.transmittance_seen(light.radius_km, topocentric.z) } else { [1.0; 3] }
+    };
+    for v in scene.bodies.iter().filter(|v| scene.shows(v.body())) {
         let body = v.body();
         let rgb = tint(body);
         let disc_px = proj.angle_to_pixels(v.observed, v.angular_radius) / pixel_ratio;
         let planet = !matches!(body, Body::Sun | Body::Moon);
         let fade = if planet { smoothstep(1.5, 4.0, disc_px) } else { smoothstep(4.0, 16.0, disc_px) };
         if fade < 1.0 {
-            let c = rgb.map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u8);
-            points.push(StarInstance {
-                dir: v.sighting.astrometric().to_f32(),
-                // Fainter as the disc takes over: five magnitudes at the end.
-                vmag: (v.magnitude + 5.0 * fade) as f32,
-                vel: [0.0; 3],
-                plx: 0.0,
-                color: u32::from_le_bytes([c[0], c[1], c[2], 255]),
-            });
+            out.points.push(point(v.sighting.astrometric(), v.magnitude, fade, rgb));
         }
-        if fade > 0.0 || !planet {
-            // A small Sun or Moon disc fades in over its bright point at night.
-            // By day the point is faint (the sky hides points), and an extended
-            // body is seen by its contrast with the sky, so the disc shows fully.
-            let daylight = 1.0 - smoothstep(0.01, 0.044, light.exposure);
-            let opacity = if planet { fade } else { smoothstep(2.0, 8.0, disc_px).max(daylight) };
-            let kind = match body {
-                Body::Sun => 0.0,
-                Body::Moon | Body::Mercury | Body::Mars => 1.0,
-                _ => 2.0,
-            };
-            // Luminance of the lit surface: the body's illuminance (from its
-            // magnitude) spread over the lit part of its disc, then dimmed
-            // and reddened by the air on the way down.
-            let per_area = crate::atmosphere::surface_luminance(v);
-            let map_scale = surfaces.scale(body);
-            // A map brings its own colour; the luminance is then neutral.
-            let colour = match body {
-                Body::Sun => SUNLIGHT,
-                _ if map_scale > 0.0 => [1.0; 3],
-                _ => rgb.map(f64::from),
-            };
-            // The map's axes as the body was turned when its light left.
-            let frame = scene.frame;
-            let when = frame.times.tdb - v.sighting.distance() / sky_core::astrometry::C_AU_PER_DAY;
-            let axes = sky_ephem::map_orientation(body, when)
-                .map(|o| [o.x, o.y, o.z].map(|a| (frame.icrs_to_enu * a).to_f32()))
-                .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
-            let through = if scene.toggles.atmosphere {
-                lighting.transmittance_seen(light.radius_km, v.topocentric.z)
-            } else {
-                [1.0; 3]
-            };
-            discs.push((
-                body,
-                BodyInstance {
-                    center: v.topocentric.to_f32(),
-                    radius: v.angular_radius as f32,
-                    toward_sun: v.toward_sun.to_f32(),
-                    kind,
-                    luminance: std::array::from_fn(|c| (colour[c] * per_area * through[c]) as f32),
-                    opacity: opacity as f32,
-                    axis_x: axes[0],
-                    polar: sky_ephem::polar_ratio(body) as f32,
-                    axis_y: axes[1],
-                    rings: if body == Body::Saturn { 1.0 } else { 0.0 },
-                    axis_z: axes[2],
-                    map_scale,
-                },
-            ));
+        if fade <= 0.0 && planet {
+            continue;
         }
+        // A small Sun or Moon disc fades in over its bright point at night.
+        // By day the point is faint (the sky hides points), and an extended
+        // body is seen by its contrast with the sky, so the disc shows fully.
+        let daylight = 1.0 - smoothstep(0.01, 0.044, light.exposure);
+        let opacity = if planet { fade } else { smoothstep(2.0, 8.0, disc_px).max(daylight) };
+        let kind = match body {
+            Body::Sun => 0.0,
+            Body::Moon | Body::Mercury | Body::Mars => 1.0,
+            _ => 2.0,
+        };
+        // Luminance of the lit surface: the body's illuminance (from its
+        // magnitude) spread over the lit part of its disc, then dimmed and
+        // reddened by the air on the way down.
+        let per_area = crate::atmosphere::surface_luminance(v);
+        let map_scale = surfaces.scale(body);
+        // A map brings its own colour; the luminance is then neutral.
+        let colour = match body {
+            Body::Sun => SUNLIGHT,
+            _ if map_scale > 0.0 => [1.0; 3],
+            _ => rgb.map(f64::from),
+        };
+        // The map's axes as the body was turned when its light left.
+        let when = frame.times.tdb - v.sighting.distance() / sky_core::astrometry::C_AU_PER_DAY;
+        let orientation = sky_ephem::map_orientation(body, when);
+        let axes = orientation.map(|o| [o.x, o.y, o.z].map(|a| (frame.icrs_to_enu * a).to_f32())).unwrap_or([
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ]);
+        // Moons between the planet and the Sun, whose shadows may fall on
+        // it: the largest first, in the map's axes, in equatorial radii.
+        let radius_km = sky_ephem::physical::equatorial_radius_km(body);
+        let sunward = (-v.sighting.from_sun).normalize();
+        let mut shadows: Vec<&sky_ephem::MoonView> =
+            scene.moons.iter().filter(|m| m.moon.planet() == body && m.offset_km.dot(sunward) > 0.0).collect();
+        shadows.sort_by(|a, b| b.moon.radius_km().total_cmp(&a.moon.radius_km()));
+        let mut casters = [[0.0f32; 4]; CASTERS];
+        if let Some(o) = orientation {
+            for (slot, m) in casters.iter_mut().zip(shadows) {
+                let at = o.to_body(m.offset_km) * (1.0 / radius_km);
+                *slot = [at.x as f32, at.y as f32, at.z as f32, (m.moon.radius_km() / radius_km) as f32];
+            }
+        }
+        let sun_km = v.sighting.from_sun.length() * sky_core::astrometry::AU_KM;
+        let air = through(v.topocentric);
+        out.discs.push((
+            Some(body),
+            v.sighting.distance(),
+            BodyInstance {
+                center: v.topocentric.to_f32(),
+                radius: v.angular_radius as f32,
+                toward_sun: v.toward_sun.to_f32(),
+                kind,
+                luminance: std::array::from_fn(|c| (colour[c] * per_area * air[c]) as f32),
+                opacity: opacity as f32,
+                axis_x: axes[0],
+                polar: sky_ephem::polar_ratio(body) as f32,
+                axis_y: axes[1],
+                rings: if body == Body::Saturn { 1.0 } else { 0.0 },
+                axis_z: axes[2],
+                map_scale,
+                casters,
+                sun: [if sun_km > 0.0 { (SUN_RADIUS_KM / sun_km) as f32 } else { 0.0 }, 0.0, 0.0, 0.0],
+            },
+        ));
     }
-    (discs, points)
+    for m in scene.moons.iter().filter(|m| scene.shows(m.moon.planet())) {
+        let rgb = m.moon.tint();
+        let disc_px = proj.angle_to_pixels(m.observed, m.angular_radius) / pixel_ratio;
+        let fade = smoothstep(1.5, 4.0, disc_px);
+        if fade < 1.0 {
+            let p = point(m.geometric.normalize(), m.seen_magnitude(), fade, rgb);
+            if m.in_front { out.front.push(p) } else { out.points.push(p) }
+        }
+        if fade <= 0.0 {
+            continue;
+        }
+        // Lit like the Moon: its sunlight (from its magnitude) over its lit
+        // part, less any shadow of its planet.
+        let lit = (1.0 + m.toward_sun.dot(-m.topocentric)) / 2.0;
+        let disc = std::f64::consts::PI * m.angular_radius * m.angular_radius;
+        let per_area = sky_core::scattering::illuminance_of_magnitude(m.magnitude) / (disc * lit.max(0.02)) * m.sunlit;
+        let air = through(m.topocentric);
+        out.discs.push((
+            None,
+            m.geometric.length(),
+            BodyInstance {
+                center: m.topocentric.to_f32(),
+                radius: m.angular_radius as f32,
+                toward_sun: m.toward_sun.to_f32(),
+                kind: 1.0,
+                luminance: std::array::from_fn(|c| (f64::from(rgb[c]) * per_area * air[c]) as f32),
+                opacity: fade as f32,
+                axis_x: [1.0, 0.0, 0.0],
+                polar: 1.0,
+                axis_y: [0.0, 1.0, 0.0],
+                rings: 0.0,
+                axis_z: [0.0, 0.0, 1.0],
+                map_scale: 0.0,
+                casters: [[0.0; 4]; CASTERS],
+                sun: [0.0; 4],
+            },
+        ));
+    }
+    // Farthest first, so nearer discs are drawn over farther ones.
+    out.discs.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out
 }
 
 fn buffer_with<T: Pod>(device: &wgpu::Device, label: &str, items: &[T]) -> wgpu::Buffer {

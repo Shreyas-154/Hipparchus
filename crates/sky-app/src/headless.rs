@@ -44,7 +44,8 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
 
     let frame = view.sky_frame(sky);
     let bodies = view.bodies(sky, &frame);
-    let scene = view.scene(sky, &frame, &bodies);
+    let moons = crate::state::moon_views(sky, &frame, &bodies);
+    let scene = view.scene(sky, &frame, &bodies, &moons);
     let list = renderer.prepare(&scene, size, 1.0);
 
     // Rows in a texture-to-buffer copy must be 256-byte aligned.

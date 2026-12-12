@@ -20,27 +20,29 @@
 // and Moon is the sky's own, scattered by the air in the sky-view table.
 
 struct BodyIn {
-    // Apparent direction in the local frame, before refraction.
-    @location(0) center: vec3<f32>,
-    // Equatorial angular radius, radians.
-    @location(1) radius: f32,
-    // Unit vector from the body toward the Sun (zero for the Sun).
-    @location(2) toward_sun: vec3<f32>,
+    // Apparent direction in the local frame, before refraction; the
+    // equatorial angular radius, radians.
+    @location(0) center: vec4<f32>,
+    // Unit vector from the body toward the Sun (zero for the Sun); kind:
     // 0 the Sun, 1 a rocky surface, 2 a cloudy one.
-    @location(3) kind: f32,
-    // Luminance of the lit surface seen through the air, cd/m².
-    @location(4) luminance: vec3<f32>,
-    // Fades the whole disc in as it grows.
-    @location(5) opacity: f32,
+    @location(1) toward_sun: vec4<f32>,
+    // Luminance of the lit surface seen through the air, cd/m²; opacity,
+    // which fades the whole disc in as it grows.
+    @location(2) luminance: vec4<f32>,
     // The map's axes in the local frame: prime meridian, 90° east, north
     // pole; with the polar radius over the equatorial, 1 for rings, and
     // the map's scale (0 without a map).
-    @location(6) axis_x: vec3<f32>,
-    @location(7) polar: f32,
-    @location(8) axis_y: vec3<f32>,
-    @location(9) rings: f32,
-    @location(10) axis_z: vec3<f32>,
-    @location(11) map_scale: f32,
+    @location(3) axis_x: vec4<f32>,
+    @location(4) axis_y: vec4<f32>,
+    @location(5) axis_z: vec4<f32>,
+    // Moons whose shadows may fall on it: where each is in the map's
+    // axes, in equatorial radii, and its radius (0 for none).
+    @location(6) caster_0: vec4<f32>,
+    @location(7) caster_1: vec4<f32>,
+    @location(8) caster_2: vec4<f32>,
+    @location(9) caster_3: vec4<f32>,
+    // The Sun's angular radius seen from the body, radians.
+    @location(10) sun: vec4<f32>,
 };
 
 struct BodyOut {
@@ -53,6 +55,11 @@ struct BodyOut {
     @location(4) @interpolate(flat) axis_x: vec4<f32>,
     @location(5) @interpolate(flat) axis_y: vec4<f32>,
     @location(6) @interpolate(flat) axis_z: vec4<f32>,
+    @location(7) @interpolate(flat) caster_0: vec4<f32>,
+    @location(8) @interpolate(flat) caster_1: vec4<f32>,
+    @location(9) @interpolate(flat) caster_2: vec4<f32>,
+    @location(10) @interpolate(flat) caster_3: vec4<f32>,
+    @location(11) @interpolate(flat) sun_radius: f32,
 };
 
 @group(2) @binding(0) var surface_map: texture_2d<f32>;
@@ -77,23 +84,28 @@ const TAU: f32 = 6.28318531;
 fn vs_body(@builtin(vertex_index) vi: u32, b: BodyIn) -> BodyOut {
     var out: BodyOut;
     out.pos = CULLED;
-    out.center = b.center;
-    out.toward_sun = b.toward_sun;
-    out.luminance = b.luminance;
-    out.params = vec4<f32>(b.radius, b.kind, 1.0, b.opacity);
-    out.axis_x = vec4<f32>(b.axis_x, b.polar);
-    out.axis_y = vec4<f32>(b.axis_y, b.rings);
-    out.axis_z = vec4<f32>(b.axis_z, b.map_scale);
+    out.center = b.center.xyz;
+    out.toward_sun = b.toward_sun.xyz;
+    out.luminance = b.luminance.xyz;
+    out.params = vec4<f32>(b.center.w, b.toward_sun.w, 1.0, b.luminance.w);
+    out.axis_x = b.axis_x;
+    out.axis_y = b.axis_y;
+    out.axis_z = b.axis_z;
+    out.caster_0 = b.caster_0;
+    out.caster_1 = b.caster_1;
+    out.caster_2 = b.caster_2;
+    out.caster_3 = b.caster_3;
+    out.sun_radius = b.sun.x;
 
-    let v = enu_to_view(refract(b.center));
+    let v = enu_to_view(refract(b.center.xyz));
     let ndc = project(v);
     if ndc.z == 0.0 {
         return out;
     }
     // Stereographic scale at this point, pixels per radian.
     let px_per_rad = frame.proj.x * frame.viewport.y / (1.0 - v.z);
-    let reach = select(DISC_REACH, RING_REACH, b.rings > 0.0);
-    let half_px = max(b.radius * px_per_rad * reach, 2.0 * frame.proj.w);
+    let reach = select(DISC_REACH, RING_REACH, b.axis_y.w > 0.0);
+    let half_px = max(b.center.w * px_per_rad * reach, 2.0 * frame.proj.w);
     let margin = half_px * 2.0 * frame.viewport.zw;
     if any(abs(ndc.xy) > vec2<f32>(1.0) + margin) {
         return out;
@@ -121,6 +133,24 @@ fn globe_blocks(p: vec3<f32>, dir: vec3<f32>, polar: f32) -> f32 {
     let disc = b * b - a * c;
     // In front of the line's start, and the line passes inside the globe.
     return select(0.0, smoothstep(0.0, 0.002, disc / a), b < 0.0 && c > 0.0);
+}
+
+// How much sunlight a moon at `m` (xyz, its radius in w; body axes,
+// equatorial radii) leaves at the globe's point `p`: its umbra, the soft
+// penumbra around it, or, when it is too far for an umbra, the
+// ring-shaped antumbra. `sun` is the Sun's direction, `spread` its
+// angular radius.
+fn moon_shadow(m: vec4<f32>, p: vec3<f32>, sun: vec3<f32>, spread: f32) -> f32 {
+    let q = m.xyz - p;
+    let t = dot(q, sun);
+    if m.w <= 0.0 || t <= 0.0 {
+        return 1.0;
+    }
+    let d = length(q - sun * t);
+    let half = t * spread;
+    // The fraction of the Sun hidden at the shadow's centre.
+    let depth = min(1.0, (m.w * m.w) / max(half * half, 1e-12));
+    return 1.0 - depth * (1.0 - smoothstep(abs(m.w - half), m.w + half, d));
 }
 
 // The ring profile at `r` equatorial radii: particle albedo times colour,
@@ -211,6 +241,10 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         if has_rings && t_shadow > 0.0 {
             shade *= exp(-ring_over_globe.a / max(abs(sun_b.z), 1e-3));
         }
+        // The shadows of its moons.
+        let spread = in.sun_radius;
+        shade *= moon_shadow(in.caster_0, p_body, sun_b, spread) * moon_shadow(in.caster_1, p_body, sun_b, spread)
+            * moon_shadow(in.caster_2, p_body, sun_b, spread) * moon_shadow(in.caster_3, p_body, sun_b, spread);
         shade = max(shade, NIGHT_SIDE);
     }
     let globe = in.luminance * shade * albedo;

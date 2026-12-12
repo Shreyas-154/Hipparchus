@@ -238,7 +238,8 @@ impl App {
         let frame = self.view.sky_frame(&self.sky);
         let bodies = self.view.bodies(&self.sky, &frame);
         let radius = PICK_RADIUS * self.scale();
-        let picked = pick(&self.view.scene(&self.sky, &frame, &bodies), self.size(), at, radius);
+        let moons = crate::state::moon_views(&self.sky, &frame, &bodies);
+        let picked = pick(&self.view.scene(&self.sky, &frame, &bodies, &moons), self.size(), at, radius);
         self.view.selected = picked;
         self.view.take_view();
         self.last_title = long_ago();
@@ -576,7 +577,8 @@ impl App {
             }
         };
         if let Some(texture) = texture {
-            let list = g.renderer.prepare(&self.view.scene(&self.sky, &frame, &bodies), size, scale);
+            let moons = crate::state::moon_views(&self.sky, &frame, &bodies);
+            let list = g.renderer.prepare(&self.view.scene(&self.sky, &frame, &bodies, &moons), size, scale);
             let target = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
             let ui_view = texture
                 .texture
