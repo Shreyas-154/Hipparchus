@@ -40,8 +40,8 @@ usage: hipparchus [options]
                         Nebula') or a constellation (name or abbreviation)
   --search <text>       start with this text in the search box
   --show <list>         comma-separated: ground, figures, boundaries,
-                        deepsky, milkyway, altaz, eq, refraction,
-                        atmosphere; prefix
+                        deepsky, milkyway, photos, altaz, eq,
+                        refraction, atmosphere; prefix
                         an item with no- to turn it off
   --open <tab>          start with settings open at a tab: sky, profile
                         or app (settings means sky)
@@ -176,6 +176,7 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
             "atmosphere" | "daylight" => d.atmosphere = *on,
             "deepsky" | "deep-sky" => d.deep_sky = *on,
             "milkyway" | "milky-way" => d.milky_way = *on,
+            "photos" => d.deep_sky_photos = *on,
             other => bail!("--show: unknown item '{other}'"),
         }
     }

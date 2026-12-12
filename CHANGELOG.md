@@ -12,6 +12,25 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Photographs of thirty of the finest galaxies, clusters and nebulae, from
+  the image archives of ESO, NSF NOIRLab and ESA/Hubble (CC BY 4.0): M42,
+  M8, M16, M17, M20, the Carina Nebula, M31, M33, M51, M83, M104, NGC 253,
+  Omega Centauri, 47 Tucanae, M27, M57, the Helix, the Rosette, the
+  Tarantula, the Pleiades, the North America Nebula, M1, Centaurus A, M81,
+  M82, M101, NGC 1300, NGC 4565, NGC 891 and the Butterfly Nebula. Each is
+  laid on the sky through the same path as the stars, placed by its own
+  sky-position metadata and then fitted to Gaia DR3's stars, so the
+  photo's stars sit under the catalogue's to a fraction of a pixel. Its
+  light is the object's own: unstretched, scaled to the object's surface
+  brightness from OpenNGC, dimmed by the air, and added to the sky's light
+  before the exposure, so twilight, moonlight and light pollution hide it
+  as at the eyepiece; where two overlap the brighter shows. A photo fades
+  in as its object grows on screen, and the object's chart symbol steps
+  back. The nameplate credits the photo. The setting "Photos of nebulae
+  and galaxies", the P key and `--show photos` turn them off;
+  `skydata.py photos` builds them alone. The pipeline reads each image's
+  credit and licence from the file and refuses anything not CC BY 4.0 or
+  built on the Digitized Sky Survey.
 - The Milky Way, from NASA's *Deep Star Maps 2020* (made from Gaia DR2,
   Tycho-2 and Hipparcos-2) without the stars Hipparchus draws itself: its
   star clouds, the Great Rift and the other dark lanes, and the Magellanic

@@ -11,6 +11,7 @@
 mod constellations;
 mod deepsky;
 mod maps;
+mod photos;
 mod search;
 
 pub use constellations::{
@@ -19,6 +20,7 @@ pub use constellations::{
 };
 pub use deepsky::{DEEPSKY_FILE, DeepSky, DeepSkyKind, Symbol, parse_deepsky};
 pub use maps::{MAPPED, MAPS_DIR, MILKY_WAY_FILE, SurfaceMap, SurfaceMaps, load_maps, load_milky_way, parse_map};
+pub use photos::{PHOTOS_DIR, PHOTOS_FILE, Photo, load_photos, parse_photos};
 pub use search::{Found, Hit, Match, SearchIndex};
 use sky_core::constellations::Boundaries;
 use sky_core::earth::ARCSEC;
@@ -478,6 +480,30 @@ mod tests {
         }
         if !data.deep_sky.is_empty() && !data.constellations.is_empty() {
             check_search(&data);
+        }
+        if dir.join(PHOTOS_FILE).exists() {
+            check_photos(&data, &dir);
+        }
+    }
+
+    /// Every photo loads, shows an object in the catalogue, and has that
+    /// object in its frame; each names its credit and licence.
+    fn check_photos(data: &SkyData, dir: &Path) {
+        let started = std::time::Instant::now();
+        let (photos, warnings) = load_photos(dir);
+        eprintln!("photos: {} loaded in {:?}", photos.len(), started.elapsed());
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(photos.len() >= 25, "{} photos", photos.len());
+        for p in &photos {
+            let object = data.deep_sky.iter().find(|d| d.id == p.object);
+            let object = object.unwrap_or_else(|| panic!("{}: {} is not in the catalogue", p.image, p.object));
+            let [x, y] = p.pixel_of(Vec3::from_f32(object.dir)).unwrap();
+            let (w, h) = (f64::from(p.map.width), f64::from(p.map.height));
+            assert!((0.0..w).contains(&x) && (0.0..h).contains(&y), "{}: {} is not in its frame", p.image, p.object);
+            assert_eq!(p.map.rgba.len(), (p.map.width * p.map.height * 4) as usize);
+            assert_eq!(p.licence, "CC BY 4.0", "{}", p.image);
+            assert!(!p.credit.is_empty() && p.page.starts_with("https://"), "{}", p.image);
+            assert!(p.radius() < 3f64.to_radians(), "{}: frame too wide", p.image);
         }
     }
 

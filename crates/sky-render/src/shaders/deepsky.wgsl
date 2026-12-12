@@ -6,7 +6,8 @@
 // symbol is drawn at the object's true size, turned to its position angle
 // (north when unknown), with a few pixels' floor so small ones stay
 // visible. It fades with the same limit as the stars, so the sky behind
-// hides the faint ones and daylight hides them all.
+// hides the faint ones and daylight hides them all, and it steps back as
+// the object's photo, if it has one, fades in.
 
 struct DeepSkyIn {
     @location(0) dir: vec3<f32>,
@@ -15,6 +16,7 @@ struct DeepSkyIn {
     // Semi-major and semi-minor axes (radians), position angle (radians,
     // north through east).
     @location(2) shape: vec3<f32>,
+    // The symbol, with HAS_PHOTO set for an object with a photo.
     @location(3) symbol: u32,
 };
 
@@ -34,6 +36,14 @@ const SYMBOL_OPEN_CLUSTER: u32 = 1u;
 const SYMBOL_GLOBULAR: u32 = 2u;
 const SYMBOL_NEBULA: u32 = 3u;
 const SYMBOL_PLANETARY: u32 = 4u;
+// Mirrors renderer::HAS_PHOTO.
+const HAS_PHOTO: u32 = 256u;
+// The photo fades in as the object's semi-major axis grows over these
+// logical pixels. Mirrors photos::FADE_FROM_PX and FADE_TO_PX.
+const PHOTO_FADE_FROM: f32 = 4.0;
+const PHOTO_FADE_TO: f32 = 16.0;
+// What is left of a symbol over its photo.
+const OVER_PHOTO: f32 = 0.25;
 
 // Smallest drawn radius, logical pixels.
 const MIN_RADIUS: f32 = 4.5;
@@ -56,7 +66,7 @@ fn vs_deepsky(@builtin(vertex_index) vi: u32, d: DeepSkyIn) -> DeepSkyOut {
     out.pos = CULLED;
     out.local = vec2<f32>(0.0);
     out.size = vec4<f32>(0.0);
-    out.symbol = d.symbol;
+    out.symbol = d.symbol & 255u;
     if !has_flag(FLAG_DEEPSKY) {
         return out;
     }
@@ -100,10 +110,11 @@ fn vs_deepsky(@builtin(vertex_index) vi: u32, d: DeepSkyIn) -> DeepSkyOut {
     let floor_px = MIN_RADIUS * pr;
     let a = max(semi_major, floor_px);
     var ratio = 1.0;
-    if d.symbol == SYMBOL_GALAXY {
+    let symbol = d.symbol & 255u;
+    if symbol == SYMBOL_GALAXY {
         // Galaxies keep their shape; one of unknown shape is drawn 2:1.
         ratio = select(0.5, clamp(d.shape.y / d.shape.x, 0.1, 1.0), d.shape.x > 0.0);
-    } else if d.symbol == SYMBOL_NEBULA && d.shape.x > 0.0 {
+    } else if symbol == SYMBOL_NEBULA && d.shape.x > 0.0 {
         // Nebulae are drawn as rectangles of their size.
         ratio = clamp(d.shape.y / d.shape.x, 0.2, 1.0);
     }
@@ -121,7 +132,11 @@ fn vs_deepsky(@builtin(vertex_index) vi: u32, d: DeepSkyIn) -> DeepSkyOut {
     let offset = along * local.x + across * local.y;
     out.pos = vec4<f32>(ndc.xy + offset / half_viewport, 0.0, 1.0);
     out.local = local;
-    out.size = vec4<f32>(a, b, w, clamp(t / 0.75, 0.0, 1.0) * 0.9);
+    var shown = 1.0;
+    if (d.symbol & HAS_PHOTO) != 0u && has_flag(FLAG_PHOTOS) {
+        shown = mix(1.0, OVER_PHOTO, smoothstep(PHOTO_FADE_FROM * pr, PHOTO_FADE_TO * pr, semi_major));
+    }
+    out.size = vec4<f32>(a, b, w, clamp(t / 0.75, 0.0, 1.0) * 0.9 * shown);
     return out;
 }
 

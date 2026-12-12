@@ -8,6 +8,7 @@
 
 use crate::atmosphere::{SkyGpu, SkyLighting};
 use crate::labels::{GlyphInstance, LabelSet};
+use crate::photos::{PhotoInstance, Photos};
 use crate::scene::{FrameUniforms, Scene, SkyLight, build_uniforms};
 use crate::surfaces::Surfaces;
 use bytemuck::{Pod, Zeroable};
@@ -56,8 +57,12 @@ struct DeepSkyInstance {
     symbol: u32,
 }
 
+/// Set in `DeepSkyInstance::symbol` for an object with a photo. Mirrors
+/// HAS_PHOTO in deepsky.wgsl.
+const HAS_PHOTO: u32 = 256;
+
 impl DeepSkyInstance {
-    fn new(d: &sky_catalog::DeepSky) -> Self {
+    fn new(d: &sky_catalog::DeepSky, has_photo: bool) -> Self {
         let symbol = match d.kind.symbol() {
             Symbol::Galaxy => 0,
             Symbol::OpenCluster => 1,
@@ -71,7 +76,7 @@ impl DeepSkyInstance {
             dir: d.dir,
             mag: d.visual(),
             shape: [semi(d.major), semi(d.minor), d.pa.unwrap_or(0.0).to_radians()],
-            symbol,
+            symbol: symbol | if has_photo { HAS_PHOTO } else { 0 },
         }
     }
 }
@@ -116,6 +121,8 @@ pub struct DrawList {
     stars: bool,
     /// Draw the deep-sky objects at all.
     deep_sky: bool,
+    /// The photos in view: which, and where and how brightly.
+    photos: Vec<(usize, PhotoInstance)>,
     glyphs: Vec<GlyphInstance>,
     /// Farthest first, so a nearer body covers a farther one.
     discs: Vec<BodyInstance>,
@@ -163,11 +170,13 @@ struct Labels {
 }
 
 /// The pictures the renderer draws with, each optional: the surfaces of the
-/// Moon and planets, and the glow of the Milky Way.
+/// Moon and planets, the glow of the Milky Way, and photos of deep-sky
+/// objects.
 #[derive(Clone, Copy, Default)]
 pub struct Imagery<'a> {
     pub maps: Option<&'a SurfaceMaps>,
     pub milky_way: Option<&'a sky_catalog::SurfaceMap>,
+    pub photos: &'a [sky_catalog::Photo],
 }
 
 pub struct Renderer {
@@ -181,6 +190,8 @@ pub struct Renderer {
     deepsky_pipeline: wgpu::RenderPipeline,
     deepsky: wgpu::Buffer,
     deepsky_count: u32,
+    photos_pipeline: wgpu::RenderPipeline,
+    photos: Photos,
     figures_pipeline: wgpu::RenderPipeline,
     bodies_pipeline: wgpu::RenderPipeline,
     /// The maps of the Moon and planets, and Saturn's rings.
@@ -252,6 +263,7 @@ impl Renderer {
         let stars_sh = with_sky("stars.wgsl", include_str!("shaders/stars.wgsl"));
         let bodies_sh = with_sky("bodies.wgsl", include_str!("shaders/bodies.wgsl"));
         let deepsky_sh = with_sky("deepsky.wgsl", include_str!("shaders/deepsky.wgsl"));
+        let photos_sh = with_sky("photos.wgsl", include_str!("shaders/photos.wgsl"));
         let figures_sh = shader(device, "figures.wgsl", &[include_str!("shaders/figures.wgsl")]);
 
         let additive = wgpu::BlendState {
@@ -262,6 +274,14 @@ impl Renderer {
             },
             alpha: wgpu::BlendComponent::OVER,
         };
+        // Photos keep the brighter of themselves and what is already drawn,
+        // so where two overlap neither adds to the other.
+        let brighter = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Max,
+        };
+        let brighter = wgpu::BlendState { color: brighter, alpha: brighter };
         let empty = SurfaceMaps::new();
         let surfaces = Surfaces::new(device, queue, imagery.maps.unwrap_or(&empty));
         // The discs add group 2: each body's map and the ring profile.
@@ -323,6 +343,9 @@ impl Renderer {
         ];
         let deepsky_attrs = wgpu::vertex_attr_array![
             0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Uint32
+        ];
+        let photo_attrs = wgpu::vertex_attr_array![
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
         ];
         let tri_list = wgpu::PrimitiveTopology::TriangleList;
 
@@ -389,6 +412,29 @@ impl Renderer {
             })],
             wgpu::PrimitiveTopology::TriangleStrip,
             Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        );
+        // Group 2 for photos: the photo's texture and sampler.
+        let photos = Photos::new(device, queue, imagery.photos, |p| {
+            data.deep_sky.iter().find(|d| d.id == p.object).map(crate::scene::deep_sky_semi_major)
+        });
+        let photos_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("photos"),
+            bind_group_layouts: &[Some(&layout), Some(&sky_gpu.layout), Some(&photos.layout)],
+            immediate_size: 0,
+        });
+        let photos_pipeline = make_with(
+            &photos_layout,
+            "photos",
+            &photos_sh,
+            "vs_photo",
+            "fs_photo",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<PhotoInstance>() as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &photo_attrs,
+            })],
+            tri_list,
+            Some(brighter),
         );
         let dynamic = |label: &str, size: usize| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -458,7 +504,9 @@ impl Renderer {
 
         let stars = buffer_with(device, "stars", &star_data);
         let segments = buffer_with(device, "constellation figures and boundaries", &segment_data);
-        let deepsky_data: Vec<DeepSkyInstance> = data.deep_sky.iter().map(DeepSkyInstance::new).collect();
+        let with_photo: std::collections::HashSet<&str> = imagery.photos.iter().map(|p| p.object.as_str()).collect();
+        let deepsky_data: Vec<DeepSkyInstance> =
+            data.deep_sky.iter().map(|d| DeepSkyInstance::new(d, with_photo.contains(d.id.as_str()))).collect();
         // A buffer may not be empty: one invisible object stands in.
         let deepsky = if deepsky_data.is_empty() {
             buffer_with(device, "deep sky", &[DeepSkyInstance::zeroed()])
@@ -482,6 +530,8 @@ impl Renderer {
             deepsky_pipeline,
             deepsky,
             deepsky_count: deepsky_data.len() as u32,
+            photos_pipeline,
+            photos,
             figures_pipeline,
             bodies_pipeline,
             surfaces,
@@ -624,6 +674,7 @@ impl Renderer {
             uniforms: build_uniforms(scene, size, pixel_ratio, &light),
             stars: scene.toggles.stars,
             deep_sky: scene.toggles.deep_sky,
+            photos: self.photos.visible(scene, size, pixel_ratio),
             glyphs,
             discs,
             disc_bodies,
@@ -657,6 +708,10 @@ impl Renderer {
         if !discs.is_empty() {
             queue.write_buffer(&self.body_discs, 0, bytemuck::cast_slice(discs));
         }
+        let photos: Vec<PhotoInstance> = list.photos.iter().map(|(_, p)| *p).collect();
+        if !photos.is_empty() {
+            queue.write_buffer(&self.photos.instances, 0, bytemuck::cast_slice(&photos));
+        }
         // The sky-view table first: the main pass reads it.
         self.sky.draw(encoder, &self.bind_group);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -677,6 +732,16 @@ impl Renderer {
 
         pass.set_pipeline(&self.background);
         pass.draw(0..3, 0..1);
+
+        // Photos lie on the sky, under everything else.
+        if !photos.is_empty() {
+            pass.set_pipeline(&self.photos_pipeline);
+            pass.set_vertex_buffer(0, self.photos.instances.slice(..));
+            for (k, (i, _)) in list.photos.iter().enumerate() {
+                pass.set_bind_group(2, self.photos.group(*i), &[]);
+                pass.draw(0..crate::photos::VERTICES, k as u32..k as u32 + 1);
+            }
+        }
 
         if self.segment_count > 0 {
             pass.set_pipeline(&self.figures_pipeline);

@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -38,6 +39,7 @@ import deepsky
 import maps
 import milkyway
 import moons
+import photos
 
 REPO = Path(__file__).resolve().parents[2]
 RAW_DIR = Path(os.environ.get("HIPPARCHUS_RAW_DIR", REPO / "raw"))
@@ -67,6 +69,7 @@ CORNERS_SOURCE = ("VI/49/bound_18", 1565, "constellations/corners.tsv",
 DESIGNATIONS_SOURCE = ("IV/27A/catalog", 3690, "designations/catalog.tsv",
                        "Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index")
 FIGURES_SOURCE = REPO / "data" / "constellations.tsv"
+PHOTOS_LIST = REPO / "data" / "deepsky_photos.tsv"
 
 NAMES_URL = "https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt"
 
@@ -393,6 +396,46 @@ def build_milky_way() -> dict | None:
             "reference_mag_arcsec2": milkyway.REFERENCE_MAG_ARCSEC2, "sha256": hashlib.sha256(data).hexdigest()}
 
 
+def fetch_photos() -> None:
+    """Photographs of nebulae, galaxies and clusters from the ESO, NOIRLab and
+    ESA/Hubble archives (optional: without them each object is a chart
+    symbol). Each is refused unless its own metadata says CC BY 4.0. With
+    each, the brightest Gaia DR3 stars over it, to check where it lies."""
+    folder = RAW_DIR / "photos"
+    for entry in photos.read_list(PHOTOS_LIST):
+        dest = folder / f"{entry.image}.jpg"
+        if dest.exists():
+            data = dest.read_bytes()
+        else:
+            log(f"photos: downloading {entry.image} ({entry.object})")
+            data, url = photos.fetch(entry, USER_AGENT)
+        avm = photos.xmp_avm(data)
+        why = photos.admissible(avm)
+        if why:
+            raise SystemExit(f"photos: {entry.image} cannot be used: {why}")
+        if not dest.exists():
+            write_atomic(dest, data)
+            write_source_note(dest, url, data, page=entry.page, credit=avm.credit, licence=avm.terms,
+                              title=avm.title)
+        stars = folder / f"{entry.image}.gaia.tsv"
+        query, errors = photos.gaia_query(avm), []
+        if stars.exists() or query is None:
+            continue
+        for mirror in VIZIER_MIRRORS:
+            try:
+                text = http_get(mirror + query, timeout=300).decode("utf-8")
+                photos.parse_gaia(text)
+            except (OSError, ValueError, http.client.HTTPException) as e:
+                errors.append(f"{mirror}: {e}")
+                continue
+            write_atomic(stars, text.encode("utf-8"))
+            write_source_note(stars, mirror + query, text.encode("utf-8"), catalogue="Gaia DR3 (I/355/gaiadr3)",
+                              citation="Gaia Collaboration, Vallenari et al. 2023, A&A 674, A1")
+            break
+        else:
+            log(f"photos: {entry.image}: no Gaia stars ({'; '.join(errors)}); it will be checked against Hipparcos")
+
+
 def fetch_moons() -> None:
     """The major moons of Jupiter, Saturn, Uranus and Neptune, read in part
     from JPL's satellite ephemerides and fitted again (optional: the app
@@ -424,6 +467,7 @@ def cmd_fetch(_args) -> None:
     fetch_maps()
     fetch_milky_way()
     fetch_moons()
+    fetch_photos()
 
 
 # ============================================================================
@@ -827,6 +871,18 @@ def build_moons() -> dict | None:
             "sha256": hashlib.sha256(data).hexdigest()}
 
 
+def build_photos() -> dict | None:
+    if not have_imaging():
+        log("photos: Pillow and numpy are not installed; skipping")
+        return None
+    deepsky_tsv, stars_bin = DATA_DIR / "deepsky.tsv", DATA_DIR / "stars.bin"
+    if not deepsky_tsv.exists() or not stars_bin.exists():
+        raise SystemExit("photos: build the stars and the deep-sky catalogue first (`skydata.py build`)")
+    return photos.build(photos.read_list(PHOTOS_LIST), RAW_DIR / "photos", DATA_DIR,
+                        photos.bright_stars(stars_bin), photos.objects(deepsky_tsv), log, write_atomic,
+                        maps.png_bytes)
+
+
 def cmd_build(_args) -> None:
     stars, star_info = build_stars()
     known = {s.hip for s in stars}
@@ -842,6 +898,7 @@ def cmd_build(_args) -> None:
         "maps": build_maps(),
         "milky_way": build_milky_way(),
         "moons": build_moons(),
+        "photos": build_photos(),
     }
     write_atomic(DATA_DIR / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
     log(f"manifest -> {DATA_DIR / 'manifest.json'}")
@@ -857,6 +914,7 @@ def main(argv=None) -> None:
     sub.add_parser("maps", help="fetch and build only the surface maps of the Moon and planets")
     sub.add_parser("moons", help="fetch and build only the moons of the planets")
     sub.add_parser("milkyway", help="fetch and build only the Milky Way's glow")
+    sub.add_parser("photos", help="fetch and build only the photographs of deep-sky objects")
     args = ap.parse_args(argv)
     log(f"raw folder:  {RAW_DIR}\ndata folder: {DATA_DIR}")
     if args.cmd in ("fetch", "all"):
@@ -874,6 +932,9 @@ def main(argv=None) -> None:
     if args.cmd == "moons":
         fetch_moons()
         build_moons()
+    if args.cmd == "photos":
+        fetch_photos()
+        build_photos()
 
 
 if __name__ == "__main__":

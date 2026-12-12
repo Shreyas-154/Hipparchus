@@ -217,6 +217,45 @@ ascension 180° at the left through 0° in the middle to 180° at the right
 (right ascension increases to the left). It has the maps' checks. Without
 it the night sky has no Milky Way.
 
+## photos.tsv and photos/
+
+Photographs of galaxies, clusters and nebulae, from the image archives of
+ESO, NSF NOIRLab and ESA/Hubble (CC BY 4.0), listed in
+`data/deepsky_photos.tsv` and built by `tools/pipeline/photos.py`. Each is
+an 8-bit sRGB PNG in `photos/`, named by the archive's id for it
+(`eso0926a.png`), at most 1024 pixels on its longer side, in linear light
+before encoding, with its sky background taken off and its brightest 0.2%
+at 0.95.
+
+`photos.tsv` has one row per photo, tab-separated, after `#` comments and a
+header:
+
+| Column | Meaning |
+|---|---|
+| image | the archive's id; the PNG is `photos/<image>.png` (lower-case letters, digits and hyphens only) |
+| object | the object it shows, as `deepsky.tsv` names it |
+| width, height | the PNG's size, pixels |
+| ra, dec | the tangent point of its gnomonic projection, ICRS degrees |
+| cx, cy | where the tangent point is in the image, pixels from its top-left corner |
+| m00 m01 m10 m11 | degrees on the tangent plane (east, north) per pixel (right, down): a pixel at (x, y) lies at east = m00 (x − cx) + m01 (y − cy), north = m10 (x − cx) + m11 (y − cy) |
+| surface | the mean surface brightness to show the object at, V magnitudes per square arcsecond, over the part of its catalogue ellipse in the frame |
+| stretch | the power each pixel's linear luminance (0 to 1) is taken to, undoing the stretch the photo was published with |
+| mean | the mean of that over the same part of the ellipse |
+| credit, licence, page | the archive's credit, read from the image file; its licence; the archive's page for it |
+
+Where a photo lies comes from the Astronomy Visualization Metadata in the
+archive's file, under the FITS conventions (pixel (1, 1) the centre of the
+bottom-left pixel; the rotation is CROTA2), then fitted to the brightest
+Gaia DR3 stars over the frame (Hipparcos stars for frames wider than 1.4°)
+by at most a small turn, scale and shift; the stars must then land within
+1.5 pixels of the photo's own, the median over up to 20. The surface
+brightness is the object's magnitude (the brighter of V and B, where V is
+the fainter) spread over the part of its ellipse in the frame, taking all
+of its light to be there; an open cluster's photo, whose stars Hipparchus
+draws itself, is shown at 22 magnitudes per square arcsecond. The app
+reads every row it can use and skips the rest with a warning; without the
+file each object is a chart symbol.
+
 ## maps/
 
 Surface maps of the Moon and planets, one PNG each (`moon.png`,

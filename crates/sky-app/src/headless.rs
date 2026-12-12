@@ -30,7 +30,7 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
         &queue,
         FORMAT,
         &sky.data,
-        sky_render::Imagery { maps: Some(&sky.maps), milky_way: sky.milky_way.as_ref() },
+        sky_render::Imagery { maps: Some(&sky.maps), milky_way: sky.milky_way.as_ref(), photos: &sky.photos },
         1.0,
         sky_ui::fonts::ARCHIVO_80,
     );

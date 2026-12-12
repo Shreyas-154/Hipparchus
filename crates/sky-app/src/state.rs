@@ -40,6 +40,8 @@ pub struct Sky {
     pub maps: SurfaceMaps,
     /// The glow of the Milky Way, if the sky data holds it.
     pub milky_way: Option<sky_catalog::SurfaceMap>,
+    /// Photographs of deep-sky objects, if the sky data holds them.
+    pub photos: Vec<sky_catalog::Photo>,
     /// Each constellation's figure: the middle of its stars (ICRS) and
     /// how far its farthest star is from there, radians. None for a
     /// constellation without a figure.
@@ -62,6 +64,8 @@ impl Sky {
         data.warnings.extend(problems);
         let (milky_way, problem) = sky_catalog::load_milky_way(dir);
         data.warnings.extend(problem);
+        let (photos, problems) = sky_catalog::load_photos(dir);
+        data.warnings.extend(problems);
         let path = dir.join(MOONS_FILE);
         let moons = match MoonEphemeris::load(&path) {
             Ok(m) => Some(m),
@@ -79,6 +83,7 @@ impl Sky {
         let mut sky = Self::new(data, ephemeris);
         sky.maps = maps;
         sky.milky_way = milky_way;
+        sky.photos = photos;
         sky.moons = moons;
         Ok(sky)
     }
@@ -86,7 +91,16 @@ impl Sky {
     pub fn new(data: SkyData, ephemeris: Option<Spk>) -> Self {
         let index = SearchIndex::new(&data);
         let figures = figures(&data);
-        Self { data, ephemeris, moons: None, index, maps: SurfaceMaps::new(), milky_way: None, figures }
+        Self {
+            data,
+            ephemeris,
+            moons: None,
+            index,
+            maps: SurfaceMaps::new(),
+            milky_way: None,
+            photos: Vec::new(),
+            figures,
+        }
     }
 
     pub fn ephemeris(&self) -> Option<&dyn Ephemeris> {
@@ -388,6 +402,7 @@ impl ViewState {
             stars: d.stars,
             deep_sky: d.deep_sky,
             milky_way: d.milky_way,
+            photos: d.deep_sky_photos,
             deep_sky_names: d.deep_sky_names,
             planets: d.planets,
             sun_and_moon: d.sun_and_moon,
@@ -832,6 +847,7 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
     if let Some(Selection::Moon(m)) = view.selected {
         return moon_nameplate(view, sky, frame, bodies, m);
     }
+    let mut credit = String::new();
     let (title, subtitle, readouts, note) = match view.selected? {
         Selection::Star(i) => {
             let star = data.catalog.stars.get(i)?;
@@ -918,10 +934,15 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
             }
             let magnitude = d.magnitude().map(|_| f64::from(d.visual()));
             let note = visibility(observed, magnitude, true, sun_alt, limit);
+            if view.settings.display.deep_sky_photos
+                && let Some(photo) = sky.photos.iter().find(|p| p.object == d.id)
+            {
+                credit = format!("Photo: {} ({})", photo.credit, photo.licence);
+            }
             (title.clone(), line(&deep_sky_names(d, &title), &deep_sky_kind(d, data, !beginner), &[]), readouts, note)
         }
     };
-    Some(Nameplate { title, subtitle, readouts, note, tracking: view.tracking })
+    Some(Nameplate { title, subtitle, readouts, note, credit, tracking: view.tracking })
 }
 
 /// What a moon is doing with its planet, as observers say it: crossing in
@@ -1006,6 +1027,7 @@ pub fn moon_nameplate(
         subtitle: line(&[], &format!("moon of {}", planet.body().name()), &[]),
         readouts,
         note,
+        credit: String::new(),
         tracking: view.tracking,
     })
 }
@@ -1502,6 +1524,24 @@ mod tests {
         sky.moons = None;
         let bodies = view.bodies(&sky, &frame);
         assert!(moon_views(&sky, &frame, &bodies).is_empty() && nameplate(&view, &sky, &frame, &bodies).is_none());
+    }
+
+    #[test]
+    fn a_photo_is_credited_while_it_is_shown() {
+        let (mut sky, frame) = small_sky();
+        let tsv = "image\tobject\twidth\theight\tra\tdec\tcx\tcy\tm00\tm01\tm10\tm11\tsurface\tstretch\tmean\t\
+                   credit\tlicence\tpage\n\
+                   noao0001a\tNGC 224\t1024\t1024\t10.685\t41.269\t512\t512\t-0.003\t0\t0\t-0.003\t22.24\t2\t\
+                   0.01\tNOIRLab/NSF/AURA\tCC BY 4.0\thttps://noirlab.edu/public/images/noao0001a/\n";
+        let (photos, warnings) = sky_catalog::parse_photos(tsv).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        sky.photos = photos;
+        let mut view = ViewState::new(Settings::default());
+        view.selected = Some(Selection::DeepSky(0));
+        let plate = nameplate(&view, &sky, &frame, &[]).unwrap();
+        assert_eq!(plate.credit, "Photo: NOIRLab/NSF/AURA (CC BY 4.0)");
+        view.settings.display.deep_sky_photos = false;
+        assert!(nameplate(&view, &sky, &frame, &[]).unwrap().credit.is_empty());
     }
 
     #[test]

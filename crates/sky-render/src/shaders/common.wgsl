@@ -52,6 +52,7 @@ const FLAG_FIGURES: u32 = 8u;
 const FLAG_SELECTION: u32 = 16u;
 const FLAG_BOUNDARIES: u32 = 32u;
 const FLAG_DEEPSKY: u32 = 64u;
+const FLAG_PHOTOS: u32 = 128u;
 
 // A position that every rasteriser discards (z outside [0, 1]).
 const CULLED: vec4<f32> = vec4<f32>(0.0, 0.0, 2.0, 1.0);

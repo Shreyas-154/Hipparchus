@@ -179,7 +179,11 @@ impl App {
             &queue,
             config.format,
             &self.sky.data,
-            sky_render::Imagery { maps: Some(&self.sky.maps), milky_way: self.sky.milky_way.as_ref() },
+            sky_render::Imagery {
+                maps: Some(&self.sky.maps),
+                milky_way: self.sky.milky_way.as_ref(),
+                photos: &self.sky.photos,
+            },
             window.scale_factor(),
             sky_ui::fonts::ARCHIVO_80,
         );
@@ -347,6 +351,7 @@ impl App {
             KeyCode::KeyA if !ev.repeat => d.altaz_grid = !d.altaz_grid,
             KeyCode::KeyE if !ev.repeat => d.equatorial_grid = !d.equatorial_grid,
             KeyCode::KeyW if !ev.repeat => d.milky_way = !d.milky_way,
+            KeyCode::KeyP if !ev.repeat => d.deep_sky_photos = !d.deep_sky_photos,
             KeyCode::KeyD if !ev.repeat => {
                 d.atmosphere = !d.atmosphere;
                 let on = d.atmosphere;

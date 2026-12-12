@@ -218,6 +218,8 @@ pub struct Display {
     pub deep_sky: bool,
     /// The glow of the Milky Way.
     pub milky_way: bool,
+    /// Photographs of the brightest galaxies, clusters and nebulae.
+    pub deep_sky_photos: bool,
     pub star_names: bool,
     pub constellation_names: bool,
     pub planet_names: bool,
@@ -243,6 +245,7 @@ impl Default for Display {
             sun_and_moon: true,
             deep_sky: true,
             milky_way: true,
+            deep_sky_photos: true,
             star_names: true,
             constellation_names: true,
             planet_names: true,
@@ -673,6 +676,11 @@ pub static SPECS: &[Spec] = &[
          from NASA's Deep Star Maps (Gaia DR2). Twilight, moonlight and light pollution hide it \
          as they do outdoors. Key W.",
         Kind::Toggle, bool display.milky_way),
+    spec!(Objects."deep_sky_photos", "Photos of nebulae and galaxies",
+        "Photographs of thirty of the finest galaxies, clusters and nebulae, from ESO, NOIRLab \
+         and ESA/Hubble, at their true place, size and brightness. Each fades in as you zoom \
+         toward it; the sky's own light hides it as it would outdoors. Key P.",
+        Kind::Toggle, bool display.deep_sky_photos),
     spec!(Names."star_names", "Star names",
         "Names of the brighter named stars; more appear as you zoom in.",
         Kind::Toggle, bool display.star_names),
