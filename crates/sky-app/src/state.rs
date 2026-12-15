@@ -558,6 +558,19 @@ pub fn site(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) 
     }
 }
 
+/// What something is called, shortly: "Jupiter", "Sirius", "Andromeda
+/// Galaxy", "Orion".
+pub(crate) fn name_of(found: Found, sky: &Sky) -> String {
+    let data = &sky.data;
+    match found {
+        Found::Body(b) => b.name().to_string(),
+        Found::Moon(m) => m.name().to_string(),
+        Found::Star(i) => data.catalog.stars.get(i).map_or_else(String::new, |s| star_title(s, data)),
+        Found::DeepSky(i) => data.deep_sky.get(i).map_or_else(String::new, deep_sky_title),
+        Found::Constellation(i) => data.constellations.get(i).map_or_else(String::new, |c| c.name.clone()),
+    }
+}
+
 /// The window title: the app's name and, when something is selected, what
 /// it is and where.
 pub fn title(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> String {
@@ -1551,9 +1564,8 @@ mod tests {
         // Noon on 12 December 2026: the night ahead.
         view.clock = Clock::starting_at(2_461_387.0);
         view.clock.toggle_pause();
-        let mut tonight = crate::tonight::TonightCache::default();
-        tonight.update(&view, &sky);
-        let shown = tonight.view().expect("the excerpt covers the night");
+        let mut tonight = crate::tonight::Planner::default();
+        let shown = tonight.tonight(&view, &sky).expect("the excerpt covers the night").clone();
         let time = |label: &str| shown.times.iter().find(|(l, _)| l == label).map(|(_, t)| t.as_str());
         // Horizons: sunset 15:50 and sunrise 07:57 GMT (tests/golden/rise_set.tsv).
         assert_eq!((time("Sunset"), time("Sunrise")), (Some("15:50"), Some("07:57")), "{:?}", shown.times);
@@ -1578,8 +1590,19 @@ mod tests {
         // The plan stands while the clock stays in its night, and a new
         // one is made for the next.
         view.clock.set_jd(2_461_387.6);
-        tonight.update(&view, &sky);
-        assert_eq!(tonight.view().unwrap().times, before);
+        assert_eq!(tonight.tonight(&view, &sky).unwrap().times, before);
+        // The timeline spans the night, with M31's curve and its marks, and
+        // its nameplate says when it is highest.
+        view.selected = Some(Selection::DeepSky(0));
+        let line = tonight.timeline(&view, &sky, Some(Found::DeepSky(0))).unwrap();
+        assert!((line.start - 2_461_387.161).abs() < 0.002 && (line.end - 2_461_387.832).abs() < 0.002);
+        assert_eq!(line.left, "Sunset 15:50");
+        assert!(line.shades.iter().any(|s| s.2 == sky_ui::timeline::Shade::Night));
+        assert_eq!(line.curve.len(), 121);
+        assert!(line.marks.iter().any(|(_, m)| m.starts_with("Highest ")), "{:?}", line.marks);
+        let readouts = tonight.readouts(&view, &sky, Found::DeepSky(0));
+        assert!(readouts.iter().any(|r| r.label == "Highest"), "{readouts:?}");
+        assert!(tonight.readouts(&view, &sky, Found::Body(Body::Sun)).is_empty());
     }
 
     #[test]

@@ -12,6 +12,17 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The night timeline (DESIGN.md 4.1), at the foot of the sky: tonight
+  from sunset to sunrise in steps of twilight (civil, nautical,
+  astronomical, night), the Moon's hours above the horizon, local hours,
+  and the selected object's altitude over a dashed horizon with its rise,
+  highest point and set marked. An index shows the displayed time, and by
+  day the time to sunset. Clicking or dragging along it moves the clock,
+  snapping to rise, highest and set within 6 pixels. The setting "Night
+  timeline" and the L key turn it off. The object nameplate gains when the
+  object rises, is highest (and how high) and sets tonight. The Tonight
+  list, the timeline and the nameplate share one night from sky-plan,
+  worked out again only when the clock leaves it or the profile changes.
 - Tonight (the U key, or the Tonight key in the top strip): the night
   ahead from the profile's place, or the one under way. Sunset, the ends of
   civil, nautical and astronomical twilight, the dark hours and sunrise;

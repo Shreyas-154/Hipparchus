@@ -10,6 +10,7 @@ use sky_ui::egui;
 use sky_ui::panel::{LocationStatus, PanelContext, SettingsPanel};
 use sky_ui::search::{SearchBox, SearchRow};
 use sky_ui::settings::Settings;
+use sky_ui::timeline::{TIMELINE_HEIGHT, TimelineView};
 use sky_ui::tonight::{TonightPanel, TonightView};
 use std::time::{Duration, Instant};
 
@@ -40,6 +41,8 @@ pub struct Actions {
     pub deselect: bool,
     /// A row of the Tonight panel was chosen: (section, row).
     pub tonight: Option<(usize, usize)>,
+    /// A time was chosen on the night timeline.
+    pub scrub: Option<f64>,
 }
 
 /// What the interface shows this frame, besides the settings.
@@ -49,6 +52,8 @@ pub struct Shown<'a> {
     pub nameplate: Option<&'a Nameplate>,
     /// Tonight, while its panel is open and the ephemeris allows it.
     pub tonight: Option<&'a TonightView>,
+    /// The night timeline, while it is on and the ephemeris allows it.
+    pub timeline: Option<&'a TimelineView>,
 }
 
 pub struct Interface {
@@ -162,6 +167,10 @@ impl Interface {
             actions.find_location = panel.find_location;
             actions.open_location_settings = panel.open_location_settings;
             chrome::site_nameplate(ui, STRIP_HEIGHT, shown.site);
+            if let Some(timeline) = shown.timeline {
+                let gap = if shown.nameplate.is_some() { chrome::NAMEPLATE_WIDTH + 12.0 } else { 0.0 };
+                actions.scrub = sky_ui::timeline::night_timeline(ui, timeline, gap);
+            }
             if let Some(plate) = shown.nameplate {
                 let response = chrome::object_nameplate(ui, plate);
                 actions.centre = response.centre;
@@ -175,7 +184,8 @@ impl Interface {
                 actions.dismiss_offer = offer.dismiss;
             }
             if let Some((text, _)) = &self.notice {
-                chrome::notice(ui, text);
+                let lift = if shown.timeline.is_some() { TIMELINE_HEIGHT + 12.0 } else { 0.0 };
+                chrome::notice(ui, text, lift);
             }
         });
         (output, actions)

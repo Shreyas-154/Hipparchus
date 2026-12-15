@@ -1,61 +1,95 @@
 // Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tonight, for the panel: the plan from sky-plan for the profile's place
-//! and sky, kept until the clock leaves its night or the profile changes,
-//! and written out in plain words and local times.
+//! The night ahead, kept in step with the clock and the profile: the
+//! Tonight panel's list, the night timeline, and when the selected object
+//! rises, is highest and sets, all from one set of frames from sky-plan,
+//! written out in plain words and local times.
 
 use crate::state::{Sky, ViewState, compass, deep_sky_kind, deep_sky_title, phase_name};
 use sky_catalog::Found;
 use sky_core::Body;
-use sky_plan::{Entry, Hidden, Inputs, Instrument, NightKind, Target, Tonight, Twilight};
+use sky_plan::{
+    Curve, Entry, HORIZON_REFRACTION, Hidden, Inputs, Instrument, NightKind, NightSky, SUNRISE_ALTITUDE, Target,
+    Tonight, Twilight, plan_in,
+};
+use sky_ui::chrome::Readout;
 use sky_ui::settings::{Formats, Profile};
+use sky_ui::timeline::{Shade, TimelineView};
 use sky_ui::tonight::{TonightRow, TonightSection, TonightView};
 
-/// The plan and what the panel shows of it.
+/// Points the selected object's curve is drawn through.
+const CURVE_POINTS: usize = 120;
+
+/// Tonight's plan, what the panel shows of it, and what each row stands
+/// for, by section.
+type List = (Tonight, TonightView, Vec<Vec<Option<Found>>>);
+
+/// The night and what has been worked out for it.
 #[derive(Default)]
-pub struct TonightCache {
-    /// What it was made for: the profile, and the moment.
-    made_for: Option<(Profile, f64)>,
-    plan: Option<Tonight>,
-    view: Option<TonightView>,
-    /// What each row stands for, by section.
-    targets: Vec<Vec<Option<Found>>>,
+pub struct Planner {
+    /// The profile it was made for.
+    made_for: Option<Profile>,
+    sky: Option<NightSky>,
+    /// When it was last tried without success (no ephemeris for the date).
+    tried: Option<f64>,
+    /// The Tonight list, made when first asked for.
+    list: Option<List>,
+    /// The selected object through the night, and its rise and set level.
+    selected: Option<(Found, Curve, f64)>,
 }
 
-impl TonightCache {
-    /// Plans again if the profile has changed or the clock has left the
-    /// night the plan is for.
+impl Planner {
+    /// Finds the night again if the profile has changed or the clock has
+    /// left the night (and the day before it).
     pub fn update(&mut self, view: &ViewState, sky: &Sky) {
         let jd = view.clock.jd();
-        let profile = &view.settings.profile;
-        let current = match (&self.made_for, &self.plan) {
-            (Some((p, made)), Some(plan)) => p == profile && jd >= *made && jd <= plan.night.end,
-            (Some((p, made)), None) => p == profile && (jd - made).abs() < 0.5,
-            _ => false,
+        let same = self.made_for.as_ref() == Some(&view.settings.profile);
+        let fresh = match &self.sky {
+            Some(night) => same && night.serves(jd),
+            None => same && self.tried.is_some_and(|t| (jd - t).abs() < 0.25),
         };
-        if current {
+        if fresh {
             return;
         }
-        self.plan = make_plan(view, sky, jd);
-        (self.view, self.targets) = match &self.plan {
-            Some(plan) => {
-                let (v, t) = describe(plan, view, sky);
-                (Some(v), t)
-            }
-            None => (None, Vec::new()),
-        };
-        self.made_for = Some((profile.clone(), jd));
+        self.sky = sky.ephemeris().and_then(|e| NightSky::new(&view.observer(), &sky.data.earth, e, jd));
+        self.tried = Some(jd);
+        self.list = None;
+        self.selected = None;
+        self.made_for = Some(view.settings.profile.clone());
     }
 
-    pub fn view(&self) -> Option<&TonightView> {
-        self.view.as_ref()
+    /// The Tonight panel's contents, made the first time they are asked for.
+    pub fn tonight(&mut self, view: &ViewState, sky: &Sky) -> Option<&TonightView> {
+        self.update(view, sky);
+        if self.list.is_none()
+            && let (Some(night), Some(ephemeris)) = (&self.sky, sky.ephemeris())
+        {
+            let featured: Vec<usize> =
+                sky.photos.iter().filter_map(|p| sky.data.deep_sky.iter().position(|d| d.id == p.object)).collect();
+            let plan = plan_in(
+                night,
+                &Inputs {
+                    observer: view.observer(),
+                    eop: &sky.data.earth,
+                    ephemeris,
+                    deep_sky: &sky.data.deep_sky,
+                    featured: &featured,
+                    figures: &sky.figures,
+                    sky: view.settings.sky_quality(),
+                    now: night.now,
+                },
+            );
+            let (shown, targets) = describe(&plan, view, sky);
+            self.list = Some((plan, shown, targets));
+        }
+        self.list.as_ref().map(|(_, shown, _)| shown)
     }
 
-    /// What a row stands for, and when it is best seen.
+    /// What a row of the Tonight panel stands for, and when it is best.
     pub fn target(&self, (section, row): (usize, usize)) -> Option<(Found, f64)> {
-        let found = (*self.targets.get(section)?.get(row)?)?;
-        let plan = self.plan.as_ref()?;
+        let (plan, _, targets) = self.list.as_ref()?;
+        let found = (*targets.get(section)?.get(row)?)?;
         let entries = [&plan.bodies, &plan.deep_sky, &plan.constellations];
         let best = entries
             .iter()
@@ -64,22 +98,201 @@ impl TonightCache {
             .map_or(plan.night.midnight, |e| e.best);
         Some((found, best))
     }
+
+    /// The selected object through the night: its curve and level.
+    fn selected(&mut self, sky: &Sky, found: Found) -> Option<(&Curve, f64)> {
+        let night = self.sky.as_ref()?;
+        if self.selected.as_ref().is_none_or(|(f, _, _)| *f != found) {
+            self.selected = curve_of(night, sky, found).map(|(curve, level)| (found, curve, level));
+        }
+        self.selected.as_ref().filter(|(f, _, _)| *f == found).map(|(_, curve, level)| (curve, *level))
+    }
+
+    /// When the selected object rises, is highest and sets tonight, for
+    /// its nameplate. Nothing for the Sun, which is down at night.
+    pub fn readouts(&mut self, view: &ViewState, sky: &Sky, found: Found) -> Vec<Readout> {
+        self.update(view, sky);
+        if found == Found::Body(Body::Sun) {
+            return Vec::new();
+        }
+        let Some((curve, level)) = self.selected(sky, found).map(|(c, l)| (c.clone(), l)) else { return Vec::new() };
+        let Some(night) = &self.sky else { return Vec::new() };
+        let p = night.passage(&curve, level);
+        let f = view.formats();
+        let at = |jd: f64| f.time(&view.zone.local(jd).time, false);
+        let hover = "Between sunset and sunrise tonight";
+        let mut out = Vec::new();
+        if p.never_up {
+            out.push(Readout::new("Tonight", "Not up").with_hover(hover));
+            return out;
+        }
+        if p.up_all_night {
+            out.push(Readout::new("Tonight", "Up all night").with_hover(hover));
+        }
+        let mut events: Vec<(f64, Readout)> = Vec::new();
+        if let Some(t) = p.rise {
+            events.push((t, Readout::new("Rises", at(t)).with_hover(hover)));
+        }
+        let (t, alt) = p.highest;
+        if alt > level {
+            let value = format!("{}, {}", at(t), f.angle(alt.to_degrees(), 0));
+            events.push((t, Readout::new("Highest", value).with_hover(hover)));
+        }
+        if let Some(t) = p.set {
+            events.push((t, Readout::new("Sets", at(t)).with_hover(hover)));
+        }
+        events.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out.extend(events.into_iter().map(|(_, r)| r));
+        out
+    }
+
+    /// The night timeline: the night's tones, the Moon's hours, the
+    /// selected object's height and the displayed time.
+    pub fn timeline(&mut self, view: &ViewState, sky: &Sky, selected: Option<Found>) -> Option<TimelineView> {
+        self.update(view, sky);
+        let selected = selected.filter(|f| *f != Found::Body(Body::Sun));
+        let chosen = selected.and_then(|f| self.selected(sky, f).map(|(c, l)| (c.clone(), l)));
+        let night = self.sky.as_ref()?;
+        let n = &night.night;
+        let f = view.formats();
+        let at = |jd: f64| f.time(&view.zone.local(jd).time, false);
+        let (start, end) = (n.start, n.end);
+        let now = view.clock.jd();
+
+        // The sky's darkness, segment by segment between the Sun's crossings
+        // of each twilight's level.
+        let levels = [
+            SUNRISE_ALTITUDE,
+            Twilight::Civil.altitude(),
+            Twilight::Nautical.altitude(),
+            Twilight::Astronomical.altitude(),
+        ];
+        let mut cuts: Vec<f64> = levels
+            .iter()
+            .flat_map(|&l| night.sun.curve.crossings(l))
+            .map(|(t, _)| t)
+            .filter(|t| *t > start && *t < end)
+            .collect();
+        cuts.push(start);
+        cuts.push(end);
+        cuts.sort_by(f64::total_cmp);
+        let shades = cuts
+            .windows(2)
+            .map(|w| {
+                let sun = night.sun.curve.at(0.5 * (w[0] + w[1]));
+                let shade = match sun {
+                    s if s >= levels[0] => Shade::Day,
+                    s if s >= levels[1] => Shade::Civil,
+                    s if s >= levels[2] => Shade::Nautical,
+                    s if s >= levels[3] => Shade::Astronomical,
+                    _ => Shade::Night,
+                };
+                (w[0], w[1], shade)
+            })
+            .collect();
+
+        let moon = night.moon.view_at(n.midnight);
+        let lit = moon.sighting.illuminated();
+        let waxing = night.moon.view_at(n.midnight + 1.0).sighting.illuminated() > lit;
+        let moon_label = format!("Moon, {}, {:.0}% lit", phase_name(lit, waxing), lit * 100.0);
+
+        let (mut curve, mut marks, mut curve_label) = (Vec::new(), Vec::new(), String::new());
+        if let (Some((c, level)), Some(found)) = (&chosen, selected) {
+            curve = (0..=CURVE_POINTS)
+                .map(|i| {
+                    let t = start + (end - start) * i as f64 / CURVE_POINTS as f64;
+                    (t, c.at(t).to_degrees())
+                })
+                .collect();
+            let p = night.passage(c, *level);
+            if let Some(t) = p.rise {
+                marks.push((t, format!("Rises {}", at(t))));
+            }
+            if p.highest.1 > *level {
+                marks.push((p.highest.0, format!("Highest {}", at(p.highest.0))));
+            }
+            if let Some(t) = p.set {
+                marks.push((t, format!("Sets {}", at(t))));
+            }
+            curve_label = crate::state::name_of(found, sky);
+        }
+
+        let mut hours = Vec::new();
+        let local = view.zone.local(start).time;
+        let mut t = start + (60.0 - f64::from(local.minute) - local.second / 60.0) / 1440.0;
+        while t < end {
+            let label = at(t).replace(":00", "");
+            hours.push((t, label));
+            t += 1.0 / 24.0;
+        }
+
+        let (left, right) = match n.kind {
+            NightKind::Night => {
+                let mut left = format!("Sunset {}", n.sunset.map_or_else(String::new, at));
+                if now < start {
+                    left.push_str(&format!(", in {}", duration(start - now)));
+                }
+                (left, format!("Sunrise {}", n.sunrise.map_or_else(String::new, at)))
+            }
+            NightKind::SunUp => ("The Sun does not set".to_string(), String::new()),
+            NightKind::SunDown => ("The Sun does not rise".to_string(), String::new()),
+        };
+        Some(TimelineView {
+            start,
+            end,
+            shades,
+            moon: night.moon_up(),
+            moon_label,
+            curve,
+            curve_label,
+            marks,
+            hours,
+            left,
+            right,
+            now,
+            now_label: at(now),
+        })
+    }
 }
 
-fn make_plan(view: &ViewState, sky: &Sky, now: f64) -> Option<Tonight> {
+/// "2 h 10 min", "35 min".
+fn duration(days: f64) -> String {
+    let minutes = (days * 1440.0).round() as i64;
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
+}
+
+/// Something's altitude through the night and the level it rises and sets
+/// through.
+fn curve_of(night: &NightSky, sky: &Sky, found: Found) -> Option<(Curve, f64)> {
     let ephemeris = sky.ephemeris()?;
-    let featured: Vec<usize> =
-        sky.photos.iter().filter_map(|p| sky.data.deep_sky.iter().position(|d| d.id == p.object)).collect();
-    sky_plan::plan(&Inputs {
-        observer: view.observer(),
-        eop: &sky.data.earth,
-        ephemeris,
-        deep_sky: &sky.data.deep_sky,
-        featured: &featured,
-        figures: &sky.figures,
-        sky: view.settings.sky_quality(),
-        now,
-    })
+    let body = |b: Body| -> Option<(Curve, f64)> {
+        match b {
+            Body::Sun => Some((night.sun.curve.clone(), SUNRISE_ALTITUDE)),
+            Body::Moon => Some((night.moon.curve.clone(), night.moon_level())),
+            _ => night.timeline.body(ephemeris, b).map(|t| (t.curve, -HORIZON_REFRACTION)),
+        }
+    };
+    match found {
+        Found::Body(b) => body(b),
+        Found::Moon(m) => body(m.planet()),
+        Found::Star(i) => {
+            let star = sky.data.catalog.stars.get(i)?;
+            let years = night.timeline.frames.first()?.years_since_j2000 + (2000.0 - sky.data.catalog.epoch);
+            Some((night.timeline.fixed(star.direction_at(years)), -HORIZON_REFRACTION))
+        }
+        Found::DeepSky(i) => {
+            let d = sky.data.deep_sky.get(i)?;
+            Some((night.timeline.fixed(sky_core::Vec3::from_f32(d.dir)), -HORIZON_REFRACTION))
+        }
+        Found::Constellation(i) => {
+            let (centre, _) = (*sky.figures.get(i)?)?;
+            Some((night.timeline.fixed(centre), -HORIZON_REFRACTION))
+        }
+    }
 }
 
 fn found_of(target: Target) -> Found {

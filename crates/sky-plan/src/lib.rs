@@ -20,4 +20,4 @@ mod tonight;
 pub use curve::Curve;
 pub use night::{HORIZON_REFRACTION, Night, NightKind, STEP, SUNRISE_ALTITUDE, Timeline, Track, Twilight};
 pub use seeing::{EXTINCTION, Instrument, airmass, limit_at, moonlight};
-pub use tonight::{Entry, Hidden, Inputs, MoonTonight, Target, Tonight, plan};
+pub use tonight::{Entry, Hidden, Inputs, MoonTonight, NightSky, Passage, Target, Tonight, plan, plan_in};

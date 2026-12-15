@@ -291,11 +291,19 @@ impl Default for Sound {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Interface {
     pub colours: Colours,
     pub scale: InterfaceScale,
     pub reduced_motion: bool,
+    /// The night timeline at the foot of the sky.
+    pub timeline: bool,
+}
+
+impl Default for Interface {
+    fn default() -> Self {
+        Self { colours: Colours::default(), scale: InterfaceScale::default(), reduced_motion: false, timeline: true }
+    }
 }
 
 impl Settings {
@@ -816,6 +824,11 @@ pub static SPECS: &[Spec] = &[
     spec!(Interface."reduced_motion", "Reduced motion",
         "Interface changes happen at once instead of easing in.",
         Kind::Toggle, bool interface.reduced_motion),
+    spec!(Interface."timeline", "Night timeline",
+        "The night from sunset to sunrise at the foot of the sky, in its twilight tones, with the \
+         Moon's hours and the selected object's height. Drag along it to move through the night. \
+         Key L.",
+        Kind::Toggle, bool interface.timeline),
 ];
 
 /// Copies into `saved` each setting that differs between `before` and

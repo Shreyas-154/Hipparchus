@@ -165,6 +165,11 @@ every star.
   whether your eyes, binoculars or a telescope will show it. The Moon's
   light is taken into account. Rise and set times match NASA JPL's Horizons
   to the minute it reports.
+- **The night timeline** at the foot of the sky: tonight from sunset to
+  sunrise in its twilight tones, the Moon's hours, and the selected
+  object's height through the night. Drag along it to move through the
+  night; it snaps to rising, highest and setting. The nameplate gives the
+  same three times.
 
 **A sky that looks like yours**
 
@@ -206,7 +211,7 @@ every star.
 | Click | identify a star, planet, galaxy, cluster or nebula |
 | `/`, Ctrl+F | search: arrow keys to choose, Enter to go |
 | T | track the selected object |
-| U | what's up tonight |
+| U, L | what's up tonight, the night timeline |
 | Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
 | C, B, A, E, G, W, P | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way, photos |
 | D, R | daylight and twilight, refraction |
@@ -223,9 +228,8 @@ every star.
   profile, finding your location, background music, search and the object
   nameplate, the surfaces of the Moon and planets, the planets' moons, the
   Milky Way, photographs of thirty nebulae and galaxies, what's up tonight
-  with rise and set times.
-- Next: a night timeline from sunset to sunrise;
-  offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
+  with rise and set times, the night timeline.
+- Next: offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
   red night mode; the installer and portable zip.
 
 **v0.2, real horizon and planning**: the terrain horizon for any site; a

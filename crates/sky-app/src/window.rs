@@ -10,7 +10,7 @@ use crate::location::{self, Locator};
 use crate::music::Music;
 use crate::painter::{Painter, Target, ui_format};
 use crate::state::{Sky, ViewState, nameplate, search_rows, seen, selection_of, site, title};
-use crate::tonight::TonightCache;
+use crate::tonight::Planner;
 use anyhow::{Context, Result, anyhow};
 use sky_catalog::Found;
 use sky_render::{Renderer, open_device, pick};
@@ -73,7 +73,7 @@ pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf,
         minimised: false,
         occluded: false,
         search_hits: Vec::new(),
-        tonight: TonightCache::default(),
+        planner: Planner::default(),
     };
     event_loop.run_app(&mut app).context("window system error")?;
     app.save_now();
@@ -141,8 +141,8 @@ struct App {
     occluded: bool,
     /// What each row of the search list is.
     search_hits: Vec<Found>,
-    /// Tonight's plan, made while its panel is open.
-    tonight: TonightCache,
+    /// The night ahead: the Tonight list, the timeline, rise and set.
+    planner: Planner,
 }
 
 impl App {
@@ -276,7 +276,7 @@ impl App {
     /// Turns the view to a row of the Tonight panel. If it is down, or the
     /// sky too bright to see it, the clock first goes to when it is best.
     fn choose_tonight(&mut self, row: (usize, usize)) {
-        let Some((found, best)) = self.tonight.target(row) else { return };
+        let Some((found, best)) = self.planner.target(row) else { return };
         let frame = self.view.sky_frame(&self.sky);
         let bodies = self.view.bodies(&self.sky, &frame);
         let up = seen(found, &self.sky, &frame, &bodies).is_some_and(|enu| enu.z > 0.0);
@@ -376,6 +376,10 @@ impl App {
             KeyCode::KeyE if !ev.repeat => d.equatorial_grid = !d.equatorial_grid,
             KeyCode::KeyW if !ev.repeat => d.milky_way = !d.milky_way,
             KeyCode::KeyU if !ev.repeat => self.interface.tonight.open = !self.interface.tonight.open,
+            KeyCode::KeyL if !ev.repeat => {
+                let interface = &mut self.view.settings.interface;
+                interface.timeline = !interface.timeline;
+            }
             KeyCode::KeyP if !ev.repeat => d.deep_sky_photos = !d.deep_sky_photos,
             KeyCode::KeyD if !ev.repeat => {
                 d.atmosphere = !d.atmosphere;
@@ -506,7 +510,17 @@ impl App {
         let frame = self.view.sky_frame(&self.sky);
         let bodies = self.view.bodies(&self.sky, &frame);
         let site = site(&self.view, &self.sky, &frame, &bodies);
-        let plate = nameplate(&self.view, &self.sky, &frame, &bodies);
+        let mut plate = nameplate(&self.view, &self.sky, &frame, &bodies);
+        if let (Some(plate), Some(selected)) = (&mut plate, self.view.selected) {
+            plate.readouts.extend(self.planner.readouts(&self.view, &self.sky, crate::state::found_of(selected)));
+        }
+        let timeline = self
+            .view
+            .settings
+            .interface
+            .timeline
+            .then(|| self.planner.timeline(&self.view, &self.sky, self.view.selected.map(crate::state::found_of)));
+        let timeline = timeline.flatten();
         let input = self.egui.as_mut().map(|s| s.take_egui_input(&window)).unwrap_or_default();
         let (sky, hits) = (&self.sky, &mut self.search_hits);
         let mut find = |query: &str| {
@@ -514,14 +528,14 @@ impl App {
             *hits = found;
             rows
         };
-        if self.interface.tonight.open {
-            self.tonight.update(&self.view, sky);
-        }
-        let tonight = self.interface.tonight.open.then(|| self.tonight.view()).flatten();
-        let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight };
+        let tonight = if self.interface.tonight.open { self.planner.tonight(&self.view, sky) } else { None };
+        let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight, timeline: timeline.as_ref() };
         let (mut output, actions) = self.interface.run(input, &mut self.view.settings, &shown, &mut find);
         if let Some(row) = actions.tonight {
             self.choose_tonight(row);
+        }
+        if let Some(jd) = actions.scrub {
+            self.view.clock.set_jd(jd);
         }
         if let Some(found) = actions.picked.and_then(|i| self.search_hits.get(i).copied()) {
             self.go_to(found, &frame, &bodies);

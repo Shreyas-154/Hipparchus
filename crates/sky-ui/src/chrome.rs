@@ -292,10 +292,11 @@ pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate) -> NameplateResponse {
 
 /// A one-line message near the bottom of the sky, for notices such as
 /// "Saved the screenshot".
-pub fn notice(ui: &mut Ui, text: &str) {
+/// `lift` raises it above what is at the foot of the sky (the timeline).
+pub fn notice(ui: &mut Ui, text: &str, lift: f32) {
     let p = palette();
     let rect: Rect = ui.max_rect();
-    let at = pos2(rect.center().x, rect.bottom() - 28.0);
+    let at = pos2(rect.center().x, rect.bottom() - 28.0 - lift);
     let galley = ui.painter().layout_no_wrap(text.to_string(), Role::Body.font(size::MD), p.text);
     let plate = Rect::from_center_size(at, galley.size() + vec2(28.0, 14.0));
     ui.painter().add(widgets::plate(plate, 4.0, p.surface, p.rule));

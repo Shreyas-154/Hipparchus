@@ -70,12 +70,19 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
     renderer.render(&queue, &mut encoder, &target, &list);
     if let Some(interface) = ui {
         let site = site(view, sky, &frame, &bodies);
-        let plate = nameplate(view, sky, &frame, &bodies);
-        let mut tonight = crate::tonight::TonightCache::default();
-        if interface.tonight.open {
-            tonight.update(view, sky);
+        let mut plate = nameplate(view, sky, &frame, &bodies);
+        let mut planner = crate::tonight::Planner::default();
+        if let (Some(plate), Some(selected)) = (&mut plate, view.selected) {
+            plate.readouts.extend(planner.readouts(view, sky, crate::state::found_of(selected)));
         }
-        let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight: tonight.view() };
+        let timeline = view
+            .settings
+            .interface
+            .timeline
+            .then(|| planner.timeline(view, sky, view.selected.map(crate::state::found_of)))
+            .flatten();
+        let tonight = if interface.tonight.open { planner.tonight(view, sky) } else { None };
+        let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight, timeline: timeline.as_ref() };
         let mut find = |query: &str| search_rows(sky, &frame, &bodies, query).1;
         let mut settings = view.settings.clone();
         let input = || egui::RawInput {

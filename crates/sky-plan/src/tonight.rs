@@ -127,25 +127,108 @@ impl Entry {
     }
 }
 
+/// The sky through a day and a half on either side of a moment: the
+/// frames every target is measured in, the Sun, the Moon, and the night
+/// that moment falls in (or the next one, by day).
+pub struct NightSky {
+    pub timeline: Timeline,
+    pub sun: Track,
+    pub moon: Track,
+    pub night: Night,
+    /// The moment it was made for.
+    pub now: f64,
+    /// From when to when this is the night under way or ahead: from the
+    /// sunrise before it (or its start) to its end.
+    pub serves: (f64, f64),
+}
+
+impl NightSky {
+    /// None if the ephemeris does not cover the dates.
+    pub fn new(observer: &Observer, eop: &EarthOrientation, ephemeris: &dyn Ephemeris, now: f64) -> Option<Self> {
+        // A day and a half on either side of now holds the night under way
+        // or the next one, with room for the Sun's lowest point near the
+        // poles.
+        let timeline = Timeline::new(observer, eop, Some(ephemeris), now - 1.5, now + 1.5, STEP);
+        let sun = timeline.body(ephemeris, Body::Sun)?;
+        let moon = timeline.body(ephemeris, Body::Moon)?;
+        let night = Night::find(&sun.curve, now);
+        let previous_sunrise = sun
+            .curve
+            .crossings(crate::night::SUNRISE_ALTITUDE)
+            .into_iter()
+            .filter(|(t, rising)| *rising && *t <= night.start)
+            .map(|(t, _)| t)
+            .next_back();
+        let from = match night.kind {
+            NightKind::Night => previous_sunrise.unwrap_or(night.start).min(now),
+            _ => night.start.min(now),
+        };
+        let serves = (from, night.end);
+        Some(Self { timeline, sun, moon, night, now, serves })
+    }
+
+    /// True if `jd` still falls in this night or the day before it.
+    pub fn serves(&self, jd: f64) -> bool {
+        jd >= self.serves.0 && jd <= self.serves.1
+    }
+
+    /// The level the Moon's centre is at when its upper limb rises or sets.
+    pub fn moon_level(&self) -> f64 {
+        -(HORIZON_REFRACTION + self.moon.view_at(self.night.midnight).angular_radius)
+    }
+
+    /// When the Moon is up during the night.
+    pub fn moon_up(&self) -> Vec<(f64, f64)> {
+        self.moon.curve.above(self.moon_level(), self.night.start, self.night.end)
+    }
+
+    /// Something's altitude through the night, from its curve, and when it
+    /// rises and sets through `level`.
+    pub fn passage(&self, curve: &Curve, level: f64) -> Passage {
+        let span = (self.night.start, self.night.end);
+        let (rise, set) = rise_and_set(curve, level, span);
+        let highest = curve.highest(span.0, span.1);
+        let up_at_start = curve.at(span.0) > level;
+        Passage {
+            rise,
+            set,
+            highest,
+            up_all_night: rise.is_none() && set.is_none() && up_at_start,
+            never_up: rise.is_none() && set.is_none() && !up_at_start,
+        }
+    }
+}
+
+/// Something through the night: when it rises and sets in it, and when it
+/// is highest (Julian date, altitude in radians).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Passage {
+    pub rise: Option<f64>,
+    pub set: Option<f64>,
+    pub highest: (f64, f64),
+    pub up_all_night: bool,
+    pub never_up: bool,
+}
+
 /// Plans tonight. None if the ephemeris does not cover the dates.
 pub fn plan(inputs: &Inputs) -> Option<Tonight> {
-    // A day and a half on either side of now holds the night under way or
-    // the next one, with room for the Sun's lowest point near the poles.
-    let timeline =
-        Timeline::new(&inputs.observer, inputs.eop, Some(inputs.ephemeris), inputs.now - 1.5, inputs.now + 1.5, STEP);
-    let sun = timeline.body(inputs.ephemeris, Body::Sun)?;
-    let night = Night::find(&sun.curve, inputs.now);
+    let sky = NightSky::new(&inputs.observer, inputs.eop, inputs.ephemeris, inputs.now)?;
+    Some(plan_in(&sky, inputs))
+}
+
+/// Plans the night `sky` holds.
+pub fn plan_in(sky: &NightSky, inputs: &Inputs) -> Tonight {
+    let (timeline, sun, moon, night) = (&sky.timeline, &sky.sun, &sky.moon, sky.night.clone());
     let darkness = night.darkness();
-    let moon = timeline.body(inputs.ephemeris, Body::Moon)?;
     let span = (night.start, night.end);
     // Planets show in twilight; faint things want the darkest sky there is.
     let civil = night.twilight(Twilight::Civil).unwrap_or(span);
     let dark = darkness.map_or(span, |(_, d)| d);
-    let cx = Context { inputs, timeline: &timeline, night: &night, sun: &sun, moon: &moon };
+    let cx = Context { inputs, timeline, night: &night, sun, moon };
 
     let mut bodies = Vec::new();
     if night.kind != NightKind::SunUp {
-        bodies.push(cx.body_entry(Body::Moon, &moon, span));
+        bodies.push(cx.body_entry(Body::Moon, moon, span));
         for body in [Body::Mercury, Body::Venus, Body::Mars, Body::Jupiter, Body::Saturn, Body::Uranus, Body::Neptune] {
             if let Some(track) = timeline.body(inputs.ephemeris, body) {
                 bodies.push(cx.body_entry(body, &track, civil));
@@ -183,7 +266,7 @@ pub fn plan(inputs: &Inputs) -> Option<Tonight> {
             let mut entry = cx.fixed_entry(Target::Constellation(i), &curve, *centre, dark);
             entry.best = evening;
             entry.altitude = alt;
-            entry.azimuth = azimuth_of(&timeline, *centre, evening);
+            entry.azimuth = azimuth_of(timeline, *centre, evening);
             constellations.push(entry);
         }
         constellations.sort_by(|a, b| b.altitude.total_cmp(&a.altitude));
@@ -193,7 +276,7 @@ pub fn plan(inputs: &Inputs) -> Option<Tonight> {
     let moon_tonight = (night.kind != NightKind::SunUp).then(|| {
         let view = moon.view_at(night.midnight);
         let later = moon.view_at(night.midnight + 1.0);
-        let level = -(HORIZON_REFRACTION + view.angular_radius);
+        let level = sky.moon_level();
         let (rise, set) = rise_and_set(&moon.curve, level, span);
         MoonTonight {
             rise,
@@ -204,7 +287,7 @@ pub fn plan(inputs: &Inputs) -> Option<Tonight> {
         }
     });
 
-    Some(Tonight { night, darkness, moon: moon_tonight, bodies, deep_sky, constellations })
+    Tonight { night, darkness, moon: moon_tonight, bodies, deep_sky, constellations }
 }
 
 /// How far inside the sky's limit an entry is, magnitudes.
