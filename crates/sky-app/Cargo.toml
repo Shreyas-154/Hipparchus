@@ -20,6 +20,7 @@ path = "src/main.rs"
 sky-core.workspace = true
 sky-catalog.workspace = true
 sky-ephem.workspace = true
+sky-plan.workspace = true
 sky-render.workspace = true
 sky-ui.workspace = true
 egui-winit.workspace = true

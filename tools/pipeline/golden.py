@@ -418,6 +418,83 @@ def moons_table() -> None:
     print(f"{len(lines) - 5} Horizons rows -> {path}")
 
 
+# Nights for the rise, set and twilight times: (site, the moment "now" is,
+# as UTC y, m, d, h, min). A winter and a summer night at Greenwich (the
+# summer one never gets astronomically dark), a night at Paranal, and the
+# polar night and the midnight Sun at Longyearbyen.
+RISE_SET_NIGHTS = [("Greenwich", (2026, 12, 12, 12, 0)), ("Greenwich", (2026, 6, 21, 11, 0)),
+                   ("Paranal", (2026, 12, 12, 16, 0)), ("Longyearbyen", (2026, 12, 12, 11, 0)),
+                   ("Longyearbyen", (2026, 6, 21, 11, 0))]
+RISE_SET_BODIES = [("Sun", "10"), ("Moon", "301"), ("Venus", "299"), ("Jupiter", "599")]
+# From a day before "now" to 1.6 days after: what the planner looks at.
+RISE_SET_SPAN = (-1.0, 1.6)
+
+
+def horizons_text(params: dict) -> list[str]:
+    import json
+    import urllib.parse
+    import urllib.request
+
+    url = HORIZONS_API + "?" + urllib.parse.urlencode({"format": "json", **params})
+    req = urllib.request.Request(url, headers={"User-Agent": "hipparchus-golden/0.1"})
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        text = json.load(resp)["result"]
+    lines = text.splitlines()
+    return lines[lines.index("$$SOE") + 1:lines.index("$$EOE")]
+
+
+def rise_set() -> None:
+    """Rise and set times from Horizons (the upper limb on the refracted
+    sea-level horizon, at one-minute steps), and the ends of the three
+    twilights from Horizons' airless solar elevation every minute."""
+    months = {m: i for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
+                                          "Nov", "Dec"], 1)}
+    out = [
+        "# Rise and set times for Hipparchus tests (sky-plan). Generated "
+        f"{dt.date.today().isoformat()} from {HORIZONS_API} by tools/pipeline/golden.py.",
+        "# rise, set: R_T_S_ONLY='TVH' with the site at sea level (no dip): the minute in which the upper",
+        "# limb crosses the refracted horizon. civil, nautical, astronomical: when the Sun's airless",
+        "# elevation crosses -6, -12, -18 degrees, between one-minute values. jd: UTC.",
+        "site\tlatitude\tlongitude\tnow\tbody\tevent\tjd",
+    ]
+
+    def jd_of(stamp: str) -> float:
+        day, hm = stamp.split()
+        y, mon, d = day.split("-")
+        h, mi, *sec = hm.split(":")
+        u1, u2 = erfa.dtf2d("UTC", int(y), months[mon], int(d), int(h), int(mi), float(sec[0]) if sec else 0.0)
+        return u1 + u2
+
+    for name, when in RISE_SET_NIGHTS:
+        _, lat, lon, _ = next(s for s in SITES if s[0] == name)
+        u1, u2 = erfa.dtf2d("UTC", *when, 0.0)
+        now = u1 + u2
+        start, stop = now + RISE_SET_SPAN[0], now + RISE_SET_SPAN[1]
+        common = {
+            "OBJ_DATA": "'NO'", "MAKE_EPHEM": "'YES'", "EPHEM_TYPE": "'OBSERVER'", "CENTER": "'coord@399'",
+            "COORD_TYPE": "'GEODETIC'", "SITE_COORD": f"'{lon},{lat},0'", "START_TIME": f"'JD {start:.6f}'",
+            "STOP_TIME": f"'JD {stop:.6f}'", "STEP_SIZE": "'1m'", "QUANTITIES": "'4'", "CSV_FORMAT": "'YES'",
+            "TIME_TYPE": "'UT'", "ANG_FORMAT": "'DEG'",
+        }
+        for body, command in RISE_SET_BODIES:
+            for line in horizons_text({**common, "COMMAND": f"'{command}'", "R_T_S_ONLY": "'TVH'"}):
+                f = [x.strip() for x in line.split(",")]
+                event = {"r": "rise", "s": "set"}.get(f[2]) if len(f) > 2 else None
+                if event:
+                    out.append(f"{name}\t{lat}\t{lon}\t{now:.6f}\t{body}\t{event}\t{jd_of(f[0]):.6f}")
+        rows = horizons_text({**common, "COMMAND": "'10'", "APPARENT": "'AIRLESS'", "EXTRA_PREC": "'YES'"})
+        series = [(jd_of(f[0]), float(f[4])) for f in ([x.strip() for x in r.split(",")] for r in rows)]
+        for event, level in [("civil", -6.0), ("nautical", -12.0), ("astronomical", -18.0)]:
+            for (t0, e0), (t1, e1) in zip(series, series[1:]):
+                if (e0 < level) != (e1 < level):
+                    t = t0 + (level - e0) / (e1 - e0) * (t1 - t0)
+                    kind = f"{event}-{'dawn' if e1 > e0 else 'dusk'}"
+                    out.append(f"{name}\t{lat}\t{lon}\t{now:.6f}\tSun\t{kind}\t{t:.6f}")
+    path = GOLDEN / "rise_set.tsv"
+    path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(out) - 5} rise, set and twilight times -> {path}")
+
+
 def moons_excerpt() -> None:
     """The moons' Chebyshev records around the test dates, in the app's
     own moons.bin format (tools/pipeline/moons.py), for the tests."""
@@ -478,6 +555,10 @@ def de440_excerpt() -> None:
     dates += [erfa.dtf2d("UTC", *d[0], 0.0) for d in DATES]
     windows = [((u1 - 2_451_545.0 + u2) * 86_400.0 - 86_400.0, (u1 - 2_451_545.0 + u2) * 86_400.0 + 3_600.0)
                for u1, u2 in dates]
+    for _, when in RISE_SET_NIGHTS:
+        u1, u2 = erfa.dtf2d("UTC", *when, 0.0)
+        mid = (u1 - 2_451_545.0 + u2) * 86_400.0
+        windows.append((mid + (RISE_SET_SPAN[0] - 1.0) * 86_400.0, mid + (RISE_SET_SPAN[1] + 0.1) * 86_400.0))
     out, seen = [], set()
     for seg in skydata.spk_segments(data):
         init, intlen, rsize, n = struct.unpack_from("<4d", data, (seg["last"] - 4) * 8)
@@ -509,6 +590,10 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["orientation"]:
         orientation()
         sys.exit()
+    if sys.argv[1:] == ["rise_set"]:
+        rise_set()
+        de440_excerpt()
+        sys.exit()
     if sys.argv[1:] == ["moons"]:
         moons_table()
         moons_excerpt()
@@ -521,4 +606,5 @@ if __name__ == "__main__":
     orientation()
     moons_table()
     moons_excerpt()
+    rise_set()
     de440_excerpt()

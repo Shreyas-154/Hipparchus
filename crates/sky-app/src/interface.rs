@@ -10,6 +10,7 @@ use sky_ui::egui;
 use sky_ui::panel::{LocationStatus, PanelContext, SettingsPanel};
 use sky_ui::search::{SearchBox, SearchRow};
 use sky_ui::settings::Settings;
+use sky_ui::tonight::{TonightPanel, TonightView};
 use std::time::{Duration, Instant};
 
 /// The mark at its size in the top strip, logical pixels.
@@ -37,6 +38,8 @@ pub struct Actions {
     pub track: bool,
     /// Let it go.
     pub deselect: bool,
+    /// A row of the Tonight panel was chosen: (section, row).
+    pub tonight: Option<(usize, usize)>,
 }
 
 /// What the interface shows this frame, besides the settings.
@@ -44,11 +47,14 @@ pub struct Shown<'a> {
     pub site: &'a Site,
     /// The selected object, if any.
     pub nameplate: Option<&'a Nameplate>,
+    /// Tonight, while its panel is open and the ephemeris allows it.
+    pub tonight: Option<&'a TonightView>,
 }
 
 pub struct Interface {
     pub ctx: egui::Context,
     pub panel: SettingsPanel,
+    pub tonight: TonightPanel,
     pub search: SearchBox,
     /// Values from the settings files that could not be used as written.
     pub problems: Vec<String>,
@@ -75,6 +81,7 @@ impl Interface {
         Self {
             ctx,
             panel: SettingsPanel::default(),
+            tonight: TonightPanel::default(),
             search: SearchBox::default(),
             problems,
             save_error: None,
@@ -133,11 +140,16 @@ impl Interface {
         let ctx = self.ctx.clone();
         let output = ctx.run_ui(input, |ui| {
             let mark = self.mark(ui.ctx());
-            let strip = chrome::top_strip(ui, mark.as_ref(), self.panel.open, &mut self.search, find);
+            let strip =
+                chrome::top_strip(ui, mark.as_ref(), self.panel.open, self.tonight.open, &mut self.search, find);
             if strip.toggle_settings {
                 self.panel.open = !self.panel.open;
             }
+            if strip.toggle_tonight {
+                self.tonight.open = !self.tonight.open;
+            }
             actions.picked = strip.picked;
+            actions.tonight = self.tonight.show(ui, shown.tonight);
             let cx = PanelContext {
                 problems: &self.problems,
                 folder: &self.folder,

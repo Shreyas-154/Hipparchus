@@ -15,8 +15,8 @@ How Hipparchus is put together, and the rules that keep it that way.
 | `sky-ephem` | Sun, Moon and planets from JPL DE440 (SPK reader, sizes, magnitudes, phases), their rotation (IAU 2015) and shapes, Saturn's rings; small bodies later | sky-core | part built |
 | `sky-catalog` | star, constellation and deep-sky file formats, tiles, validation; the search index over every name | sky-core | part built |
 | `sky-render` | GPU drawing: the lit sky, stars, the Sun, Moon and planets with their surface maps and Saturn's rings, constellation figures and boundaries, grids, ground, labels; later 3D | sky-core, sky-catalog, sky-ephem | part built |
-| `sky-ui` | interface: the settings and profile (declared once; files, panel and docs made from them), formats and time zones, the Alidade theme, widgets, top strip with the search box, site and object nameplates; later timeline, red mode | sky-core | part built |
-| `sky-plan` | tonight ranking, horizon, weather scoring, equipment, log | sky-core, sky-ephem, sky-catalog | placeholder |
+| `sky-ui` | interface: the settings and profile (declared once; files, panel and docs made from them), formats and time zones, the Alidade theme, widgets, top strip with the search box, site and object nameplates, the Tonight panel; later timeline, red mode | sky-core | part built |
+| `sky-plan` | the night ahead (sunset, twilights, dark hours, sunrise), rise, set and best times, what is worth seeing tonight with the Moon's light; later horizon, weather scoring, equipment, log | sky-core, sky-ephem, sky-catalog | part built |
 | `sky-net` | opt-in downloads with verification | nothing in the workspace | placeholder |
 | `sky-app` | the `hipparchus` program: window, input, the egui painter, saving settings, finding the location through Windows, command line | everything | part built |
 

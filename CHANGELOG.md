@@ -12,6 +12,23 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Tonight (the U key, or the Tonight key in the top strip): the night
+  ahead from the profile's place, or the one under way. Sunset, the ends of
+  civil, nautical and astronomical twilight, the dark hours and sunrise;
+  the Moon's phase, rise and set and what its light does to the night;
+  then the Moon and planets, the brightest and best galaxies, clusters and
+  nebulae (every Messier object, everything brighter than magnitude 7.5,
+  and every object with a photograph), and the constellations high in the
+  evening. Each says when it rises and sets, when it is best seen and how
+  high, and whether the eye, binoculars or a telescope shows it from the
+  user's sky, with the Moon's light by the model of Krisciunas and
+  Schaefer (1991); a planet that cannot be seen says why. Choosing a row
+  turns the view to it, moving the clock to its best hour if it is down or
+  the sky too bright. New in the `sky-plan` crate, checked against JPL
+  Horizons: every rise and set falls within the minute Horizons gives, and
+  twilight times agree within 5 seconds, including the polar night, the
+  midnight Sun and a summer night that never gets fully dark.
+  `--open tonight` starts with the panel open.
 - Photographs of thirty of the finest galaxies, clusters and nebulae, from
   the image archives of ESO, NSF NOIRLab and ESA/Hubble (CC BY 4.0): M42,
   M8, M16, M17, M20, the Carina Nebula, M31, M33, M51, M83, M104, NGC 253,
@@ -276,6 +293,9 @@ follow [Semantic Versioning](https://semver.org/).
 - Clicking no longer selects a star hidden below the ground.
 
 ### Changed
+- A deep-sky object whose catalogue V magnitude is fainter than its B
+  magnitude (NGC 253: 11.1 against 7.9) is taken at its B magnitude made
+  visual, as no galaxy or nebula is fainter in V than in B.
 - The eye adapts to what it looks at: as the Moon, a planet or the Sun
   grows to fill a twentieth of the view, the exposure moves smoothly to
   show its lit surface bright but not glaring, whatever its phase. A

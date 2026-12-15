@@ -71,7 +71,11 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
     if let Some(interface) = ui {
         let site = site(view, sky, &frame, &bodies);
         let plate = nameplate(view, sky, &frame, &bodies);
-        let shown = Shown { site: &site, nameplate: plate.as_ref() };
+        let mut tonight = crate::tonight::TonightCache::default();
+        if interface.tonight.open {
+            tonight.update(view, sky);
+        }
+        let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight: tonight.view() };
         let mut find = |query: &str| search_rows(sky, &frame, &bodies, query).1;
         let mut settings = view.settings.clone();
         let input = || egui::RawInput {

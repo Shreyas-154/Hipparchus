@@ -31,6 +31,7 @@ publish = false
 sky-core = { path = "crates/sky-core" }
 sky-catalog = { path = "crates/sky-catalog" }
 sky-ephem = { path = "crates/sky-ephem" }
+sky-plan = { path = "crates/sky-plan" }
 sky-render = { path = "crates/sky-render" }
 sky-ui = { path = "crates/sky-ui" }
 # sky-plan and sky-net join this list when they have code.

@@ -14,6 +14,7 @@ use sky_core::frames::altaz_from_enu;
 use sky_core::time::{DateTime, RotationSource, SECONDS_PER_DAY, now_jd};
 use sky_core::{Atmosphere, Body, Ephemeris, Observer, SkyFrame, Vec3};
 use sky_ephem::{BodyView, EPHEMERIS_FILE, MOONS_FILE, Moon, MoonEphemeris, MoonView, Spk, solar_system};
+use sky_plan::Instrument;
 use sky_render::{Camera, Scene, Selection, Toggles};
 use sky_ui::chrome::{Nameplate, Readout, Site};
 use sky_ui::format::Zone;
@@ -248,6 +249,12 @@ impl Clock {
     pub fn slower(&mut self) {
         self.rebase();
         self.rate = RATES.iter().rev().copied().find(|&r| r < self.rate).unwrap_or(self.rate);
+    }
+
+    /// Moves the clock to `jd`, running on from there as before.
+    pub fn set_jd(&mut self, jd: f64) {
+        self.rebase();
+        self.base_jd = jd.clamp(JD_RANGE.0, JD_RANGE.1);
     }
 
     pub fn step_days(&mut self, days: f64) {
@@ -626,7 +633,7 @@ fn star_kind(star: &Star, data: &SkyData) -> String {
 
 /// A galaxy, cluster or nebula's name: its common name, else "M31", else
 /// its catalogue designation.
-fn deep_sky_title(d: &DeepSky) -> String {
+pub(crate) fn deep_sky_title(d: &DeepSky) -> String {
     d.names.first().cloned().unwrap_or_else(|| d.short())
 }
 
@@ -643,7 +650,7 @@ fn deep_sky_names(d: &DeepSky, title: &str) -> Vec<String> {
 }
 
 /// "galaxy in Andromeda", or "galaxy (Sb) in Andromeda" with the type.
-fn deep_sky_kind(d: &DeepSky, data: &SkyData, with_type: bool) -> String {
+pub(crate) fn deep_sky_kind(d: &DeepSky, data: &SkyData, with_type: bool) -> String {
     let constellation = data.constellation(&d.constellation).map_or(d.constellation.as_str(), |c| c.name.as_str());
     match d.hubble.as_str() {
         hubble if with_type && !hubble.is_empty() => format!("{} ({hubble}) in {constellation}", d.kind.words()),
@@ -670,6 +677,12 @@ fn moon_phase(moon: &BodyView, frame: &SkyFrame, bodies: &[BodyView]) -> &'stati
         let (sun_ra, _) = (frame.npb * sun.sighting.apparent).to_spherical();
         (moon_ra - sun_ra).rem_euclid(TAU) < PI
     });
+    phase_name(lit, waxing)
+}
+
+/// The Moon's phase by name, from the fraction lit and whether it is
+/// waxing.
+pub(crate) fn phase_name(lit: f64, waxing: bool) -> &'static str {
     match (lit, waxing) {
         (l, _) if l < 0.03 => "new Moon",
         (l, _) if l > 0.97 => "full Moon",
@@ -826,11 +839,11 @@ fn visibility(observed: Vec3, magnitude: Option<f64>, extended: bool, sun_alt: O
             _ => "The sky is too bright to see it now.",
         }
     } else {
-        match if extended { m + 1.0 } else { m } {
-            m if m <= limit - 0.3 => "Visible to the naked eye from your sky.",
-            m if m <= limit + 4.0 => "Visible in binoculars from your sky.",
-            m if m <= limit + 8.0 => "Needs a small telescope from your sky.",
-            _ => "Needs a large telescope.",
+        match Instrument::needed(m, extended, limit) {
+            Instrument::NakedEye => "Visible to the naked eye from your sky.",
+            Instrument::Binoculars => "Visible in binoculars from your sky.",
+            Instrument::SmallTelescope => "Needs a small telescope from your sky.",
+            Instrument::LargeTelescope => "Needs a large telescope.",
         }
     };
     format!("{place} {how}")
@@ -1033,7 +1046,7 @@ pub fn moon_nameplate(
 }
 
 /// The nearest of sixteen compass points to an azimuth in radians.
-fn compass(azimuth: f64) -> &'static str {
+pub(crate) fn compass(azimuth: f64) -> &'static str {
     const POINTS: [&str; 16] =
         ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
     let i = (azimuth.to_degrees().rem_euclid(360.0) / 22.5).round() as usize % 16;
@@ -1524,6 +1537,49 @@ mod tests {
         sky.moons = None;
         let bodies = view.bodies(&sky, &frame);
         assert!(moon_views(&sky, &frame, &bodies).is_empty() && nameplate(&view, &sky, &frame, &bodies).is_none());
+    }
+
+    #[test]
+    fn tonight_lists_the_night_and_what_to_see() {
+        let (mut sky, _) = small_sky();
+        sky.ephemeris = Some(Spk::parse(include_bytes!("../../../tests/golden/de440_excerpt.bsp")).unwrap());
+        let mut view = ViewState::new(Settings::default());
+        let home = &mut view.settings.profile.home;
+        (home.name, home.latitude, home.longitude, home.elevation) = ("Greenwich".into(), 51.4769, -0.0005, 0.0);
+        home.time_zone = "Europe/London".into();
+        view.sync_zone();
+        // Noon on 12 December 2026: the night ahead.
+        view.clock = Clock::starting_at(2_461_387.0);
+        view.clock.toggle_pause();
+        let mut tonight = crate::tonight::TonightCache::default();
+        tonight.update(&view, &sky);
+        let shown = tonight.view().expect("the excerpt covers the night");
+        let time = |label: &str| shown.times.iter().find(|(l, _)| l == label).map(|(_, t)| t.as_str());
+        // Horizons: sunset 15:50 and sunrise 07:57 GMT (tests/golden/rise_set.tsv).
+        assert_eq!((time("Sunset"), time("Sunrise")), (Some("15:50"), Some("07:57")), "{:?}", shown.times);
+        assert!(time("Dark").is_some_and(|t| t.contains(" to ")));
+        assert!(shown.subtitle.contains("Greenwich"));
+        let before = shown.times.clone();
+        let titles = |s: usize| shown.sections[s].rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>();
+        assert_eq!(titles(0), ["Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"]);
+        // Mercury is lost in the Sun's glare; Jupiter is up late.
+        let mercury = &shown.sections[0].rows[1];
+        assert!(mercury.hidden && mercury.detail.contains("Sun"), "{mercury:?}");
+        let jupiter = &shown.sections[0].rows[4];
+        assert_eq!(jupiter.tag, "Naked eye");
+        assert!(jupiter.detail.starts_with("Best at ") && jupiter.detail.contains("Magnitude −2"), "{jupiter:?}");
+        // M31 is high in a December evening and seen by eye.
+        assert_eq!(shown.sections[1].rows[0].title, "M31 Andromeda Galaxy");
+        assert_eq!(shown.sections[1].rows[0].tag, "Naked eye");
+        let (found, best) = tonight.target((1, 0)).unwrap();
+        assert_eq!(found, Found::DeepSky(0));
+        assert!(best > 2_461_387.1 && best < 2_461_387.9);
+        assert_eq!(tonight.target((0, 1)), None, "a hidden row leads nowhere");
+        // The plan stands while the clock stays in its night, and a new
+        // one is made for the next.
+        view.clock.set_jd(2_461_387.6);
+        tonight.update(&view, &sky);
+        assert_eq!(tonight.view().unwrap().times, before);
     }
 
     #[test]

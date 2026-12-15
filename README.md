@@ -110,6 +110,11 @@ every star.
 </table>
 
 <p align="center">
+  <img src="docs/images/tonight.png" alt="The Tonight panel beside the evening sky: sunset, dark hours and sunrise, the Moon, and the planets with when each is best" width="100%"><br>
+  <sub><b>What's up tonight.</b> Press U: the night ahead from your own place, the Moon and each planet with when it rises, when it is best and what it takes to see it, then the galaxies, clusters and nebulae worth finding. Choose one and the view turns to it, at its best hour if it is not up yet.</sub>
+</p>
+
+<p align="center">
   <img src="docs/images/light-pollution.png" alt="The same moment from a dark site and from a city" width="100%"><br>
   <sub><b>Your own sky.</b> Tell Hipparchus how dark your sky is, and it adds that light pollution: the faint stars fade and the bright ones remain, as they do outside.</sub>
 </p>
@@ -153,6 +158,13 @@ every star.
   far and how big, and a plain note on whether you can see it with your
   eyes, binoculars or a telescope from your sky. **Track** keeps it in the
   middle as the sky turns.
+- **Tonight** (press `U`): sunset, the twilights, the dark hours and
+  sunrise for your place, and the Moon's phase, rise and set. Then the Moon
+  and planets, the best galaxies, clusters and nebulae, and the
+  constellations overhead, each with when it rises, when it is best, and
+  whether your eyes, binoculars or a telescope will show it. The Moon's
+  light is taken into account. Rise and set times match NASA JPL's Horizons
+  to the minute it reports.
 
 **A sky that looks like yours**
 
@@ -194,6 +206,7 @@ every star.
 | Click | identify a star, planet, galaxy, cluster or nebula |
 | `/`, Ctrl+F | search: arrow keys to choose, Enter to go |
 | T | track the selected object |
+| U | what's up tonight |
 | Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
 | C, B, A, E, G, W, P | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way, photos |
 | D, R | daylight and twilight, refraction |
@@ -209,9 +222,9 @@ every star.
   twilight sky, all 88 constellations, 12,000 deep-sky objects, settings and
   profile, finding your location, background music, search and the object
   nameplate, the surfaces of the Moon and planets, the planets' moons, the
-  Milky Way, photographs of thirty nebulae and galaxies.
-- Next: "what's up tonight" from your location, with rise and set times; a
-  night timeline from sunset to sunrise;
+  Milky Way, photographs of thirty nebulae and galaxies, what's up tonight
+  with rise and set times.
+- Next: a night timeline from sunset to sunrise;
   offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
   red night mode; the installer and portable zip.
 
@@ -497,6 +510,11 @@ to its object's brightness by the pipeline.
 - The lit sky: E. Bruneton's *Precomputed Atmospheric Scattering* (2008,
   revised 2017) and S. Hillaire 2020; the eye's limit after B. E. Schaefer
   1990; airmass after Rozenberg; dark skies by J. E. Bortle's scale (2001).
+- Moonlight on the sky, for what can be seen tonight: K. Krisciunas and
+  B. E. Schaefer, *A model of the brightness of moonlight* (1991). Rise and
+  set by the almanac convention: 34′ of refraction at the horizon and the
+  Sun's 16′ semidiameter, as in the *Explanatory Supplement to the
+  Astronomical Almanac*.
 - Time zones: the IANA time zone database (public domain), through jiff.
 - J. Meeus, *Astronomical Algorithms*, for worked examples in the tests.
 
@@ -504,6 +522,8 @@ to its object's brightness by the pipeline.
 
 - ERFA, the open version of the IAU's SOFA software, through pyerfa; and
   NASA JPL's Horizons system.
+- Rise, set and twilight times: NASA JPL's Horizons, for five nights at
+  Greenwich, Paranal and Longyearbyen.
 - ESA's Gaia DR3 (Gaia Collaboration, Vallenari and others 2023), via CDS
   VizieR (I/355), for where each photograph lies; and the Hipparcos
   catalogue for the widest.

@@ -200,14 +200,18 @@ impl DeepSky {
     /// Typical colour of a galaxy, blue minus visual magnitude.
     pub const GALAXY_B_MINUS_V: f32 = 0.8;
 
-    /// Its visual magnitude, or an estimate of it when only the blue one
-    /// is known (galaxies are about 0.8 brighter in visual light), for
-    /// deciding when it is drawn. 15 when nothing is known.
+    /// Its visual magnitude, or an estimate of it from the blue one
+    /// (galaxies are about 0.8 brighter in visual light), for deciding when
+    /// it is drawn and what it takes to see it. 15 when nothing is known.
+    /// No galaxy or nebula is fainter in V than in B: where the catalogue
+    /// says so (NGC 253's V is 11.1, its B 7.9), the V is not the whole
+    /// object's, and the estimate from B is used.
     pub fn visual(&self) -> f32 {
+        let from_blue = |b: f32| if self.kind.symbol() == Symbol::Galaxy { b - Self::GALAXY_B_MINUS_V } else { b };
         match (self.vmag, self.bmag) {
+            (Some(v), Some(b)) if v > b => from_blue(b),
             (Some(v), _) => v,
-            (None, Some(b)) if self.kind.symbol() == Symbol::Galaxy => b - Self::GALAXY_B_MINUS_V,
-            (None, Some(b)) => b,
+            (None, Some(b)) => from_blue(b),
             (None, None) => 15.0,
         }
     }
@@ -351,6 +355,8 @@ mod tests {
         assert_eq!(m31.visual(), 3.44, "visual when measured");
         let blue_only = DeepSky { vmag: None, ..m31.clone() };
         assert!((blue_only.visual() - (4.29 - 0.8)).abs() < 1e-6, "a galaxy's blue magnitude, made visual");
+        let ngc253 = DeepSky { vmag: Some(11.11), bmag: Some(7.94), ..m31.clone() };
+        assert!((ngc253.visual() - (7.94 - 0.8)).abs() < 1e-6, "a V fainter than B is not the whole galaxy's");
         let ic434 = &objects[2];
         assert_eq!((ic434.major, ic434.minor, ic434.magnitude()), (0.0, 0.0, None));
         assert_eq!(ic434.visual(), 15.0, "nothing known");

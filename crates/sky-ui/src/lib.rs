@@ -16,6 +16,7 @@ pub mod search;
 pub mod settings;
 pub mod store;
 pub mod theme;
+pub mod tonight;
 pub mod widgets;
 
 /// The egui this crate is built on, for the app's painter and input.

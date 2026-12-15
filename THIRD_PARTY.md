@@ -189,6 +189,8 @@ Formulas and models the code follows, each cited where it is used:
 | Planet magnitudes | A. Mallama and J. L. Hilton 2018 | `sky-ephem::physical` |
 | The Moon's phase law | *Allen's Astrophysical Quantities* | `sky-ephem::physical` |
 | Where a photograph lies on the sky | the Astronomy Visualization Metadata standard, version 1.2 (IVOA Note, 2011); E. W. Greisen and M. R. Calabretta 2002, A&A 395, 1061, and M. R. Calabretta and E. W. Greisen 2002, A&A 395, 1077 (FITS world coordinates: the CROTA2 convention and the gnomonic projection) | `tools/pipeline/photos.py`, `sky-catalog::photos`, `photos.wgsl` |
+| Moonlight on the sky | K. Krisciunas and B. E. Schaefer, *A model of the brightness of moonlight*, PASP 103, 1033 (1991) | `sky-plan` (`seeing.rs`) |
+| Rise, set and twilight | the almanac convention (34′ of refraction at the horizon, the Sun's 16′ semidiameter; twilights at 6°, 12° and 18°), as in the *Explanatory Supplement to the Astronomical Almanac*; checked against NASA JPL's Horizons | `sky-plan` |
 | Worked examples for tests | J. Meeus, *Astronomical Algorithms* | tests |
 
 ## Constellation figures

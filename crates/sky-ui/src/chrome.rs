@@ -20,17 +20,20 @@ const INSET: f32 = 12.0;
 pub struct StripResponse {
     /// The settings key was pressed.
     pub toggle_settings: bool,
+    /// The Tonight key was pressed.
+    pub toggle_tonight: bool,
     /// A search result was chosen: its place in what `find` returned.
     pub picked: Option<usize>,
 }
 
 /// The top strip: the mark and name at the left, the search box in the
-/// middle, the settings key at the right. Mode keys join it as they are
-/// built.
+/// middle, the Tonight and settings keys at the right. Mode keys join it
+/// as they are built.
 pub fn top_strip(
     ui: &mut Ui,
     mark: Option<&egui::TextureHandle>,
     settings_open: bool,
+    tonight_open: bool,
     search: &mut SearchBox,
     find: &mut dyn FnMut(&str) -> Vec<SearchRow>,
 ) -> StripResponse {
@@ -52,6 +55,9 @@ pub fn top_strip(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let key = widgets::key(ui, "Settings", settings_open).on_hover_text("Settings and profile (Ctrl+,)");
                 out.toggle_settings = key.clicked();
+                let key = widgets::key(ui, "Tonight", tonight_open)
+                    .on_hover_text("What is worth seeing tonight, and when (U)");
+                out.toggle_tonight = key.clicked();
             });
         });
         let field = Rect::from_center_size(strip.center(), vec2(SEARCH_WIDTH, CONTROL_HEIGHT));
@@ -82,10 +88,11 @@ pub struct Site {
     pub notes: Vec<String>,
 }
 
-/// The site nameplate, top left: place, coordinates, local date and time.
+/// The site nameplate, top left of the sky (right of the Tonight panel
+/// when it is open): place, coordinates, local date and time.
 pub fn site_nameplate(ui: &mut Ui, top: f32, site: &Site) {
     let p = palette();
-    let origin = pos2(ui.max_rect().left() + INSET, top + INSET);
+    let origin = pos2(ui.available_rect_before_wrap().left() + INSET, top + INSET);
     egui::Area::new(egui::Id::unique("site nameplate"))
         .fixed_pos(origin)
         .order(egui::Order::Middle)

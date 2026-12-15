@@ -2369,6 +2369,7 @@ dependencies = [
  "sky-catalog",
  "sky-core",
  "sky-ephem",
+ "sky-plan",
  "sky-render",
  "sky-ui",
  "wgpu",
@@ -2404,6 +2405,11 @@ version = "0.1.0-dev"
 [[package]]
 name = "sky-plan"
 version = "0.1.0-dev"
+dependencies = [
+ "sky-catalog",
+ "sky-core",
+ "sky-ephem",
+]
 
 [[package]]
 name = "sky-render"

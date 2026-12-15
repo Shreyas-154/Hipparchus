@@ -3,7 +3,7 @@
 
 [package]
 name = "sky-plan"
-description = "Observation planning for Hipparchus: tonight's targets, horizon, weather scoring."
+description = "Observation planning for Hipparchus: the night ahead and what is worth seeing in it."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,9 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+sky-catalog.workspace = true
+sky-core.workspace = true
+sky-ephem.workspace = true
 
 [lints]
 workspace = true

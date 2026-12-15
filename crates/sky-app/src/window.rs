@@ -9,7 +9,8 @@ use crate::interface::{Interface, Shown};
 use crate::location::{self, Locator};
 use crate::music::Music;
 use crate::painter::{Painter, Target, ui_format};
-use crate::state::{Sky, ViewState, nameplate, search_rows, selection_of, site, title};
+use crate::state::{Sky, ViewState, nameplate, search_rows, seen, selection_of, site, title};
+use crate::tonight::TonightCache;
 use anyhow::{Context, Result, anyhow};
 use sky_catalog::Found;
 use sky_render::{Renderer, open_device, pick};
@@ -72,6 +73,7 @@ pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf,
         minimised: false,
         occluded: false,
         search_hits: Vec::new(),
+        tonight: TonightCache::default(),
     };
     event_loop.run_app(&mut app).context("window system error")?;
     app.save_now();
@@ -139,6 +141,8 @@ struct App {
     occluded: bool,
     /// What each row of the search list is.
     search_hits: Vec<Found>,
+    /// Tonight's plan, made while its panel is open.
+    tonight: TonightCache,
 }
 
 impl App {
@@ -269,6 +273,26 @@ impl App {
         self.last_title = long_ago();
     }
 
+    /// Turns the view to a row of the Tonight panel. If it is down, or the
+    /// sky too bright to see it, the clock first goes to when it is best.
+    fn choose_tonight(&mut self, row: (usize, usize)) {
+        let Some((found, best)) = self.tonight.target(row) else { return };
+        let frame = self.view.sky_frame(&self.sky);
+        let bodies = self.view.bodies(&self.sky, &frame);
+        let up = seen(found, &self.sky, &frame, &bodies).is_some_and(|enu| enu.z > 0.0);
+        let sun_alt = bodies.iter().find(|v| v.body() == sky_core::Body::Sun).map_or(-1.0, |v| v.observed.z);
+        if up && sun_alt < (-6f64).to_radians().sin() {
+            self.go_to(found, &frame, &bodies);
+            return;
+        }
+        self.view.clock.set_jd(best);
+        let frame = self.view.sky_frame(&self.sky);
+        let bodies = self.view.bodies(&self.sky, &frame);
+        self.go_to(found, &frame, &bodies);
+        let time = self.view.formats().time(&self.view.zone.local(best).time, false);
+        self.notify(format!("Showing {time}, when it is best seen tonight"));
+    }
+
     /// Starts or stops tracking the selected object.
     fn toggle_tracking(&mut self) {
         let frame = self.view.sky_frame(&self.sky);
@@ -351,6 +375,7 @@ impl App {
             KeyCode::KeyA if !ev.repeat => d.altaz_grid = !d.altaz_grid,
             KeyCode::KeyE if !ev.repeat => d.equatorial_grid = !d.equatorial_grid,
             KeyCode::KeyW if !ev.repeat => d.milky_way = !d.milky_way,
+            KeyCode::KeyU if !ev.repeat => self.interface.tonight.open = !self.interface.tonight.open,
             KeyCode::KeyP if !ev.repeat => d.deep_sky_photos = !d.deep_sky_photos,
             KeyCode::KeyD if !ev.repeat => {
                 d.atmosphere = !d.atmosphere;
@@ -375,6 +400,8 @@ impl App {
             KeyCode::Escape if !ev.repeat => {
                 if self.interface.panel.open {
                     self.interface.panel.open = false;
+                } else if self.interface.tonight.open {
+                    self.interface.tonight.open = false;
                 } else if self.view.selected.take().is_none()
                     && let Some(w) = &self.window
                     && w.fullscreen().is_some()
@@ -487,8 +514,15 @@ impl App {
             *hits = found;
             rows
         };
-        let shown = Shown { site: &site, nameplate: plate.as_ref() };
+        if self.interface.tonight.open {
+            self.tonight.update(&self.view, sky);
+        }
+        let tonight = self.interface.tonight.open.then(|| self.tonight.view()).flatten();
+        let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight };
         let (mut output, actions) = self.interface.run(input, &mut self.view.settings, &shown, &mut find);
+        if let Some(row) = actions.tonight {
+            self.choose_tonight(row);
+        }
         if let Some(found) = actions.picked.and_then(|i| self.search_hits.get(i).copied()) {
             self.go_to(found, &frame, &bodies);
         }
