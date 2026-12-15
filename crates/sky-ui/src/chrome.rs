@@ -161,6 +161,9 @@ pub struct Nameplate {
     pub readouts: Vec<Readout>,
     /// One plain sentence or two: where it is, and how it can be seen.
     pub note: String,
+    /// Whose photo of it the sky shows, and under what licence; empty
+    /// without one.
+    pub credit: String,
     /// The view keeps it in the middle as the sky turns.
     pub tracking: bool,
 }
@@ -242,6 +245,18 @@ pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate) -> NameplateResponse {
                             ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(&plate.note).font(Role::Body.font(size::SM)).color(p.text),
+                                )
+                                .wrap(),
+                            );
+                        });
+                    }
+                    if !plate.credit.is_empty() {
+                        ui.add_space(6.0);
+                        ui.horizontal_top(|ui| {
+                            ui.set_width(width - 6.0);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&plate.credit).font(Role::Ui.font(size::XS)).color(p.text_dim),
                                 )
                                 .wrap(),
                             );
@@ -376,6 +391,9 @@ mod tests {
                 Readout::new("Magnitude", "5.8"),
             ],
             note: "34° up in the WNW. Visible in binoculars from your sky; a telescope shows its stars.".into(),
+            credit: "Photo: NASA, ESA and the Hubble Heritage Team, with a credit long enough to wrap twice \
+                     over (CC BY 4.0)"
+                .into(),
             tracking: true,
         };
         for palette in crate::theme::PALETTES {

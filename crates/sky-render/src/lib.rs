@@ -13,6 +13,7 @@
 mod atmosphere;
 pub mod camera;
 pub mod labels;
+mod photos;
 mod renderer;
 pub mod scene;
 mod surfaces;

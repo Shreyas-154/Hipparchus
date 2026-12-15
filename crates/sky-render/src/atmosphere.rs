@@ -576,6 +576,7 @@ mod tests {
             stars: true,
             deep_sky: true,
             milky_way: true,
+            photos: true,
             planets: true,
             sun_and_moon: true,
             star_names: true,

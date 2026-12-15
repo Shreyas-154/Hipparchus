@@ -90,6 +90,24 @@ pub fn load_milky_way(dir: &Path) -> (Option<SurfaceMap>, Option<String>) {
 /// RGB or RGBA (or grey) image twice as wide as tall, within the size
 /// limits, before decoding its pixels.
 pub fn parse_map(bytes: &[u8]) -> Result<SurfaceMap, String> {
+    decode_png(bytes, |width, height| {
+        if (MIN_MAP_WIDTH..=MAX_MAP_WIDTH).contains(&width) && height.checked_mul(2) == Some(width) {
+            Ok(())
+        } else {
+            Err(format!(
+                "a map must be twice as wide as tall, {MIN_MAP_WIDTH} to {MAX_MAP_WIDTH} pixels wide; this is {width} × {height}"
+            ))
+        }
+    })
+}
+
+/// Reads an 8-bit RGB, RGBA or grey PNG of at most MAX_MAP_WIDTH² / 2
+/// pixels as RGBA, if `shape` accepts its width and height; that is asked
+/// before any pixel is decoded.
+pub(crate) fn decode_png(
+    bytes: &[u8],
+    shape: impl FnOnce(u32, u32) -> Result<(), String>,
+) -> Result<SurfaceMap, String> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let max = MAX_MAP_WIDTH as usize;
@@ -99,10 +117,9 @@ pub fn parse_map(bytes: &[u8]) -> Result<SurfaceMap, String> {
         let info = reader.info();
         (info.width, info.height)
     };
-    if !(MIN_MAP_WIDTH..=MAX_MAP_WIDTH).contains(&width) || height.checked_mul(2) != Some(width) {
-        return Err(format!(
-            "a map must be twice as wide as tall, {MIN_MAP_WIDTH} to {MAX_MAP_WIDTH} pixels wide; this is {width} × {height}"
-        ));
+    shape(width, height)?;
+    if u64::from(width) * u64::from(height) > (max * max / 2) as u64 {
+        return Err(format!("{width} × {height} is too large"));
     }
     let mut buf = vec![0; reader.output_buffer_size().ok_or("the image is too large")?];
     let frame = reader.next_frame(&mut buf).map_err(|e| format!("the image data is damaged ({e})"))?;

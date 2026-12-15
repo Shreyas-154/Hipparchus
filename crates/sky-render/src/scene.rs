@@ -20,6 +20,7 @@ pub const FLAG_FIGURES: u32 = 8;
 pub const FLAG_SELECTION: u32 = 16;
 pub const FLAG_BOUNDARIES: u32 = 32;
 pub const FLAG_DEEPSKY: u32 = 64;
+pub const FLAG_PHOTOS: u32 = 128;
 
 /// How much fainter than the stars' limit a deep-sky symbol is still
 /// drawn: a chart marks objects the eye alone would miss, and more of
@@ -39,6 +40,9 @@ pub struct Toggles {
     /// Galaxies, clusters and nebulae.
     pub deep_sky: bool,
     pub milky_way: bool,
+    /// Photographs of galaxies, clusters and nebulae, where the sky data
+    /// has them.
+    pub photos: bool,
     /// Mercury to Neptune.
     pub planets: bool,
     pub sun_and_moon: bool,
@@ -218,18 +222,25 @@ fn grid_step(fov_deg: f64, steps: &[f64]) -> f64 {
 const MILKY_WAY_REFERENCE_VALUE: f64 = 0.8;
 const MILKY_WAY_REFERENCE_MAG: f64 = 20.3;
 
-/// The dark-adapted eye sees faint, broad light such as the Milky Way's far
-/// more strongly than a screen showing its luminance does (a screen's
-/// night sky is nearly black). This gain, a perceptual choice like
+/// The dark-adapted eye sees faint, broad light such as the Milky Way's or
+/// a nebula's far more strongly than a screen showing its luminance does (a
+/// screen's night sky is nearly black). This gain, a perceptual choice like
 /// `POLLUTION_KEPT` in the star shader, not a measurement, brings it back
 /// to how it looks from a dark site, while twilight, moonlight and light
 /// pollution still hide it in proportion.
-const MILKY_WAY_SEEN: f64 = 3.0;
+const FAINT_LIGHT_SEEN: f64 = 3.0;
 
 /// Luminance, cd/m², drawn for a linear value of 1 in the Milky Way map.
 pub fn milky_way_scale() -> f64 {
     sky_core::sky_quality::luminance_of_surface_brightness(MILKY_WAY_REFERENCE_MAG) / MILKY_WAY_REFERENCE_VALUE
-        * MILKY_WAY_SEEN
+        * FAINT_LIGHT_SEEN
+}
+
+/// Luminance, cd/m², drawn for a linear value of 1 in a photo whose mean
+/// over its object is `mean`, so that mean is drawn at the object's
+/// `surface` brightness (magnitudes per square arcsecond).
+pub fn photo_scale(surface: f64, mean: f64) -> f64 {
+    sky_core::sky_quality::luminance_of_surface_brightness(surface) / mean.max(1e-6) * FAINT_LIGHT_SEEN
 }
 
 pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: &SkyLight) -> FrameUniforms {
@@ -248,6 +259,7 @@ pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: 
         (t.figures, FLAG_FIGURES),
         (t.boundaries, FLAG_BOUNDARIES),
         (t.deep_sky, FLAG_DEEPSKY),
+        (t.photos, FLAG_PHOTOS),
     ]
     .iter()
     .filter(|(on, _)| *on)
@@ -474,6 +486,7 @@ mod tests {
             stars: true,
             deep_sky,
             milky_way: true,
+            photos: true,
             planets: true,
             sun_and_moon: true,
             star_names: true,

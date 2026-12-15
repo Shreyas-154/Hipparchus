@@ -92,6 +92,14 @@ every star.
     <td><b>Saturn and its rings.</b> The C, B and A rings and the Cassini Division at their true radii, lit by the Sun and laying their shadow across the globe.</td>
   </tr>
   <tr>
+    <td><img src="docs/images/orion-nebula.png" alt="The Orion Nebula up close: Hubble's photograph laid on the sky under the catalogue's stars, with its nameplate crediting the photo"></td>
+    <td><img src="docs/images/carina-nebula.png" alt="The Carina Nebula from Paranal Observatory: a photograph laid on the sky among the catalogue's stars"></td>
+  </tr>
+  <tr>
+    <td><b>Photographs on the sky.</b> The Orion Nebula in Hubble's mosaic, fitted to Gaia's stars to a fraction of a pixel and shown as bright as the nebula is; the nameplate credits the photo. Photo: NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team (CC BY 4.0).</td>
+    <td><b>Thirty of the finest.</b> The Carina Nebula from Paranal, one of thirty galaxies, clusters and nebulae photographed by ESO, NOIRLab and ESA/Hubble. Each fades in as you zoom toward it. Photo: CTIO/NOIRLab/NSF/AURA/N. Smith (University of Minnesota) (CC BY 4.0).</td>
+  </tr>
+  <tr>
     <td><img src="docs/images/twilight.png" alt="Dusk to the south-west, with the first stars appearing"></td>
     <td><img src="docs/images/southern-sky.png" alt="The southern sky from Paranal Observatory: the Milky Way from Sagittarius to Carina, the Magellanic Clouds and the constellation boundaries"></td>
   </tr>
@@ -151,6 +159,11 @@ every star.
 - The Milky Way, from NASA's maps of 1.7 billion stars measured by Gaia: its
   star clouds and dark lanes of dust, as bright as they really are, so
   twilight, moonlight and town lights hide it as they do outdoors.
+- Photographs of thirty of the finest nebulae, galaxies and clusters, from
+  ESO, NOIRLab and ESA/Hubble, laid on the sky at their true place, size and
+  angle, each fitted to Gaia's stars, and as bright as the object itself:
+  they fade in as you zoom toward them, and the sky's own light hides them
+  as it does at the eyepiece.
 - Daylight, twilight and moonlight from a physical model of the atmosphere,
   so the sky hides the stars exactly as the real one does.
 - Your light pollution, as a Bortle class or the faintest star you can see,
@@ -182,7 +195,7 @@ every star.
 | `/`, Ctrl+F | search: arrow keys to choose, Enter to go |
 | T | track the selected object |
 | Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
-| C, B, A, E, G, W | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way |
+| C, B, A, E, G, W, P | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way, photos |
 | D, R | daylight and twilight, refraction |
 | M | music on or off |
 | Home, Ctrl+, | starting view, settings |
@@ -195,11 +208,12 @@ every star.
 - Done: accurate stars, the Sun, Moon and planets, the physical day and
   twilight sky, all 88 constellations, 12,000 deep-sky objects, settings and
   profile, finding your location, background music, search and the object
-  nameplate, the surfaces of the Moon and planets, the planets' moons.
+  nameplate, the surfaces of the Moon and planets, the planets' moons, the
+  Milky Way, photographs of thirty nebulae and galaxies.
 - Next: "what's up tonight" from your location, with rise and set times; a
   night timeline from sunset to sunrise;
   offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
-  the Milky Way; red night mode; the installer and portable zip.
+  red night mode; the installer and portable zip.
 
 **v0.2, real horizon and planning**: the terrain horizon for any site; a
 Tonight list with visibility windows, Moon interference and a go or no-go
@@ -291,6 +305,7 @@ python tools/pipeline/skydata.py all        # both
 python tools/pipeline/skydata.py maps       # only the Moon and planet maps (needs Pillow and numpy)
 python tools/pipeline/skydata.py moons      # only the moons of the planets (needs numpy)
 python tools/pipeline/skydata.py milkyway   # only the Milky Way's glow (needs numpy, Pillow, OpenEXR)
+python tools/pipeline/skydata.py photos     # only the deep-sky photographs (needs numpy and Pillow)
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
 python tools/pipeline/figure_chart.py Ori   # draw a constellation's figure (needs Pillow)
 python tools/pipeline/fonts.py              # make the bundled fonts (needs fontTools)
@@ -400,6 +415,47 @@ licence and terms.
 - OpenNGC (release v20260501), by Mattia Verga and contributors (CC BY-SA
   4.0).
 
+**Photographs of galaxies, clusters and nebulae**
+
+From the image archives of ESO, NSF NOIRLab and ESA/Hubble, each under the
+Creative Commons Attribution 4.0 licence with the credit its archive gives
+in the image file. Each was placed on the sky by its Astronomy Visualization
+Metadata (AVM 1.2) under the FITS world coordinate conventions (Greisen and
+Calabretta 2002; Calabretta and Greisen 2002), fitted to the stars of ESA's
+Gaia DR3, and resized, cleared of its sky background, unstretched and scaled
+to its object's brightness by the pipeline.
+
+- M42, the Orion Nebula: NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team ([ESA/Hubble heic0601a](https://esahubble.org/images/heic0601a/)).
+- M8, the Lagoon Nebula: ESO/VPHAS+ team ([ESO eso1403a](https://www.eso.org/public/images/eso1403a/)).
+- M16, the Eagle Nebula: ESO ([ESO eso0926a](https://www.eso.org/public/images/eso0926a/)).
+- M17, the Omega Nebula: NOIRLab/NSF/AURA ([NOIRLab noao-02182](https://noirlab.edu/public/images/noao-02182/)).
+- M20, the Trifid Nebula: Todd Boroson/NOIRLab/NSF/AURA ([NOIRLab noao-m20](https://noirlab.edu/public/images/noao-m20/)).
+- NGC 3372, the Carina Nebula: CTIO/NOIRLab/NSF/AURA/N. Smith (University of Minnesota) ([NOIRLab noao0136a](https://noirlab.edu/public/images/noao0136a/)).
+- M31, the Andromeda Galaxy: Bill Schoening, Vanessa Harvey/REU program/NOIRLab/NSF/AURA ([NOIRLab noao0001a](https://noirlab.edu/public/images/noao0001a/)).
+- M33, the Triangulum Galaxy: ESO ([ESO eso1424a](https://www.eso.org/public/images/eso1424a/)).
+- M51, the Whirlpool Galaxy: T.A.Rector and Monica Ramirez/NOIRLab/NSF/AURA ([NOIRLab noao0124a](https://noirlab.edu/public/images/noao0124a/)).
+- M83, the Southern Pinwheel: ESO ([ESA/Hubble opo0929c](https://esahubble.org/images/opo0929c/)).
+- M104, the Sombrero Galaxy: ESA/Hubble & NASA, K. Noll ([ESA/Hubble heic2506a](https://esahubble.org/images/heic2506a/)).
+- NGC 253, the Sculptor Galaxy: T.A. Rector/University of Alaska Anchorage, T. Abbott and NOIRLab/NSF/AURA ([NOIRLab noao-ngc253](https://noirlab.edu/public/images/noao-ngc253/)).
+- Omega Centauri: ESO ([ESO eso0844a](https://www.eso.org/public/images/eso0844a/)).
+- 47 Tucanae: NOIRLab/NSF/AURA ([NOIRLab noao-02212](https://noirlab.edu/public/images/noao-02212/)).
+- M27, the Dumbbell Nebula: REU program/NOIRLab/NSF/AURA ([NOIRLab noao-m27](https://noirlab.edu/public/images/noao-m27/)).
+- M57, the Ring Nebula: Bill Schoening/NOIRLab/NSF/AURA ([NOIRLab noao-02678](https://noirlab.edu/public/images/noao-02678/)).
+- NGC 7293, the Helix Nebula: ESO ([ESO eso0907a](https://www.eso.org/public/images/eso0907a/)).
+- The Rosette Nebula (NGC 2237): CTIO/NOIRLab/DOE/NSF/AURA. Image Processing: T.A. Rector (University of Alaska Anchorage/NSF NOIRLab), D. de Martin & M. Zamani (NSF NOIRLab) ([NOIRLab noirlab2424a](https://noirlab.edu/public/images/noirlab2424a/)).
+- The Tarantula Nebula (NGC 2070): ESO/IDA/Danish 1.5 m/R. Gendler, C. C. Thöne, C. Féron, and J.-E. Ovaldsen ([ESO tarantula](https://www.eso.org/public/images/tarantula/)).
+- M45, the Pleiades: NOIRLab/NSF/AURA/T.A. Rector (University of Alaska Anchorage), R. Cool (University of Arizona) and WIYN ([NOIRLab noao-m45](https://noirlab.edu/public/images/noao-m45/)).
+- NGC 7000, the North America Nebula: KPNO/NOIRLab/NSF/AURA/Adam Block ([NOIRLab noao-n7000mosblock](https://noirlab.edu/public/images/noao-n7000mosblock/)).
+- M1, the Crab Nebula: Jay Gallagher (U. Wisconsin)/WIYN/NOIRLab/NSF ([NOIRLab noao-crab1](https://noirlab.edu/public/images/noao-crab1/)).
+- Centaurus A (NGC 5128): ESO ([ESO eso0315a](https://www.eso.org/public/images/eso0315a/)).
+- M81, Bode's Galaxy: N.A.Sharp/NOIRLab/NSF/AURA ([NOIRLab noao-m81](https://noirlab.edu/public/images/noao-m81/)).
+- M82, the Cigar Galaxy: KPNO/NOIRLab/NSF/AURA/Steve Peterson/ Katy Garmany ([NOIRLab noao-m82final](https://noirlab.edu/public/images/noao-m82final/)).
+- M101, the Pinwheel Galaxy: Image: European Space Agency & NASA. Acknowledgements: Project Investigators for the original Hubble data: K.D. Kuntz (GSFC), F. Bresolin (University of Hawaii), J. Trauger (JPL), J. Mould (NOAO), and Y.-H. Chu (University of Illinois, Urbana). Image processing: Davide De Martin (ESA/Hubble). CFHT image: Canada-France-Hawaii Telescope/J.-C. Cuillandre/Coelum. NOAO image: George Jacoby, Bruce Bohannan, Mark Hanna/NOAO/AURA/NSF ([ESA/Hubble heic0602a](https://esahubble.org/images/heic0602a/)).
+- NGC 1300: Hillary Mathis/NOIRLab/NSF/AURA ([NOIRLab noao-ngc1300](https://noirlab.edu/public/images/noao-ngc1300/)).
+- NGC 4565, the Needle Galaxy: NOIRLab/NSF/AURA ([NOIRLab noao-02286](https://noirlab.edu/public/images/noao-02286/)).
+- NGC 891: KPNO/NOIRLab/NSF/AURA. Acknowledgments: PI: M.T. Patterson (New Mexico State University). Image processing: Travis Rector (University of Alaska Anchorage), Mahdi Zamani & Davide de Martin ([NOIRLab iotw2023a](https://noirlab.edu/public/images/iotw2023a/)).
+- NGC 6302, the Butterfly Nebula: NASA, ESA and the Hubble SM4 ERO Team ([ESA/Hubble heic0910h](https://esahubble.org/images/heic0910h/)).
+
 **The Sun, Moon, planets and moons**
 
 - Positions: NASA JPL's DE440 ephemeris (Park, Folkner, Williams and Boggs
@@ -448,6 +504,9 @@ licence and terms.
 
 - ERFA, the open version of the IAU's SOFA software, through pyerfa; and
   NASA JPL's Horizons system.
+- ESA's Gaia DR3 (Gaia Collaboration, Vallenari and others 2023), via CDS
+  VizieR (I/355), for where each photograph lies; and the Hipparcos
+  catalogue for the widest.
 
 **Fonts, music and logo**
 

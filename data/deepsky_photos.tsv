@@ -1,0 +1,40 @@
+# Photographs of galaxies, clusters and nebulae, chosen for Hipparchus.
+# Each is a visible-light image of the object, or of its bright heart, from the image
+# archives of ESO, NSF NOIRLab or ESA/Hubble, under CC BY 4.0. The pipeline
+# (tools/pipeline/photos.py) fetches each one, reads its credit, licence and
+# sky position from the image file itself, refuses any that is not CC BY 4.0
+# or that is built on the Digitized Sky Survey, and checks its placement
+# against the stars.
+# object: the OpenNGC designation; archive: eso, noirlab or esahubble;
+# image: the archive's image id.
+object	archive	image
+NGC 1976	esahubble	heic0601a
+NGC 6523	eso	eso1403a
+NGC 6611	eso	eso0926a
+NGC 6618	noirlab	noao-02182
+NGC 6514	noirlab	noao-m20
+NGC 3372	noirlab	noao0136a
+NGC 224	noirlab	noao0001a
+NGC 598	eso	eso1424a
+NGC 5194	noirlab	noao0124a
+NGC 5236	esahubble	opo0929c
+NGC 4594	esahubble	heic2506a
+NGC 253	noirlab	noao-ngc253
+NGC 5139	eso	eso0844a
+NGC 104	noirlab	noao-02212
+NGC 6853	noirlab	noao-m27
+NGC 6720	noirlab	noao-02678
+NGC 7293	eso	eso0907a
+NGC 2237	noirlab	noirlab2424a
+NGC 2070	eso	tarantula
+Mel 22	noirlab	noao-m45
+NGC 7000	noirlab	noao-n7000mosblock
+NGC 1952	noirlab	noao-crab1
+NGC 5128	eso	eso0315a
+NGC 3031	noirlab	noao-m81
+NGC 3034	noirlab	noao-m82final
+NGC 5457	esahubble	heic0602a
+NGC 1300	noirlab	noao-ngc1300
+NGC 4565	noirlab	noao-02286
+NGC 891	noirlab	iotw2023a
+NGC 6302	esahubble	heic0910h

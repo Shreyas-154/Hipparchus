@@ -91,7 +91,7 @@ for the tests. Built data packs carry these credits in their
 | Hipparcos main catalogue | ESA 1997, ESA SP-1200, via CDS VizieR (I/239) | free use with credit | in use |
 | IAU Catalog of Star Names | IAU Working Group on Star Names | CC BY 4.0 | in use |
 | Tycho-2 | Høg and others 2000, via CDS VizieR (I/259) | free use with credit | planned |
-| Gaia DR3 | ESA/Gaia/DPAC | credit required; licence to be confirmed before packs ship | planned |
+| Gaia DR3 | ESA/Gaia/DPAC; Gaia Collaboration, Vallenari and others 2023, A&A 674, A1; via CDS VizieR (I/355) | credit required; licence to be confirmed before packs ship | in use by the pipeline only, to check where each photograph lies (the brightest stars over each, kept in `raw/`, never shipped); planned as star packs |
 | IAU constellation boundaries (Delporte 1930) | Roman 1987, via CDS VizieR (VI/42); checked against Davenhall and Leggett 1989 (VI/49) | free use with credit | in use |
 | Bayer and Flamsteed designations | Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index, via CDS VizieR (IV/27A) | free use with credit | in use |
 | OpenNGC (release v20260501) | Mattia Verga and contributors, github.com/mattiaverga/OpenNGC | CC BY-SA 4.0; the derived `deepsky.tsv` is under the same licence and carries the credit | in use |
@@ -115,6 +115,7 @@ for the tests. Built data packs carry these credits in their
 | Moons of Jupiter, Saturn, Uranus and Neptune (`moons.bin`) | NASA JPL satellite ephemerides JUP365, SAT441, URA184, NEP098 (Jacobson and others), via NASA NAIF; refitted to within 5 km by the pipeline | US government work, public | in use |
 | Moon sizes and brightness | IAU WGCCRE mean radii (Archinal and others 2018); absolute magnitudes V(1,0) and the Galilean moons' phase laws as JPL Horizons gives them | published facts, compiled into `sky-core` | in use |
 | Great Red Spot longitude and drift | Sky & Telescope's transit model from JUPOS measurements | a published fact, compiled into `sky-ephem` | in use |
+| Photographs of 30 galaxies, clusters and nebulae (`photos/*.png`, `photos.tsv`) | the image archives of ESO, NSF NOIRLab and ESA/Hubble; each one's credit in the table below | CC BY 4.0; changed by the pipeline as listed below | in use |
 | Minor Planet Center orbits | IAU Minor Planet Center | free use with credit | planned |
 | JPL Small-Body Database | NASA JPL | public | planned |
 
@@ -124,6 +125,51 @@ Fetched by the app only when the user asks, and not redistributed:
 |---|---|---|
 | Weather forecasts | Open-Meteo | data CC BY 4.0; free API for non-commercial use |
 | Satellite orbits (TLE) | CelesTrak | free public data |
+
+### Photographs
+
+Each photograph is under the Creative Commons Attribution 4.0 International
+licence (https://creativecommons.org/licenses/by/4.0/), with the credit its
+archive gives, read by the pipeline from the image file itself. The pipeline
+refuses any image whose file does not say CC BY 4.0, or whose credit names
+the Digitized Sky Survey. Changes made to each: resized to at most 1024
+pixels, brought to linear light, its sky background taken off, brightened to
+a common scale, written as PNG; the app unstretches it and scales it to its
+object's surface brightness. `photos.tsv` carries each credit, licence and
+archive page, and the app shows the credit in the object's nameplate.
+
+| Object | Image | Credit |
+|---|---|---|
+| M42, the Orion Nebula | [heic0601a](https://esahubble.org/images/heic0601a/) (ESA/Hubble) | NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team |
+| M8, the Lagoon Nebula | [eso1403a](https://www.eso.org/public/images/eso1403a/) (ESO) | ESO/VPHAS+ team |
+| M16, the Eagle Nebula | [eso0926a](https://www.eso.org/public/images/eso0926a/) (ESO) | ESO |
+| M17, the Omega Nebula | [noao-02182](https://noirlab.edu/public/images/noao-02182/) (NOIRLab) | NOIRLab/NSF/AURA |
+| M20, the Trifid Nebula | [noao-m20](https://noirlab.edu/public/images/noao-m20/) (NOIRLab) | Todd Boroson/NOIRLab/NSF/AURA |
+| NGC 3372, the Carina Nebula | [noao0136a](https://noirlab.edu/public/images/noao0136a/) (NOIRLab) | CTIO/NOIRLab/NSF/AURA/N. Smith (University of Minnesota) |
+| M31, the Andromeda Galaxy | [noao0001a](https://noirlab.edu/public/images/noao0001a/) (NOIRLab) | Bill Schoening, Vanessa Harvey/REU program/NOIRLab/NSF/AURA |
+| M33, the Triangulum Galaxy | [eso1424a](https://www.eso.org/public/images/eso1424a/) (ESO) | ESO |
+| M51, the Whirlpool Galaxy | [noao0124a](https://noirlab.edu/public/images/noao0124a/) (NOIRLab) | T.A.Rector and Monica Ramirez/NOIRLab/NSF/AURA |
+| M83, the Southern Pinwheel | [opo0929c](https://esahubble.org/images/opo0929c/) (ESA/Hubble) | ESO |
+| M104, the Sombrero Galaxy | [heic2506a](https://esahubble.org/images/heic2506a/) (ESA/Hubble) | ESA/Hubble & NASA, K. Noll |
+| NGC 253, the Sculptor Galaxy | [noao-ngc253](https://noirlab.edu/public/images/noao-ngc253/) (NOIRLab) | T.A. Rector/University of Alaska Anchorage, T. Abbott and NOIRLab/NSF/AURA |
+| Omega Centauri | [eso0844a](https://www.eso.org/public/images/eso0844a/) (ESO) | ESO |
+| 47 Tucanae | [noao-02212](https://noirlab.edu/public/images/noao-02212/) (NOIRLab) | NOIRLab/NSF/AURA |
+| M27, the Dumbbell Nebula | [noao-m27](https://noirlab.edu/public/images/noao-m27/) (NOIRLab) | REU program/NOIRLab/NSF/AURA |
+| M57, the Ring Nebula | [noao-02678](https://noirlab.edu/public/images/noao-02678/) (NOIRLab) | Bill Schoening/NOIRLab/NSF/AURA |
+| NGC 7293, the Helix Nebula | [eso0907a](https://www.eso.org/public/images/eso0907a/) (ESO) | ESO |
+| The Rosette Nebula (NGC 2237) | [noirlab2424a](https://noirlab.edu/public/images/noirlab2424a/) (NOIRLab) | CTIO/NOIRLab/DOE/NSF/AURA. Image Processing: T.A. Rector (University of Alaska Anchorage/NSF NOIRLab), D. de Martin & M. Zamani (NSF NOIRLab) |
+| The Tarantula Nebula (NGC 2070) | [tarantula](https://www.eso.org/public/images/tarantula/) (ESO) | ESO/IDA/Danish 1.5 m/R. Gendler, C. C. Thöne, C. Féron, and J.-E. Ovaldsen |
+| M45, the Pleiades | [noao-m45](https://noirlab.edu/public/images/noao-m45/) (NOIRLab) | NOIRLab/NSF/AURA/T.A. Rector (University of Alaska Anchorage), R. Cool (University of Arizona) and WIYN |
+| NGC 7000, the North America Nebula | [noao-n7000mosblock](https://noirlab.edu/public/images/noao-n7000mosblock/) (NOIRLab) | KPNO/NOIRLab/NSF/AURA/Adam Block |
+| M1, the Crab Nebula | [noao-crab1](https://noirlab.edu/public/images/noao-crab1/) (NOIRLab) | Jay Gallagher (U. Wisconsin)/WIYN/NOIRLab/NSF |
+| Centaurus A (NGC 5128) | [eso0315a](https://www.eso.org/public/images/eso0315a/) (ESO) | ESO |
+| M81, Bode's Galaxy | [noao-m81](https://noirlab.edu/public/images/noao-m81/) (NOIRLab) | N.A.Sharp/NOIRLab/NSF/AURA |
+| M82, the Cigar Galaxy | [noao-m82final](https://noirlab.edu/public/images/noao-m82final/) (NOIRLab) | KPNO/NOIRLab/NSF/AURA/Steve Peterson/ Katy Garmany |
+| M101, the Pinwheel Galaxy | [heic0602a](https://esahubble.org/images/heic0602a/) (ESA/Hubble) | Image: European Space Agency & NASA. Acknowledgements: Project Investigators for the original Hubble data: K.D. Kuntz (GSFC), F. Bresolin (University of Hawaii), J. Trauger (JPL), J. Mould (NOAO), and Y.-H. Chu (University of Illinois, Urbana). Image processing: Davide De Martin (ESA/Hubble). CFHT image: Canada-France-Hawaii Telescope/J.-C. Cuillandre/Coelum. NOAO image: George Jacoby, Bruce Bohannan, Mark Hanna/NOAO/AURA/NSF |
+| NGC 1300 | [noao-ngc1300](https://noirlab.edu/public/images/noao-ngc1300/) (NOIRLab) | Hillary Mathis/NOIRLab/NSF/AURA |
+| NGC 4565, the Needle Galaxy | [noao-02286](https://noirlab.edu/public/images/noao-02286/) (NOIRLab) | NOIRLab/NSF/AURA |
+| NGC 891 | [iotw2023a](https://noirlab.edu/public/images/iotw2023a/) (NOIRLab) | KPNO/NOIRLab/NSF/AURA. Acknowledgments: PI: M.T. Patterson (New Mexico State University). Image processing: Travis Rector (University of Alaska Anchorage), Mahdi Zamani & Davide de Martin |
+| NGC 6302, the Butterfly Nebula | [heic0910h](https://esahubble.org/images/heic0910h/) (ESA/Hubble) | NASA, ESA and the Hubble SM4 ERO Team |
 
 ## Published methods
 
@@ -142,6 +188,7 @@ Formulas and models the code follows, each cited where it is used:
 | Star colours | Ballesteros 2012 (B−V to temperature); Kim and others 2002 (black-body colours) | `sky-core::color` |
 | Planet magnitudes | A. Mallama and J. L. Hilton 2018 | `sky-ephem::physical` |
 | The Moon's phase law | *Allen's Astrophysical Quantities* | `sky-ephem::physical` |
+| Where a photograph lies on the sky | the Astronomy Visualization Metadata standard, version 1.2 (IVOA Note, 2011); E. W. Greisen and M. R. Calabretta 2002, A&A 395, 1061, and M. R. Calabretta and E. W. Greisen 2002, A&A 395, 1077 (FITS world coordinates: the CROTA2 convention and the gnomonic projection) | `tools/pipeline/photos.py`, `sky-catalog::photos`, `photos.wgsl` |
 | Worked examples for tests | J. Meeus, *Astronomical Algorithms* | tests |
 
 ## Constellation figures
