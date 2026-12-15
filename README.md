@@ -271,19 +271,72 @@ you choose. Settings live in `%APPDATA%\Hipparchus`: your profile in
 
 ## Build from source
 
-You need Rust (the version is pinned in `rust-toolchain.toml`, and `rustup`
-installs it for you) and Python 3.12 or newer for the data.
+To run Hipparchus from its code instead of the installer: install the
+tools, build the sky data, then build and run the app. The steps are for
+Windows; Linux and macOS differ only where noted.
+
+**1. Install the tools**
+
+- [Git](https://git-scm.com/downloads).
+- [Rust](https://rustup.rs) through `rustup`. The exact version is pinned
+  in `rust-toolchain.toml`, and `rustup` fetches it the first time you
+  build.
+- On Windows, the [Visual Studio Build
+  Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with
+  the "Desktop development with C++" workload, which Rust needs to link.
+- [Python](https://www.python.org/downloads/) 3.12 or newer, for building
+  the sky data. On Windows, tick "Add python.exe to PATH" in its installer.
+
+**2. Get the code**
 
 ```
 git clone https://github.com/Shreyas-154/Hipparchus.git
 cd Hipparchus
-python tools/pipeline/skydata.py all
-cargo run --release
 ```
 
-On Windows, also install the Visual Studio Build Tools with the "Desktop
-development with C++" workload. On Linux, a Vulkan driver is needed (Mesa or
-your GPU vendor's). macOS should work through Metal but is not tested yet.
+**3. Set up Python for the data pipeline**
+
+```
+python -m venv .venv
+.venv\Scripts\activate              # Linux and macOS: source .venv/bin/activate
+pip install numpy pillow OpenEXR
+```
+
+The three packages are needed for the surfaces of the Moon and planets,
+the planets' moons, the Milky Way and the deep-sky photographs. Without
+them the pipeline still builds the stars, constellations, deep-sky
+catalogue and the Sun, Moon and planets, and skips the rest; the app then
+draws plain discs and no Milky Way or photos.
+
+**4. Build the sky data**
+
+```
+python tools/pipeline/skydata.py all
+```
+
+This downloads the source catalogues into `raw/` (about 370 MB) and
+writes the app's data into `skydata/` (about 180 MB). The first run can
+take half an hour or more: the Mars map is read piece by piece from a
+12.7 GB file, and the moons' orbits are fitted from JPL's files. Later
+runs reuse what was downloaded. If a catalogue server is down, the
+pipeline tries its mirrors; run the command again later if all fail.
+
+**5. Build and run the app**
+
+```
+cargo run --release -- --data-dir skydata
+```
+
+The first build takes a few minutes. Instead of `--data-dir` you can set
+`HIPPARCHUS_DATA_DIR` to the full path of the `skydata` folder, or copy the
+folder next to the program (`target\release\skydata`) and run
+`target\release\hipparchus.exe` directly. Without one of these, the app
+looks in `%LOCALAPPDATA%\Hipparchus\skydata` and stops with "could not
+load the star data". Your settings are kept in `%APPDATA%\Hipparchus`.
+
+On Linux the app needs a Vulkan driver at run time (Mesa, or your GPU
+vendor's). macOS should work through Metal but is not tested yet. Music
+plays on Windows only for now.
 
 **Checks**, as CI runs them:
 
