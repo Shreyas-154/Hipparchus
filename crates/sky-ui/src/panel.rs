@@ -12,7 +12,7 @@ use crate::settings::{
 };
 use crate::theme::{CONTROL_HEIGHT, Role, palette, size};
 use crate::widgets::{self, Icon, State};
-use egui::{Align2, RichText, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Key, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 /// The panel's width when first opened, and the range it can be dragged
 /// to (DESIGN.md section 3).
@@ -26,6 +26,8 @@ const FIELD: f32 = 160.0;
 const NUMBER: f32 = 84.0;
 /// Time zones listed for a search at once.
 const ZONE_MATCHES: usize = 8;
+/// Height of a town or city in the place search's list.
+const PLACE_ROW: f32 = 40.0;
 
 /// The three tabs, in the order of how often each is needed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,6 +83,27 @@ pub const FIND_HELP: &str = "Asks Windows where this computer is: by GPS if it h
 
 /// Words that bring the location finder up in a search.
 const FIND_WORDS: &str = "find my location detect gps wi-fi wifi where am i";
+/// Words that bring the place search up in a search.
+const PLACE_WORDS: &str = "place search town city village country move";
+
+/// A town or city the place search found, as its list shows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlaceRow {
+    /// "Mumbai", or "Mumbai (Bombay)" when found by another name.
+    pub title: String,
+    /// "Maharashtra, India · 19.0728° N, 72.8826° E · 8 m"
+    pub detail: String,
+}
+
+/// What the place search has for a query.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlaceAnswer {
+    Rows(Vec<PlaceRow>),
+    /// The list is still being read; ask again shortly.
+    Reading,
+    /// There is no list to search, and why.
+    Unavailable(String),
+}
 
 /// The state the panel keeps between frames.
 #[derive(Default)]
@@ -92,6 +115,10 @@ pub struct SettingsPanel {
     zone_query: String,
     zones: Option<Vec<String>>,
     confirm_reset: bool,
+    place_query: String,
+    /// The query the answer is for, and the answer.
+    place_answer: Option<(String, PlaceAnswer)>,
+    place_focus: bool,
 }
 
 /// What the panel needs to know from the app.
@@ -117,11 +144,35 @@ pub struct PanelActions {
     pub find_location: bool,
     /// Open Windows' location settings.
     pub open_location_settings: bool,
+    /// Move to this town or city: its place in the place search's answer.
+    pub place: Option<usize>,
+    /// The place search is showing, so its list will be wanted.
+    pub wants_places: bool,
 }
 
 impl SettingsPanel {
-    /// Draws the panel if it is open. Edits go straight into `settings`.
-    pub fn show(&mut self, ui: &mut Ui, settings: &mut Settings, cx: &PanelContext) -> PanelActions {
+    /// Opens the panel at the place search, with the cursor in it.
+    pub fn search_places(&mut self) {
+        self.open = true;
+        self.tab = Tab::Profile;
+        self.query.clear();
+        self.place_focus = true;
+    }
+
+    /// Starts the place search with `text` typed into it.
+    pub fn prefill_place(&mut self, text: &str) {
+        self.place_query = text.to_string();
+    }
+
+    /// Draws the panel if it is open. Edits go straight into `settings`;
+    /// `find_place` answers the place search as the user types.
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        settings: &mut Settings,
+        cx: &PanelContext,
+        find_place: &mut dyn FnMut(&str) -> PlaceAnswer,
+    ) -> PanelActions {
         let p = palette();
         let mut actions = PanelActions::default();
         let frame = egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0, p.rule)).inner_margin(egui::Margin {
@@ -138,13 +189,20 @@ impl SettingsPanel {
             .frame(frame)
             .show_separator_line(false)
             .show_collapsible(ui, &mut open, |ui| {
-                self.contents(ui, settings, cx, &mut actions);
+                self.contents(ui, settings, cx, &mut actions, find_place);
             });
         self.open = open && self.open;
         actions
     }
 
-    fn contents(&mut self, ui: &mut Ui, settings: &mut Settings, cx: &PanelContext, actions: &mut PanelActions) {
+    fn contents(
+        &mut self,
+        ui: &mut Ui,
+        settings: &mut Settings,
+        cx: &PanelContext,
+        actions: &mut PanelActions,
+        find_place: &mut dyn FnMut(&str) -> PlaceAnswer,
+    ) {
         let p = palette();
         ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
         ui.horizontal(|ui| {
@@ -204,10 +262,13 @@ impl SettingsPanel {
             let mut first = true;
             for section in sections {
                 let specs: Vec<&Spec> = SPECS.iter().filter(|s| s.section == section && s.matches(&query)).collect();
-                let finder_matches = section == Section::Location
-                    && !query.trim().is_empty()
-                    && FIND_WORDS.contains(query.trim().to_lowercase().as_str());
-                if specs.is_empty() && !finder_matches {
+                let asked = |words: &str| {
+                    section == Section::Location
+                        && !query.trim().is_empty()
+                        && words.contains(query.trim().to_lowercase().as_str())
+                };
+                let (finder_matches, places_match) = (asked(FIND_WORDS), asked(PLACE_WORDS));
+                if specs.is_empty() && !finder_matches && !places_match {
                     continue;
                 }
                 ui.add_space(if first { 8.0 } else { 18.0 });
@@ -219,6 +280,9 @@ impl SettingsPanel {
                 ui.add_space(2.0);
                 if section == Section::Location && (query.trim().is_empty() || finder_matches) {
                     finder(ui, cx.location, actions);
+                }
+                if section == Section::Location && (query.trim().is_empty() || places_match) {
+                    self.place_finder(ui, actions, find_place);
                 }
                 for spec in specs {
                     self.row(ui, spec, settings, cx, inline_help);
@@ -511,6 +575,82 @@ impl SettingsPanel {
         }
     }
 
+    /// The place search: type a town or city, choose it, and the profile
+    /// moves there. The list is on this computer; nothing is sent.
+    fn place_finder(
+        &mut self,
+        ui: &mut Ui,
+        actions: &mut PanelActions,
+        find_place: &mut dyn FnMut(&str) -> PlaceAnswer,
+    ) {
+        let p = palette();
+        actions.wants_places = true;
+        let id = egui::Id::unique("place search");
+        let mut enter = false;
+        ui.horizontal(|ui| {
+            ui.add_space(GUTTER);
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut self.place_query)
+                    .id(id)
+                    .hint_text("Search towns and cities")
+                    .char_limit(80)
+                    .desired_width(f32::INFINITY)
+                    .font(Role::Body.font(size::MD))
+                    .margin(egui::Margin { left: 26, right: 8, top: 5, bottom: 5 }),
+            );
+            widgets::paint_icon(ui, pos2(field.rect.left() + 14.0, field.rect.center().y), Icon::Search, p.text_dim);
+            if std::mem::take(&mut self.place_focus) {
+                field.request_focus();
+                field.scroll_to_me(Some(egui::Align::TOP));
+            }
+            enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            if field.has_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
+                self.place_query.clear();
+            }
+        });
+        let query = self.place_query.trim().to_string();
+        if query.is_empty() {
+            self.place_answer = None;
+            ui.add_space(6.0);
+            return;
+        }
+        let stale = self.place_answer.as_ref().is_none_or(|(q, a)| *q != query || *a == PlaceAnswer::Reading);
+        if stale {
+            self.place_answer = Some((query.clone(), find_place(&query)));
+        }
+        let answer = self.place_answer.as_ref().map(|(_, a)| a.clone());
+        let line = |ui: &mut Ui, text: &str| {
+            ui.horizontal_top(|ui| {
+                ui.add_space(GUTTER);
+                ui.add(egui::Label::new(RichText::new(text).font(Role::Body.font(size::SM)).color(p.text_dim)).wrap());
+            });
+        };
+        let mut picked = None;
+        match answer {
+            Some(PlaceAnswer::Reading) | None => {
+                line(ui, "Reading the list of towns and cities\u{2026}");
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+            }
+            Some(PlaceAnswer::Unavailable(why)) => line(ui, &why),
+            Some(PlaceAnswer::Rows(rows)) if rows.is_empty() => {
+                line(ui, "No town or city of that name. Check the spelling, or type the coordinates below.");
+            }
+            Some(PlaceAnswer::Rows(rows)) => {
+                for (i, row) in rows.iter().enumerate() {
+                    if place_row(ui, row) || (enter && i == 0) {
+                        picked = Some(i);
+                    }
+                }
+            }
+        }
+        if picked.is_some() {
+            actions.place = picked;
+            self.place_query.clear();
+            self.place_answer = None;
+        }
+        ui.add_space(6.0);
+    }
+
     fn zone_finder(&mut self, ui: &mut Ui, value: &mut String) {
         let p = palette();
         ui.horizontal(|ui| {
@@ -618,10 +758,38 @@ fn finder(ui: &mut Ui, status: &LocationStatus, actions: &mut PanelActions) {
             }
         }
         LocationStatus::Unsupported => {
-            line(ui, None, "Finding your location works on Windows only for now. Type your coordinates.", p.text_dim);
+            line(
+                ui,
+                None,
+                "Finding your location works on Windows only for now. Search for your town below, or type \
+                 your coordinates.",
+                p.text_dim,
+            );
         }
     }
     ui.add_space(6.0);
+}
+
+/// One town or city in the place search's list; true when clicked.
+fn place_row(ui: &mut Ui, row: &PlaceRow) -> bool {
+    let p = palette();
+    ui.horizontal(|ui| {
+        ui.add_space(GUTTER);
+        let width = ui.available_width();
+        let (rect, response) = ui.allocate_exact_size(vec2(width, PLACE_ROW), Sense::click());
+        let hovered = response.hovered();
+        if hovered {
+            ui.painter().rect_filled(rect, 0.0, p.surface_hover);
+        }
+        let width = rect.width() - 16.0;
+        let title = crate::search::one_line(ui, &row.title, Role::Body.font(size::MD), p.text, width);
+        let colour = if hovered { p.text } else { p.text_dim };
+        let detail = crate::search::one_line(ui, &row.detail, Role::Body.font(size::SM), colour, width);
+        ui.painter().galley(pos2(rect.left() + 8.0, rect.top() + 4.0), title, p.text);
+        ui.painter().galley(pos2(rect.left() + 8.0, rect.bottom() - 4.0 - detail.size().y), detail, colour);
+        response.on_hover_text(format!("Show the sky from {}", row.title)).clicked()
+    })
+    .inner
 }
 
 /// The last part of a zone's name, as a place: "Asia/Kolkata" → "Kolkata".
@@ -724,16 +892,45 @@ mod tests {
                 LocationStatus::Failed { text: "Location is off.".into(), settings: true },
                 LocationStatus::Unsupported,
             ];
-            for (i, (tab, query)) in
-                [(Tab::Sky, ""), (Tab::Profile, ""), (Tab::App, ""), (Tab::Profile, "zone"), (Tab::Sky, "gps")]
-                    .into_iter()
-                    .enumerate()
+            for (i, (tab, query)) in [
+                (Tab::Sky, ""),
+                (Tab::Profile, ""),
+                (Tab::App, ""),
+                (Tab::Profile, "zone"),
+                (Tab::Sky, "gps"),
+                (Tab::Profile, ""),
+                (Tab::Profile, ""),
+                (Tab::Sky, "town"),
+            ]
+            .into_iter()
+            .enumerate()
             {
                 let mut settings = Settings::default();
                 settings.profile.you.experience = experience;
                 settings.profile.sky.limit = 5.5;
-                let mut panel =
-                    SettingsPanel { open: true, tab, query: query.into(), zone_open: true, ..Default::default() };
+                let mut panel = SettingsPanel {
+                    open: true,
+                    tab,
+                    query: query.into(),
+                    zone_open: true,
+                    place_query: "spring".into(),
+                    ..Default::default()
+                };
+                // Each kind of answer the place search can have.
+                let answers = [
+                    PlaceAnswer::Rows(vec![
+                        PlaceRow {
+                            title: "Springfield".into(),
+                            detail: "Illinois, United States \u{b7} 39.8017\u{b0} N, 89.6437\u{b0} W \u{b7} 180 m"
+                                .into(),
+                        },
+                        PlaceRow { title: "A very long name ".repeat(8), detail: "Somewhere ".repeat(12) },
+                    ]),
+                    PlaceAnswer::Rows(Vec::new()),
+                    PlaceAnswer::Reading,
+                    PlaceAnswer::Unavailable("The list of towns and cities is not installed.".into()),
+                ];
+                let mut find_place = |_: &str| answers[i % answers.len()].clone();
                 let cx = PanelContext {
                     problems: &["config.toml: display.sparkle is not a setting Hipparchus knows; ignored".into()],
                     folder: "C:\\Users\\someone\\AppData\\Roaming\\Hipparchus",
@@ -748,7 +945,8 @@ mod tests {
                         ..Default::default()
                     };
                     let mut output = ctx.run_ui(input, |ui| {
-                        panel.show(ui, &mut settings, &cx);
+                        let actions = panel.show(ui, &mut settings, &cx, &mut find_place);
+                        assert!(actions.place.is_none(), "nothing is chosen without a click");
                     });
                     output.textures_delta.clear();
                 }

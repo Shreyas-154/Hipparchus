@@ -47,6 +47,8 @@ pub struct Sky {
     /// how far its farthest star is from there, radians. None for a
     /// constellation without a figure.
     pub figures: Vec<Option<(Vec3, f64)>>,
+    /// Towns and cities for the place search, read when first wanted.
+    pub places: crate::places::PlaceList,
 }
 
 impl Sky {
@@ -86,6 +88,7 @@ impl Sky {
         sky.milky_way = milky_way;
         sky.photos = photos;
         sky.moons = moons;
+        sky.places = crate::places::PlaceList::new(dir.to_path_buf());
         Ok(sky)
     }
 
@@ -101,6 +104,7 @@ impl Sky {
             milky_way: None,
             photos: Vec::new(),
             figures,
+            places: crate::places::PlaceList::default(),
         }
     }
 

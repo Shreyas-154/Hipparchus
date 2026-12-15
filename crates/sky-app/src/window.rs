@@ -73,6 +73,7 @@ pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf,
         minimised: false,
         occluded: false,
         search_hits: Vec::new(),
+        place_hits: Vec::new(),
         planner: Planner::default(),
     };
     event_loop.run_app(&mut app).context("window system error")?;
@@ -141,6 +142,8 @@ struct App {
     occluded: bool,
     /// What each row of the search list is.
     search_hits: Vec<Found>,
+    /// Which town or city each row of the place search is.
+    place_hits: Vec<usize>,
     /// The night ahead: the Tonight list, the timeline, rise and set.
     planner: Planner,
 }
@@ -481,10 +484,23 @@ impl App {
     /// Asks Windows where the computer is; the answer arrives in a later
     /// frame (`take_location`).
     fn find_location(&mut self) {
+        // To name the place found by the town it is in.
+        self.sky.places.start();
         if location::SUPPORTED {
             self.locator.start();
             self.interface.location = sky_ui::panel::LocationStatus::Finding;
         }
+    }
+
+    /// Moves the home site to a town or city from the place search.
+    fn move_to_place(&mut self, index: usize) {
+        let crate::places::Lookup::Ready(places) = self.sky.places.get() else { return };
+        let Some(place) = places.get(index) else { return };
+        let home = &mut self.view.settings.profile.home;
+        crate::places::move_to(home, &place, self.interface.system_zone());
+        let name = home.name.clone();
+        self.interface.offer_location = false;
+        self.notify(format!("Showing the sky from {name}"));
     }
 
     /// Applies an answer from Windows, if one has come.
@@ -493,7 +509,8 @@ impl App {
         let formats = *self.view.formats();
         self.interface.location = location::status(&answer, &formats);
         if let Ok(fix) = &answer {
-            location::apply(&mut self.view.settings.profile.home, fix);
+            let nearby = crate::places::nearby_name(&self.sky.places, fix.latitude, fix.longitude);
+            location::apply(&mut self.view.settings.profile.home, fix, nearby);
             self.interface.offer_location = false;
         }
         self.notify(location::notice(&answer, &formats));
@@ -528,9 +545,23 @@ impl App {
             *hits = found;
             rows
         };
+        let formats = *self.view.formats();
+        let place_hits = &mut self.place_hits;
+        let mut find_place = |query: &str| {
+            let (answer, found) = crate::places::search(&sky.places, query, &formats);
+            *place_hits = found;
+            answer
+        };
         let tonight = if self.interface.tonight.open { self.planner.tonight(&self.view, sky) } else { None };
         let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight, timeline: timeline.as_ref() };
-        let (mut output, actions) = self.interface.run(input, &mut self.view.settings, &shown, &mut find);
+        let (mut output, actions) =
+            self.interface.run(input, &mut self.view.settings, &shown, &mut find, &mut find_place);
+        if actions.wants_places {
+            self.sky.places.start();
+        }
+        if let Some(index) = actions.place.and_then(|i| self.place_hits.get(i).copied()) {
+            self.move_to_place(index);
+        }
         if let Some(row) = actions.tonight {
             self.choose_tonight(row);
         }

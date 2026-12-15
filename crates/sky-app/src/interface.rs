@@ -7,7 +7,7 @@
 
 use sky_ui::chrome::{self, Nameplate, STRIP_HEIGHT, Site};
 use sky_ui::egui;
-use sky_ui::panel::{LocationStatus, PanelContext, SettingsPanel};
+use sky_ui::panel::{LocationStatus, PanelContext, PlaceAnswer, SettingsPanel};
 use sky_ui::search::{SearchBox, SearchRow};
 use sky_ui::settings::Settings;
 use sky_ui::timeline::{TIMELINE_HEIGHT, TimelineView};
@@ -43,6 +43,11 @@ pub struct Actions {
     pub tonight: Option<(usize, usize)>,
     /// A time was chosen on the night timeline.
     pub scrub: Option<f64>,
+    /// A town or city was chosen: its place in what the place search
+    /// returned.
+    pub place: Option<usize>,
+    /// The place search is showing, so its list will be wanted.
+    pub wants_places: bool,
 }
 
 /// What the interface shows this frame, besides the settings.
@@ -101,6 +106,11 @@ impl Interface {
         }
     }
 
+    /// The time zone this computer is set to, if it has a name.
+    pub fn system_zone(&self) -> Option<&str> {
+        self.system_zone.as_deref()
+    }
+
     /// A short message near the bottom of the window, for a few seconds.
     pub fn notify(&mut self, text: impl Into<String>) {
         self.notice = Some((text.into(), Instant::now()));
@@ -118,13 +128,15 @@ impl Interface {
     }
 
     /// Runs one frame of the interface. Edits go straight into `settings`;
-    /// `find` answers the search box as the user types.
+    /// `find` answers the search box and `find_place` the place search as
+    /// the user types.
     pub fn run(
         &mut self,
         input: egui::RawInput,
         settings: &mut Settings,
         shown: &Shown,
         find: &mut dyn FnMut(&str) -> Vec<SearchRow>,
+        find_place: &mut dyn FnMut(&str) -> PlaceAnswer,
     ) -> (egui::FullOutput, Actions) {
         let wanted = (settings.interface.colours, settings.interface.reduced_motion);
         if self.installed != Some(wanted) {
@@ -162,11 +174,15 @@ impl Interface {
                 system_zone: self.system_zone.as_deref(),
                 location: &self.location,
             };
-            let panel = self.panel.show(ui, settings, &cx);
+            let panel = self.panel.show(ui, settings, &cx, find_place);
             actions.use_current_view = panel.use_current_view;
             actions.find_location = panel.find_location;
             actions.open_location_settings = panel.open_location_settings;
-            chrome::site_nameplate(ui, STRIP_HEIGHT, shown.site);
+            actions.place = panel.place;
+            actions.wants_places = panel.wants_places;
+            if chrome::site_nameplate(ui, STRIP_HEIGHT, shown.site) {
+                self.panel.search_places();
+            }
             if let Some(timeline) = shown.timeline {
                 let gap = if shown.nameplate.is_some() { chrome::NAMEPLATE_WIDTH + 12.0 } else { 0.0 };
                 actions.scrub = sky_ui::timeline::night_timeline(ui, timeline, gap);
@@ -182,6 +198,10 @@ impl Interface {
                 actions.find_location |= offer.find;
                 actions.open_location_settings |= offer.open_settings;
                 actions.dismiss_offer = offer.dismiss;
+                if offer.search_places {
+                    self.panel.search_places();
+                    actions.dismiss_offer = true;
+                }
             }
             if let Some((text, _)) = &self.notice {
                 let lift = if shown.timeline.is_some() { TIMELINE_HEIGHT + 12.0 } else { 0.0 };

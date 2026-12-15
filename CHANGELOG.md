@@ -12,6 +12,21 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Finding a place by name, with no network. In Settings, Profile, under
+  "Find my location", type a town or city and choose from up to eight
+  matches, each with its region, country, position and height; Enter takes
+  the first. The profile's place name, latitude, longitude, height and time
+  zone are set from it. 237,741 places from GeoNames (CC BY 4.0), built by
+  the pipeline (`skydata.py places`) into `places.tsv` and read on its own
+  thread when first wanted. Case, accents and punctuation do not matter;
+  other names find a place too (Bombay, München, Kiev); words after the
+  name narrow it to a region or country ("Paris, Texas", "Springfield
+  Illinois", "Greenwich UK"). Clicking the place's name on the site
+  nameplate opens the search, and the first-run offer has "Search for a
+  town". A location found by Windows is named after the town it is in, or
+  near, instead of "My location". New options `--place` and
+  `--find-place`. Accented letters in both searches now include Latin
+  Extended and Vietnamese ones (Łódź, Hà Nội).
 - The night timeline (DESIGN.md 4.1), at the foot of the sky: tonight
   from sunset to sunrise in steps of twilight (civil, nautical,
   astronomical, night), the Moon's hours above the horizon, local hours,

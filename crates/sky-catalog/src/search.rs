@@ -225,18 +225,46 @@ fn hip_digits(folded: &str) -> &str {
     folded.strip_prefix("hip").unwrap_or(folded)
 }
 
-/// A letter as it is matched: lower case, without its accent, and
-/// superscript digits as plain ones ("α²" is "α2").
-fn plain(c: char) -> char {
-    match c {
-        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
-        'ç' => 'c',
-        'è' | 'é' | 'ê' | 'ë' => 'e',
-        'ì' | 'í' | 'î' | 'ï' => 'i',
-        'ñ' => 'n',
-        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => 'o',
-        'ù' | 'ú' | 'û' | 'ü' => 'u',
-        'ý' | 'ÿ' => 'y',
+/// A letter as it is matched: lower case (it arrives so), without its
+/// accent, and superscript digits as plain ones ("α²" is "α2"). The
+/// accented letters are the Latin-1, Latin Extended and Vietnamese ones,
+/// from their Unicode decompositions. A few letters stand for two: ß, æ,
+/// œ, þ, ĳ.
+fn plain(c: char) -> (char, Option<char>) {
+    let one = match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' | 'ǎ' | 'ǟ' | 'ǡ' | 'ǻ' | 'ȁ' | 'ȃ' | 'ȧ' | 'ḁ' | 'ạ'
+        | 'ả' | 'ấ' | 'ầ' | 'ẩ' | 'ẫ' | 'ậ' | 'ắ' | 'ằ' | 'ẳ' | 'ẵ' | 'ặ' => 'a',
+        'ƀ' | 'ḃ' | 'ḅ' | 'ḇ' => 'b',
+        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' | 'ȼ' | 'ḉ' => 'c',
+        'ð' | 'ď' | 'đ' | 'ḋ' | 'ḍ' | 'ḏ' | 'ḑ' | 'ḓ' => 'd',
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' | 'ȅ' | 'ȇ' | 'ȩ' | 'ɇ' | 'ḕ' | 'ḗ' | 'ḙ' | 'ḛ' | 'ḝ'
+        | 'ẹ' | 'ẻ' | 'ẽ' | 'ế' | 'ề' | 'ể' | 'ễ' | 'ệ' => 'e',
+        'ƒ' | 'ḟ' => 'f',
+        'ĝ' | 'ğ' | 'ġ' | 'ģ' | 'ǥ' | 'ǧ' | 'ǵ' | 'ḡ' => 'g',
+        'ĥ' | 'ħ' | 'ȟ' | 'ḣ' | 'ḥ' | 'ḧ' | 'ḩ' | 'ḫ' | 'ẖ' => 'h',
+        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' | 'ǐ' | 'ȉ' | 'ȋ' | 'ḭ' | 'ḯ' | 'ỉ' | 'ị' => {
+            'i'
+        }
+        'ĵ' | 'ǰ' | 'ɉ' => 'j',
+        'ķ' | 'ǩ' | 'ḱ' | 'ḳ' | 'ḵ' => 'k',
+        'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' | 'ƚ' | 'ḷ' | 'ḹ' | 'ḻ' | 'ḽ' => 'l',
+        'ḿ' | 'ṁ' | 'ṃ' => 'm',
+        'ñ' | 'ń' | 'ņ' | 'ň' | 'ǹ' | 'ṅ' | 'ṇ' | 'ṉ' | 'ṋ' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' | 'ơ' | 'ǒ' | 'ǫ' | 'ǭ' | 'ȍ' | 'ȏ' | 'ȫ' | 'ȭ' | 'ȯ'
+        | 'ȱ' | 'ṍ' | 'ṏ' | 'ṑ' | 'ṓ' | 'ọ' | 'ỏ' | 'ố' | 'ồ' | 'ổ' | 'ỗ' | 'ộ' | 'ớ' | 'ờ' | 'ở' | 'ỡ' | 'ợ' => {
+            'o'
+        }
+        'ṕ' | 'ṗ' => 'p',
+        'ŕ' | 'ŗ' | 'ř' | 'ȑ' | 'ȓ' | 'ɍ' | 'ṙ' | 'ṛ' | 'ṝ' | 'ṟ' => 'r',
+        'ś' | 'ŝ' | 'ş' | 'š' | 'ſ' | 'ș' | 'ṡ' | 'ṣ' | 'ṥ' | 'ṧ' | 'ṩ' | 'ẛ' => 's',
+        'ţ' | 'ť' | 'ŧ' | 'ț' | 'ṫ' | 'ṭ' | 'ṯ' | 'ṱ' | 'ẗ' => 't',
+        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' | 'ư' | 'ǔ' | 'ǖ' | 'ǘ' | 'ǚ' | 'ǜ' | 'ȕ' | 'ȗ'
+        | 'ṳ' | 'ṵ' | 'ṷ' | 'ṹ' | 'ṻ' | 'ụ' | 'ủ' | 'ứ' | 'ừ' | 'ử' | 'ữ' | 'ự' => 'u',
+        'ṽ' | 'ṿ' => 'v',
+        'ŵ' | 'ẁ' | 'ẃ' | 'ẅ' | 'ẇ' | 'ẉ' | 'ẘ' => 'w',
+        'ẋ' | 'ẍ' => 'x',
+        'ý' | 'ÿ' | 'ŷ' | 'ȳ' | 'ɏ' | 'ẏ' | 'ẙ' | 'ỳ' | 'ỵ' | 'ỷ' | 'ỹ' => 'y',
+        'ź' | 'ż' | 'ž' | 'ƶ' | 'ẑ' | 'ẓ' | 'ẕ' => 'z',
         '⁰' => '0',
         '¹' => '1',
         '²' => '2',
@@ -247,14 +275,20 @@ fn plain(c: char) -> char {
         '⁷' => '7',
         '⁸' => '8',
         '⁹' => '9',
+        'ß' => return ('s', Some('s')),
+        'æ' => return ('a', Some('e')),
+        'œ' => return ('o', Some('e')),
+        'þ' => return ('t', Some('h')),
+        'ĳ' => return ('i', Some('j')),
         other => other,
-    }
+    };
+    (one, None)
 }
 
 /// A name folded for matching: its words lower-cased, without accents or
 /// punctuation, leading zeros dropped from each number, and run together;
 /// with the byte offset where each word after the first starts.
-fn fold(text: &str) -> (String, Vec<u16>) {
+pub(crate) fn fold(text: &str) -> (String, Vec<u16>) {
     let mut out = String::with_capacity(text.len());
     let mut words = Vec::new();
     for word in text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
@@ -264,7 +298,14 @@ fn fold(text: &str) -> (String, Vec<u16>) {
                 Err(_) => break,
             }
         }
-        let chars: Vec<char> = word.chars().flat_map(char::to_lowercase).map(plain).collect();
+        let chars: Vec<char> = word
+            .chars()
+            .flat_map(char::to_lowercase)
+            .flat_map(|c| {
+                let (a, b) = plain(c);
+                std::iter::once(a).chain(b)
+            })
+            .collect();
         let mut i = 0;
         while i < chars.len() {
             if chars[i].is_ascii_digit() {
@@ -375,6 +416,11 @@ mod tests {
         assert_eq!(fold("Barnard's Star"), ("barnardsstar".to_string(), vec![7, 8]));
         assert_eq!(fold("NGC 0"), ("ngc0".to_string(), vec![3]));
         assert_eq!(fold(" - ").0, "");
+        assert_eq!(fold("Łódź").0, "lodz");
+        assert_eq!(fold("Straße").0, "strasse");
+        assert_eq!(fold("Hà Nội").0, "hanoi");
+        assert_eq!(fold("Şanlıurfa").0, "sanliurfa");
+        assert_eq!(fold("Ærøskøbing").0, "aeroskobing");
     }
 
     #[test]
