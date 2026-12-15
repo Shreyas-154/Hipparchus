@@ -189,6 +189,22 @@ impl Formats {
         }
     }
 
+    /// A position to about a kilometre, for telling places apart:
+    /// "19.07° N, 72.88° E" or "19° 04′ N, 72° 53′ E".
+    pub fn rough_position(&self, latitude: f64, longitude: f64) -> String {
+        let digits = match self.angles {
+            AngleStyle::Decimal => 2,
+            AngleStyle::Dms => 1,
+        };
+        let ns = if latitude < 0.0 { "S" } else { "N" };
+        let ew = if longitude < 0.0 { "W" } else { "E" };
+        format!(
+            "{} {ns}, {} {ew}",
+            self.unsigned_angle(latitude.abs(), digits),
+            self.unsigned_angle(longitude.abs(), digits)
+        )
+    }
+
     /// "51.4769° N" or "51° 28′ 37″ N".
     pub fn latitude(&self, degrees: f64) -> String {
         let hemisphere = if degrees < 0.0 { "S" } else { "N" };

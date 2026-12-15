@@ -72,7 +72,7 @@ every star.
     <td width="50%"><img src="docs/images/deep-sky.png" alt="The Andromeda Galaxy and its neighbours drawn as chart symbols"></td>
   </tr>
   <tr>
-    <td><b>Settings, beside the sky.</b> Every option has a live preview and a reset. Your profile holds your location, which Windows can find for you, and how dark your sky is.</td>
+    <td><b>Settings, beside the sky.</b> Every option has a live preview and a reset. Your profile holds your location, which Windows can find for you or you can find by name, and how dark your sky is.</td>
     <td><b>The deep sky.</b> The Andromeda Galaxy at its true size and tilt, with its companions; open clusters, nebulae and more galaxies around it. 12,000 objects, with more appearing as you zoom in.</td>
   </tr>
   <tr>
@@ -187,6 +187,11 @@ every star.
   dims the sky the way a town does.
 - **Find my location**: Windows' own location service places you, usually
   within tens of metres, and the sky is shown from there. Only when you ask.
+- **Find a place by name**, with no network: type a town or city in
+  Settings, Profile (or click the place's name at the top left), and choose
+  from 237,000 places from GeoNames ("Flagstaff", "Paris, Texas", "Bombay").
+  Its coordinates, height and time zone are filled in, and the sky, the
+  clock and Tonight move there.
 - Local times in your time zone, with its daylight saving rules.
 
 **An instrument you can make your own**
@@ -210,6 +215,7 @@ every star.
 | Scroll, PgUp, PgDn | zoom |
 | Click | identify a star, planet, galaxy, cluster or nebula |
 | `/`, Ctrl+F | search: arrow keys to choose, Enter to go |
+| Click the place's name | find another place by name |
 | T | track the selected object |
 | U, L | what's up tonight, the night timeline |
 | Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
@@ -228,9 +234,10 @@ every star.
   profile, finding your location, background music, search and the object
   nameplate, the surfaces of the Moon and planets, the planets' moons, the
   Milky Way, photographs of thirty nebulae and galaxies, what's up tonight
-  with rise and set times, the night timeline.
-- Next: offline place search; Gaia stars to magnitude 18, streamed in sky tiles;
-  red night mode; the installer and portable zip.
+  with rise and set times, the night timeline, finding a place by name
+  offline.
+- Next: red night mode; Gaia stars to magnitude 18, streamed in sky tiles;
+  the installer and portable zip.
 
 **v0.2, real horizon and planning**: the terrain horizon for any site; a
 Tonight list with visibility windows, Moon interference and a go or no-go
@@ -318,8 +325,8 @@ draws plain discs and no Milky Way or photos.
 python tools/pipeline/skydata.py all
 ```
 
-This downloads the source catalogues into `raw/` (about 370 MB) and
-writes the app's data into `skydata/` (about 180 MB). The first run can
+This downloads the source catalogues into `raw/` (about 580 MB) and
+writes the app's data into `skydata/` (about 190 MB). The first run can
 take half an hour or more: the Mars map is read piece by piece from a
 12.7 GB file, and the moons' orbits are fitted from JPL's files. Later
 runs reuse what was downloaded. If a catalogue server is down, the
@@ -356,6 +363,7 @@ cargo +nightly fuzz run text_files     # needs cargo-fuzz and a nightly toolchai
 
 ```
 hipparchus --lat -24.6272 --lon -70.4042 --time 2026-04-16T03:30Z --look Crux --fov 100
+hipparchus --place "San Pedro de Atacama" --look "Large Magellanic Cloud" --fov 60
 hipparchus --look "Orion Nebula" --fov 5 --screenshot orion.png --size 1920x1080
 hipparchus --look M31 --ui --open sky --screenshot settings.png
 hipparchus --help
@@ -366,7 +374,8 @@ hipparchus --help
 The pipeline in `tools/pipeline/` turns public catalogues into the files the
 app reads. It runs on the developer's machine and is never shipped. Every
 download is pinned or checked, and saved with a note of its source, date and
-checksum.
+checksum. GeoNames updates its files daily, so they are recorded rather than
+pinned: the date and checksum of what was fetched go into the manifest.
 
 ```
 python tools/pipeline/skydata.py fetch      # download the sources into raw/
@@ -376,6 +385,7 @@ python tools/pipeline/skydata.py maps       # only the Moon and planet maps (nee
 python tools/pipeline/skydata.py moons      # only the moons of the planets (needs numpy)
 python tools/pipeline/skydata.py milkyway   # only the Milky Way's glow (needs numpy, Pillow, OpenEXR)
 python tools/pipeline/skydata.py photos     # only the deep-sky photographs (needs numpy and Pillow)
+python tools/pipeline/skydata.py places     # only the towns and cities for finding a place
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
 python tools/pipeline/figure_chart.py Ori   # draw a constellation's figure (needs Pillow)
 python tools/pipeline/fonts.py              # make the bundled fonts (needs fontTools)
@@ -554,6 +564,12 @@ to its object's brightness by the pipeline.
 - Jupiter: NASA/JPL/Space Science Institute, Cassini (PIA07782).
 - Saturn: Solar System Scope (INOVE), based on NASA imagery (CC BY 4.0).
 
+**Places**
+
+- Towns and cities, with their coordinates, heights, time zones, regions,
+  countries and other names: GeoNames (geonames.org), CC BY 4.0, from its
+  `cities500`, alternate names, first-order regions and country tables.
+
 **The Earth, time and the sky**
 
 - Earth orientation: IAU 2006/2000A precession and nutation as in the IERS
@@ -603,7 +619,7 @@ to its object's brightness by the pipeline.
 
 Planned for later steps, and credited here as each arrives: Tycho-2 and
 ESA's Gaia DR3 stars, DE441 for dates beyond DE440, the Minor Planet Center
-and the JPL Small-Body Database, GeoNames, Copernicus DEM and SRTM terrain,
+and the JPL Small-Body Database, Copernicus DEM and SRTM terrain,
 VIIRS night lights, CelesTrak orbits and Open-Meteo weather.
 
 ## Contributing, security and licence

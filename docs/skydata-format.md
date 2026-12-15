@@ -278,6 +278,28 @@ decoding its pixels; the renderer averages its mip levels in linear light
 and scales it by its mean luminance, so the map shades the disc without
 changing the body's brightness, which comes from its magnitude.
 
+## places.tsv
+
+Towns and cities for finding a place by name, from GeoNames (CC BY 4.0),
+built by `tools/pipeline/places.py` (`skydata.py places`). UTF-8 text, one
+record a line, fields separated by tabs. The first line names the format:
+`# Hipparchus places, format 1`, then the credit; other lines starting with
+`#` are comments. Records come in this order, and each refers only to those
+before it:
+
+| Kind | Fields |
+|---|---|
+| `C` | country: ISO 3166 two-letter code, three-letter code, name |
+| `R` | region (state, province), numbered from 0 in order: country code, name (empty for places in no region) |
+| `Z` | time zone, numbered from 0 in order: its IANA name |
+| `P` | place: name, region number, latitude and longitude (degrees, four decimals, north and east positive), height above sea level (whole metres, -500 to 9000), time zone number, population, other names separated by `;` |
+
+Places come largest first. A name is one line of at most 60 characters;
+a place has at most 16 other names. Where GeoNames measured no height, it
+comes from the SRTM or GTOPO30 elevation model, and 0 where that has none
+(the sea). `sky-catalog` refuses the file if any record breaks these rules,
+and reads it on its own thread the first time the place search is wanted.
+
 ## manifest.json
 
 What was built, when, from which sources, with counts, checksums and the

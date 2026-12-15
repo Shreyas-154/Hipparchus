@@ -84,6 +84,12 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
         let tonight = if interface.tonight.open { planner.tonight(view, sky) } else { None };
         let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight, timeline: timeline.as_ref() };
         let mut find = |query: &str| search_rows(sky, &frame, &bodies, query).1;
+        if interface.panel.open {
+            // A screenshot is one frame: the place list must be read first.
+            let _ = sky.places.wait();
+        }
+        let formats = *view.formats();
+        let mut find_place = |query: &str| crate::places::search(&sky.places, query, &formats).0;
         let mut settings = view.settings.clone();
         let input = || egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size.0 as f32, size.1 as f32))),
@@ -91,10 +97,10 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
         };
         // The first frame lays out and loads fonts; the second is drawn.
         let mut painter = Painter::new(&device, ui_target);
-        let (mut first, _) = interface.run(input(), &mut settings, &shown, &mut find);
+        let (mut first, _) = interface.run(input(), &mut settings, &shown, &mut find, &mut find_place);
         painter.update_textures(&device, &queue, &first.textures_delta);
         first.textures_delta.clear();
-        let (mut output, _) = interface.run(input(), &mut settings, &shown, &mut find);
+        let (mut output, _) = interface.run(input(), &mut settings, &shown, &mut find, &mut find_place);
         painter.update_textures(&device, &queue, &output.textures_delta);
         output.textures_delta.clear();
         let ppp = output.pixels_per_point;

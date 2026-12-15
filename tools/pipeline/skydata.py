@@ -31,6 +31,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,6 +41,7 @@ import maps
 import milkyway
 import moons
 import photos
+import places
 
 REPO = Path(__file__).resolve().parents[2]
 RAW_DIR = Path(os.environ.get("HIPPARCHUS_RAW_DIR", REPO / "raw"))
@@ -455,6 +457,29 @@ def fetch_moons() -> None:
     log(f"moons: {len(data)} bytes -> {dest}")
 
 
+def fetch_places() -> None:
+    """Towns and cities from GeoNames, for finding a place by name without
+    a network (optional: the app then takes coordinates only). GeoNames
+    updates its files every day, so they are not pinned: the checksum of
+    what was fetched goes in the source note and the manifest. Files
+    already downloaded are kept; delete raw/places to fetch them again."""
+    for name in (places.CITIES, places.REGIONS, places.COUNTRIES, places.ALTERNATES):
+        dest = RAW_DIR / "places" / name
+        if dest.exists():
+            log(f"places: {name} already downloaded")
+            continue
+        url = places.BASE_URL + name
+        log(f"places: downloading {url}")
+        try:
+            data = http_get(url, timeout=900)
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            log(f"places: download failed ({e}); the app will take coordinates only")
+            return
+        write_atomic(dest, data)
+        write_source_note(dest, url, data, licence=places.LICENCE, credit=places.CREDIT)
+        log(f"places: {len(data)} bytes -> {dest}")
+
+
 def cmd_fetch(_args) -> None:
     fetch_hipparcos()
     fetch_constellations()
@@ -468,6 +493,7 @@ def cmd_fetch(_args) -> None:
     fetch_milky_way()
     fetch_moons()
     fetch_photos()
+    fetch_places()
 
 
 # ============================================================================
@@ -883,6 +909,30 @@ def build_photos() -> dict | None:
                         maps.png_bytes)
 
 
+def build_places() -> dict | None:
+    folder = RAW_DIR / "places"
+    needed = [folder / n for n in (places.CITIES, places.REGIONS, places.COUNTRIES, places.ALTERNATES)]
+    if not all(p.exists() for p in needed):
+        log("places: the GeoNames files are missing (run fetch); the app will take coordinates only")
+        return None
+    with zipfile.ZipFile(folder / places.CITIES) as z:
+        cities = z.read(places.CITIES_TXT).decode("utf-8")
+    text, notes = places.build(cities, (folder / places.REGIONS).read_text(encoding="utf-8"),
+                               (folder / places.COUNTRIES).read_text(encoding="utf-8"),
+                               folder / places.ALTERNATES, log)
+    data = text.encode("utf-8")
+    write_atomic(DATA_DIR / "places.tsv", data)
+    log(f"places: {len(data)} bytes -> {DATA_DIR / 'places.tsv'}")
+    sources = {}
+    for path in needed:
+        note = path.with_suffix(path.suffix + ".source.json")
+        if note.exists():
+            info = json.loads(note.read_text(encoding="utf-8"))
+            sources[path.name] = {"retrieved_utc": info.get("retrieved_utc"), "sha256": info.get("sha256")}
+    return {"file": "places.tsv", "format": places.FORMAT, "licence": places.LICENCE,
+            "attribution": places.CREDIT, **notes, "sources": sources, "sha256": hashlib.sha256(data).hexdigest()}
+
+
 def cmd_build(_args) -> None:
     stars, star_info = build_stars()
     known = {s.hip for s in stars}
@@ -899,9 +949,22 @@ def cmd_build(_args) -> None:
         "milky_way": build_milky_way(),
         "moons": build_moons(),
         "photos": build_photos(),
+        "places": build_places(),
     }
     write_atomic(DATA_DIR / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
     log(f"manifest -> {DATA_DIR / 'manifest.json'}")
+
+
+def update_manifest(key: str, entry: dict | None) -> None:
+    """Puts one entry into an existing manifest, after building one part
+    alone."""
+    path = DATA_DIR / "manifest.json"
+    if entry is None or not path.exists():
+        return
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest[key] = entry
+    write_atomic(path, (json.dumps(manifest, indent=2) + "\n").encode())
+    log(f"manifest -> {path}")
 
 
 def main(argv=None) -> None:
@@ -915,6 +978,7 @@ def main(argv=None) -> None:
     sub.add_parser("moons", help="fetch and build only the moons of the planets")
     sub.add_parser("milkyway", help="fetch and build only the Milky Way's glow")
     sub.add_parser("photos", help="fetch and build only the photographs of deep-sky objects")
+    sub.add_parser("places", help="fetch and build only the towns and cities for place search")
     args = ap.parse_args(argv)
     log(f"raw folder:  {RAW_DIR}\ndata folder: {DATA_DIR}")
     if args.cmd in ("fetch", "all"):
@@ -935,6 +999,9 @@ def main(argv=None) -> None:
     if args.cmd == "photos":
         fetch_photos()
         build_photos()
+    if args.cmd == "places":
+        fetch_places()
+        update_manifest("places", build_places())
 
 
 if __name__ == "__main__":

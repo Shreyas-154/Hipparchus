@@ -127,8 +127,9 @@ fn distance_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
 
 /// Moves the home site to a fix: latitude and longitude to four decimals
 /// (about 10 m), the height if the fix measured it. A place well away from
-/// the old one is called "My location" until the user names it.
-pub fn apply(home: &mut Home, fix: &Fix) {
+/// the old one takes the name of the town it is in or near (`nearby`),
+/// else is called "My location" until the user names it.
+pub fn apply(home: &mut Home, fix: &Fix, nearby: Option<String>) {
     let moved = distance_km(home.latitude, home.longitude, fix.latitude, fix.longitude);
     home.latitude = round_to(fix.latitude.clamp(-90.0, 90.0), 4);
     home.longitude = round_to(fix.longitude, 4);
@@ -136,7 +137,7 @@ pub fn apply(home: &mut Home, fix: &Fix) {
         home.elevation = height.round().clamp(-450.0, 8850.0);
     }
     if moved > SAME_PLACE_KM {
-        home.name = "My location".into();
+        home.name = nearby.unwrap_or_else(|| "My location".into());
     }
 }
 
@@ -154,7 +155,7 @@ pub fn status(answer: &Result<Fix, Failure>, formats: &Formats) -> LocationStatu
                 LocationStatus::Found {
                     text: format!(
                         "Only roughly placed: within {within}, from {source}. Turn on Wi-Fi and try again, \
-                         or type your coordinates."
+                         or search for your town."
                     ),
                     rough: true,
                 }
@@ -171,7 +172,7 @@ pub fn status(answer: &Result<Fix, Failure>, formats: &Formats) -> LocationStatu
         },
         Err(Failure::NoSource) => LocationStatus::Failed {
             text: "Windows has nothing to place this computer by just now (no GPS, Wi-Fi or network). \
-                   Type your coordinates."
+                   Search for your town instead."
                 .into(),
             settings: false,
         },
@@ -275,13 +276,24 @@ mod tests {
     #[test]
     fn a_fix_moves_the_home_site() {
         let mut home = Home::default();
-        apply(&mut home, &fix(-33.856_789_4, 151.215_312, 40.0, Source::WiFi));
+        apply(&mut home, &fix(-33.856_789_4, 151.215_312, 40.0, Source::WiFi), None);
         assert_eq!((home.latitude, home.longitude), (-33.8568, 151.2153));
         assert_eq!(home.name, "My location", "far from Greenwich, so renamed");
+        let mut home = Home::default();
+        apply(
+            &mut home,
+            &fix(-33.856_789_4, 151.215_312, 40.0, Source::WiFi),
+            Some("Sydney, New South Wales, Australia".into()),
+        );
+        assert_eq!(home.name, "Sydney, New South Wales, Australia", "named by the town it is in");
         assert_eq!(home.elevation, Home::default().elevation, "no height measured");
 
         let mut named = Home { name: "Back garden".into(), ..Home::default() };
-        apply(&mut named, &Fix { height: Some(52.4), ..fix(51.4772, -0.0012, 12.0, Source::Gps) });
+        apply(
+            &mut named,
+            &Fix { height: Some(52.4), ..fix(51.4772, -0.0012, 12.0, Source::Gps) },
+            Some("Greenwich".into()),
+        );
         assert_eq!(named.name, "Back garden", "a few metres away keeps its name");
         assert_eq!(named.elevation, 52.0);
     }

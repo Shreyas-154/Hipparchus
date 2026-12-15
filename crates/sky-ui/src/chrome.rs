@@ -89,9 +89,11 @@ pub struct Site {
 }
 
 /// The site nameplate, top left of the sky (right of the Tonight panel
-/// when it is open): place, coordinates, local date and time.
-pub fn site_nameplate(ui: &mut Ui, top: f32, site: &Site) {
+/// when it is open): place, coordinates, local date and time. True when
+/// the place's name is clicked, to choose another.
+pub fn site_nameplate(ui: &mut Ui, top: f32, site: &Site) -> bool {
     let p = palette();
+    let mut choose = false;
     let origin = pos2(ui.available_rect_before_wrap().left() + INSET, top + INSET);
     egui::Area::new(egui::Id::unique("site nameplate"))
         .fixed_pos(origin)
@@ -105,7 +107,17 @@ pub fn site_nameplate(ui: &mut Ui, top: f32, site: &Site) {
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 1.0);
                     ui.set_min_width(200.0);
-                    ui.label(egui::RichText::new(&site.place).font(Role::Display.font(size::LG)).color(p.text));
+                    let name = ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&site.place).font(Role::Display.font(size::LG)).color(p.text),
+                        )
+                        .selectable(false)
+                        .sense(Sense::click()),
+                    );
+                    choose = name
+                        .on_hover_text("Choose another place")
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked();
                     ui.label(
                         egui::RichText::new(format!("{}   {}", site.coordinates, site.height))
                             .font(Role::Data.font(size::XS))
@@ -134,6 +146,7 @@ pub fn site_nameplate(ui: &mut Ui, top: f32, site: &Site) {
             ui.painter().set(behind, widgets::plate(rect, PANEL_CHAMFER, p.surface, p.rule));
             inner.response.on_hover_text(&site.detail);
         });
+    choose
 }
 
 /// One line of the object nameplate: what it is, and its value.
@@ -312,6 +325,8 @@ pub struct OfferResponse {
     pub dismiss: bool,
     /// Open Windows' location settings.
     pub open_settings: bool,
+    /// Search for a town or city instead.
+    pub search_places: bool,
 }
 
 /// On the first start, an offer at the top of the sky to show it from
@@ -352,7 +367,7 @@ pub fn location_offer(ui: &mut Ui, status: &LocationStatus) -> OfferResponse {
                     }
                     LocationStatus::Unsupported => {
                         ui.label(
-                            egui::RichText::new("This works on Windows only for now; set your place in Settings.")
+                            egui::RichText::new("This works on Windows only for now; search for your town instead.")
                                 .font(Role::Body.font(size::SM))
                                 .color(p.text),
                         );
@@ -371,6 +386,9 @@ pub fn location_offer(ui: &mut Ui, status: &LocationStatus) -> OfferResponse {
                         && widgets::text_button(ui, "Location settings").clicked()
                     {
                         out.open_settings = true;
+                    }
+                    if widgets::text_button(ui, "Search for a town").clicked() {
+                        out.search_places = true;
                     }
                     if widgets::text_button(ui, "Not now").clicked() {
                         out.dismiss = true;

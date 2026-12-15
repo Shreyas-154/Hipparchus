@@ -100,7 +100,7 @@ for the tests. Built data packs carry these credits in their
 | IERS leap seconds and Earth orientation (Bulletin A) | IERS | free use | in use |
 | IAU 2000A nutation series, IERS Conventions (2010) tables 5.3a and 5.3b | IERS | free use; compiled into `sky-core` as a generated table | in use |
 | Keplerian elements for approximate positions of the major planets, table 1 (the Earth-Moon barycentre) | E. M. Standish, NASA JPL Solar System Dynamics | published constants, cited in `sky-core` | in use, when no ephemeris covers the date |
-| GeoNames | geonames.org | CC BY 4.0 | planned |
+| GeoNames towns and cities (`places.tsv`, from `cities500`, `alternateNamesV2`, `admin1CodesASCII` and `countryInfo`, as of the day fetched; the date and checksums are in `manifest.json`) | GeoNames, geonames.org; changed by the pipeline: places marked historical, abandoned or destroyed left out, other names kept in English and the country's own languages in Latin script, coordinates rounded to 0.0001° | CC BY 4.0; `places.tsv` carries the credit | in use |
 | IANA time zone database | IANA, through jiff (bundled as jiff-tzdb on Windows; the system's copy elsewhere) | public domain | in use |
 | Copernicus DEM | European Union, ESA | free with attribution | planned |
 | SRTM | NASA | public | planned |

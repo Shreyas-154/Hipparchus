@@ -9,6 +9,7 @@ mod interface;
 mod location;
 mod music;
 mod painter;
+mod places;
 mod settings;
 mod state;
 mod tonight;
@@ -31,6 +32,9 @@ usage: hipparchus [options]
   --lat <deg>           observer latitude, north positive
   --lon <deg>           observer longitude, east positive
   --elev <m>            observer height above sea level, metres
+  --place <name>        observe from a town or city, found by name in the
+                        place list ('Flagstaff', 'Paris, Texas'); --lat,
+                        --lon and --elev then adjust it
   --az <deg>            initial view azimuth, from north through east
   --alt <deg>           initial view altitude
   --fov <deg>           initial vertical field of view
@@ -40,6 +44,8 @@ usage: hipparchus [options]
                         cluster or nebula ('M31', 'NGC 7000', 'Orion
                         Nebula') or a constellation (name or abbreviation)
   --search <text>       start with this text in the search box
+  --find-place <text>   start with the settings open at the place search,
+                        with this text in it
   --show <list>         comma-separated: ground, figures, boundaries,
                         deepsky, milkyway, photos, altaz, eq,
                         refraction, atmosphere; prefix
@@ -80,6 +86,8 @@ struct Args {
     fov: Option<f64>,
     look: Option<String>,
     search: Option<String>,
+    place: Option<String>,
+    find_place: Option<String>,
     show: Vec<(String, bool)>,
     screenshot: Option<PathBuf>,
     ui: bool,
@@ -113,6 +121,8 @@ fn parse_args() -> Result<Option<Args>> {
             "--fov" => args.fov = Some(number(value()?)?),
             "--look" => args.look = Some(value()?),
             "--search" => args.search = Some(value()?),
+            "--place" => args.place = Some(value()?),
+            "--find-place" => args.find_place = Some(value()?),
             "--show" => {
                 for item in value()?.split(',').map(str::trim).filter(|s| !s.is_empty()) {
                     match item.strip_prefix("no-") {
@@ -218,6 +228,18 @@ fn run() -> Result<()> {
     }
 
     let mut view = ViewState::new(loaded.settings.clone());
+    if let Some(query) = &args.place {
+        let places = sky.places.wait().map_err(|why| anyhow!("--place: {why}"))?;
+        let place = places
+            .search(query, 1)
+            .first()
+            .and_then(|hit| places.get(hit.index))
+            .ok_or_else(|| anyhow!("--place: no town or city called '{query}' in the place list"))?;
+        let system = sky_ui::format::Zone::from_setting(sky_ui::settings::SYSTEM_ZONE);
+        places::move_to(&mut view.settings.profile.home, &place, system.name());
+        view.sync_zone();
+        eprintln!("place: {}", view.settings.profile.home.name);
+    }
     apply_args(&mut view, &args)?;
     if args.screenshot.is_some() {
         // A screenshot shows one instant: the camera is aimed and the sky
@@ -239,11 +261,18 @@ fn run() -> Result<()> {
         interface.panel.open = true;
         interface.panel.tab = tab;
     }
+    if let Some(text) = &args.find_place {
+        interface.panel.search_places();
+        interface.panel.prefill_place(text);
+    }
     interface.tonight.open = args.open_tonight;
     // On a first run (no profile yet, and no place given), offer to show
     // the sky from where the computer is.
-    interface.offer_location =
-        loaded.texts[0].is_none() && !loaded.needs_save && args.lat.is_none() && args.lon.is_none();
+    interface.offer_location = loaded.texts[0].is_none()
+        && !loaded.needs_save
+        && args.lat.is_none()
+        && args.lon.is_none()
+        && args.place.is_none();
     match &args.screenshot {
         Some(path) => {
             let ui = args.ui.then_some(&mut interface);

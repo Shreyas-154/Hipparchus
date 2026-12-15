@@ -251,7 +251,7 @@ fn paint_row(ui: &Ui, rect: Rect, row: &SearchRow, highlighted: bool) {
 }
 
 /// Text on one line, cut short with an ellipsis if wider than `width`.
-fn one_line(ui: &Ui, text: &str, font: FontId, colour: Color32, width: f32) -> Arc<Galley> {
+pub(crate) fn one_line(ui: &Ui, text: &str, font: FontId, colour: Color32, width: f32) -> Arc<Galley> {
     let mut job = LayoutJob::simple_singleline(text.to_string(), font, colour);
     job.wrap = TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
     ui.painter().layout_job(job)
