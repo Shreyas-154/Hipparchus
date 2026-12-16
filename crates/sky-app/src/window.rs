@@ -109,7 +109,8 @@ struct Gpu {
     rescale: Rescale,
     /// What kind of graphics these are, for the automatic quality.
     kind: wgpu::DeviceType,
-    /// "Intel(R) UHD Graphics, Vulkan", for the frame-time readout.
+    /// The adapter's name and interface ("Some Graphics, Vulkan"), for the
+    /// frame-time readout.
     adapter: String,
 }
 

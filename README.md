@@ -100,8 +100,8 @@ every star.
 - **Your place**: found by Windows, or by name from 237,000 towns and
   cities with no network.
 - **Red night mode** to keep your eyes dark-adapted at the telescope.
-- **Runs on modest computers**: over 60 frames a second at 1080p on a
-  laptop's built-in graphics, and it still starts with no graphics driver.
+- **Runs on modest computers**: smooth on the graphics built into the
+  processor, and it still starts with no graphics driver.
 - **Offline and private**: no account, no telemetry; settings in plain text
   files.
 
@@ -132,17 +132,8 @@ There is no release yet. The first one will be on the
 [Releases page](https://github.com/Shreyas-154/Hipparchus/releases) as an
 installer (no administrator rights needed) and a portable zip.
 
-**Needs**: Windows 10 or 11, 64-bit. Any graphics with Direct3D 12 or
-Vulkan will do, including the graphics built into the processor. Measured at
-1080p on one laptop, with each kind of graphics it has:
-
-| Graphics | Quality (chosen automatically) | Frames a second |
-|---|---|---|
-| NVIDIA RTX 4050 Laptop | High | 760 to 1,480 |
-| Intel UHD Graphics, built in | Medium | 72 to 101 |
-| No graphics driver (Windows' software drawing) | Low | about 5 |
-
-Settings live in `%APPDATA%\Hipparchus`.
+**Needs**: Windows 10 or 11, 64-bit, and graphics with Direct3D 12 or
+Vulkan; the graphics built into the processor are enough. Settings live in `%APPDATA%\Hipparchus`.
 
 **Star packs** (planned, with the Gaia stars). The stars will come in packs,
 so you install only as many as you want:

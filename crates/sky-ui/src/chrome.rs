@@ -487,7 +487,7 @@ mod tests {
     fn the_frame_times_draw() {
         let lines = [
             "74 frames a second, 3.2 ms each to prepare".to_string(),
-            "Intel(R) UHD Graphics, Vulkan".to_string(),
+            "Example Graphics, Vulkan".to_string(),
             "Quality Automatic: Medium, 80%".to_string(),
         ];
         let ctx = egui::Context::default();
