@@ -51,6 +51,33 @@ objects from OpenNGC, Earth orientation and the ephemeris. From
 v0.1 it also tiles stars by HEALPix cell and magnitude slice so the
 renderer can load only what is on screen.
 
+## Data pipeline
+
+`tools/pipeline/` runs on the developer's machine and is never shipped.
+Every download is pinned or checked, and saved with a note of its source,
+date and checksum. GeoNames updates its files daily, so they are recorded
+rather than pinned: the date and checksum of what was fetched go into the
+manifest.
+
+```
+python tools/pipeline/skydata.py fetch      # download the sources into raw/
+python tools/pipeline/skydata.py build      # turn raw/ into skydata/
+python tools/pipeline/skydata.py all        # both
+python tools/pipeline/skydata.py maps       # only the Moon and planet maps (needs Pillow and numpy)
+python tools/pipeline/skydata.py moons      # only the moons of the planets (needs numpy)
+python tools/pipeline/skydata.py milkyway   # only the Milky Way's glow (needs numpy, Pillow, OpenEXR)
+python tools/pipeline/skydata.py photos     # only the deep-sky photographs (needs numpy and Pillow)
+python tools/pipeline/skydata.py places     # only the towns and cities for finding a place
+python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
+python tools/pipeline/figure_chart.py Ori   # draw a constellation's figure (needs Pillow)
+python tools/pipeline/fonts.py              # make the bundled fonts (needs fontTools)
+```
+
+A full build downloads about 580 MB into `raw/` and writes about 190 MB
+into `skydata/`. The app finds the data through `--data-dir`,
+`HIPPARCHUS_DATA_DIR`, a `skydata` folder beside the program, or
+`%LOCALAPPDATA%\Hipparchus\skydata`.
+
 ## One frame
 
 1. The clock gives a Julian date (real time, faster, reversed or paused).
