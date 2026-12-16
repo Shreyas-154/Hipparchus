@@ -13,7 +13,7 @@ use crate::state::{Sky, ViewState, nameplate, search_rows, seen, selection_of, s
 use crate::tonight::Planner;
 use anyhow::{Context, Result, anyhow};
 use sky_catalog::Found;
-use sky_render::{NightFilter, Renderer, open_device, pick};
+use sky_render::{GpuChoice, NightFilter, Renderer, Rescale, open_device, pick, scaled_size};
 use sky_ui::egui;
 use sky_ui::settings::{Settings, StartView, carry_changes, round_to};
 use sky_ui::store;
@@ -40,7 +40,14 @@ const SAVE_DELAY: Duration = Duration::from_millis(800);
 /// How often to look for Windows' answer while it finds the location.
 const LOCATION_POLL: Duration = Duration::from_millis(200);
 
-pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf, loaded: store::Loaded) -> Result<()> {
+pub fn run(
+    view: ViewState,
+    sky: Sky,
+    interface: Interface,
+    config_dir: PathBuf,
+    loaded: store::Loaded,
+    gpu_choice: GpuChoice,
+) -> Result<()> {
     let event_loop = EventLoop::new().context("cannot start the window system")?;
     let mut app = App {
         last: view.settings.clone(),
@@ -56,6 +63,7 @@ pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf,
         interface,
         egui: None,
         instance: wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env()),
+        gpu_choice,
         window: None,
         gpu: None,
         error: None,
@@ -74,6 +82,7 @@ pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf,
         occluded: false,
         search_hits: Vec::new(),
         place_hits: Vec::new(),
+        frame_times: crate::quality::FrameTimes::default(),
         planner: Planner::default(),
         dark_title: None,
     };
@@ -96,6 +105,12 @@ struct Gpu {
     ui_format: wgpu::TextureFormat,
     /// Red night mode: the frame goes to the screen through it.
     night: NightFilter,
+    /// The render scale: the sky drawn smaller, then stretched.
+    rescale: Rescale,
+    /// What kind of graphics these are, for the automatic quality.
+    kind: wgpu::DeviceType,
+    /// "Intel(R) UHD Graphics, Vulkan", for the frame-time readout.
+    adapter: String,
 }
 
 struct Drag {
@@ -123,6 +138,8 @@ struct App {
     last: Settings,
     files: Files,
     instance: wgpu::Instance,
+    /// Which graphics adapter to draw with.
+    gpu_choice: GpuChoice,
     window: Option<Arc<Window>>,
     gpu: Option<Gpu>,
     error: Option<String>,
@@ -147,6 +164,8 @@ struct App {
     search_hits: Vec<Found>,
     /// Which town or city each row of the place search is.
     place_hits: Vec<usize>,
+    /// How long frames take, for the readout.
+    frame_times: crate::quality::FrameTimes,
     /// Whether the title bar was last asked to be dark (in red night
     /// mode) or to follow the system.
     dark_title: Option<bool>,
@@ -163,7 +182,8 @@ impl App {
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| format!("cannot open a window: {e}"))?);
         let surface =
             self.instance.create_surface(window.clone()).map_err(|e| format!("cannot draw into the window: {e}"))?;
-        let (adapter, device, queue) = pollster::block_on(open_device(&self.instance, Some(&surface)))?;
+        let (adapter, device, queue) =
+            pollster::block_on(open_device(&self.instance, Some(&surface), self.gpu_choice))?;
         let info = adapter.get_info();
         eprintln!("rendering on {} ({:?})", info.name, info.backend);
 
@@ -207,6 +227,8 @@ impl App {
         }
         let painter = Painter::new(&device, ui_target);
         let night = NightFilter::new(&device, config.format, &[ui_target]);
+        let rescale = Rescale::new(&device, config.format);
+        let (kind, adapter_name) = (info.device_type, format!("{}, {:?}", info.name, info.backend));
         let max_texture = device.limits().max_texture_dimension_2d as usize;
         self.egui = Some(egui_winit::State::new(
             self.interface.ctx.clone(),
@@ -216,7 +238,19 @@ impl App {
             window.theme(),
             Some(max_texture),
         ));
-        self.gpu = Some(Gpu { surface, device, queue, config, renderer, painter, ui_format: ui_target, night });
+        self.gpu = Some(Gpu {
+            surface,
+            device,
+            queue,
+            config,
+            renderer,
+            painter,
+            ui_format: ui_target,
+            night,
+            rescale,
+            kind,
+            adapter: adapter_name,
+        });
         self.window = Some(window);
         if self.view.settings.profile.home.find_at_start {
             self.find_location();
@@ -444,6 +478,10 @@ impl App {
                 }
             }
             KeyCode::F12 if !ev.repeat => self.screenshot(),
+            KeyCode::F3 if !ev.repeat => {
+                let interface = &mut self.view.settings.interface;
+                interface.frame_times = !interface.frame_times;
+            }
             _ => return,
         }
         self.request_redraw();
@@ -455,7 +493,8 @@ impl App {
         let stamp = sky_core::time::DateTime::from_jd(sky_core::time::now_jd()).to_string().replace([' ', ':'], "-");
         let path = dir.join(format!("hipparchus-{stamp}.png"));
         let result = std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display())).and_then(|_| {
-            headless::screenshot(&self.view, &self.sky, self.size(), &path, None, None).map_err(|e| format!("{e:#}"))
+            headless::screenshot(&self.view, &self.sky, self.size(), &path, None, None, self.gpu_choice)
+                .map_err(|e| format!("{e:#}"))
         });
         match result {
             Ok(()) => self.notify(format!("Saved {}", path.display())),
@@ -571,7 +610,21 @@ impl App {
             answer
         };
         let tonight = if self.interface.tonight.open { self.planner.tonight(&self.view, sky) } else { None };
-        let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight, timeline: timeline.as_ref() };
+        let readout: Option<Vec<String>> = match (&self.gpu, self.view.settings.interface.frame_times) {
+            (Some(g), true) => Some(vec![
+                self.frame_times.line(),
+                g.adapter.clone(),
+                format!("Quality {}", crate::quality::describe(self.view.settings.interface.quality, g.kind)),
+            ]),
+            _ => None,
+        };
+        let shown = Shown {
+            site: &site,
+            nameplate: plate.as_ref(),
+            tonight,
+            timeline: timeline.as_ref(),
+            frame_times: readout.as_deref(),
+        };
         let (mut output, actions) =
             self.interface.run(input, &mut self.view.settings, &shown, &mut find, &mut find_place);
         if actions.wants_places {
@@ -690,9 +743,17 @@ impl App {
         if red.is_none() {
             g.night.release();
         }
+        // The quality setting: the sky drawn at a fraction of the window's
+        // resolution, then stretched; the interface stays sharp.
+        let render_scale = crate::quality::render_scale(shown.quality, g.kind);
+        let sky_size = scaled_size(size, render_scale);
+        if sky_size == size {
+            g.rescale.release();
+        }
         if let Some(texture) = texture {
             let moons = crate::state::moon_views(&self.sky, &frame, &bodies);
-            let list = g.renderer.prepare(&self.view.scene(&self.sky, &frame, &bodies, &moons), size, scale);
+            let scene = self.view.scene(&self.sky, &frame, &bodies, &moons);
+            let list = g.renderer.prepare_scaled(&scene, size, scale, sky_size);
             let screen = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
             // In red night mode the frame is drawn into a texture of its
             // own, then mapped to red on its way to the screen.
@@ -704,7 +765,14 @@ impl App {
             let ui_view =
                 drawn.create_view(&wgpu::TextureViewDescriptor { format: Some(g.ui_format), ..Default::default() });
             let mut encoder = g.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
-            g.renderer.render(&g.queue, &mut encoder, &target, &list);
+            if sky_size == size {
+                g.renderer.render(&g.queue, &mut encoder, &target, &list);
+            } else {
+                let small = g.rescale.target(&g.device, sky_size).create_view(&wgpu::TextureViewDescriptor::default());
+                g.renderer.render(&g.queue, &mut encoder, &small, &list);
+                g.rescale.apply(&g.device, &mut encoder, &target);
+                g.renderer.render_labels(&g.queue, &mut encoder, &target, &list);
+            }
             let ppp = output.pixels_per_point;
             let primitives = self.interface.ctx.tessellate(std::mem::take(&mut output.shapes), ppp);
             let target = Target { view: &ui_view, size, pixels_per_point: ppp };
@@ -713,6 +781,7 @@ impl App {
                 g.night.apply(&g.device, &g.queue, &mut encoder, &screen, brightness);
             }
             g.queue.submit([encoder.finish()]);
+            self.frame_times.record(now, now.elapsed());
             window.pre_present_notify();
             g.queue.present(texture);
         }

@@ -7,7 +7,7 @@ use crate::interface::{Interface, Shown};
 use crate::painter::{Painter, Target, ui_format};
 use crate::state::{Sky, ViewState, nameplate, search_rows, site};
 use anyhow::{Context, Result, anyhow};
-use sky_render::{NightFilter, Renderer, open_device};
+use sky_render::{GpuChoice, NightFilter, Renderer, Rescale, open_device, scaled_size};
 use sky_ui::egui;
 use std::path::Path;
 
@@ -23,9 +23,10 @@ pub fn screenshot(
     out: &Path,
     ui: Option<&mut Interface>,
     red: Option<f32>,
+    gpu: GpuChoice,
 ) -> Result<()> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let (adapter, device, queue) = pollster::block_on(open_device(&instance, None)).map_err(|e| anyhow!(e))?;
+    let (adapter, device, queue) = pollster::block_on(open_device(&instance, None, gpu)).map_err(|e| anyhow!(e))?;
     let info = adapter.get_info();
     eprintln!("rendering on {} ({:?})", info.name, info.backend);
     let view_formats = adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::VIEW_FORMATS);
@@ -68,7 +69,12 @@ pub fn screenshot(
     let bodies = view.bodies(sky, &frame);
     let moons = crate::state::moon_views(sky, &frame, &bodies);
     let scene = view.scene(sky, &frame, &bodies, &moons);
-    let list = renderer.prepare(&scene, size, 1.0);
+    // Screenshots are drawn at full resolution, unless a quality is set
+    // for the run with --quality (to see what it looks like).
+    let render_scale = view.settings.interface.quality.render_scale().unwrap_or(1.0);
+    let sky_size = scaled_size(size, render_scale);
+    let list = renderer.prepare_scaled(&scene, size, 1.0, sky_size);
+    let mut rescale = Rescale::new(&device, FORMAT);
 
     // Rows in a texture-to-buffer copy must be 256-byte aligned.
     let row_bytes = size.0 * 4;
@@ -81,7 +87,14 @@ pub fn screenshot(
     });
 
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("screenshot") });
-    renderer.render(&queue, &mut encoder, &target, &list);
+    if sky_size == size {
+        renderer.render(&queue, &mut encoder, &target, &list);
+    } else {
+        let small = rescale.target(&device, sky_size).create_view(&wgpu::TextureViewDescriptor::default());
+        renderer.render(&queue, &mut encoder, &small, &list);
+        rescale.apply(&device, &mut encoder, &target);
+        renderer.render_labels(&queue, &mut encoder, &target, &list);
+    }
     if let Some(interface) = ui {
         let site = site(view, sky, &frame, &bodies);
         let mut plate = nameplate(view, sky, &frame, &bodies);
@@ -96,7 +109,8 @@ pub fn screenshot(
             .then(|| planner.timeline(view, sky, view.selected.map(crate::state::found_of)))
             .flatten();
         let tonight = if interface.tonight.open { planner.tonight(view, sky) } else { None };
-        let shown = Shown { site: &site, nameplate: plate.as_ref(), tonight, timeline: timeline.as_ref() };
+        let shown =
+            Shown { site: &site, nameplate: plate.as_ref(), tonight, timeline: timeline.as_ref(), frame_times: None };
         let mut find = |query: &str| search_rows(sky, &frame, &bodies, query).1;
         if interface.panel.open {
             // A screenshot is one frame: the place list must be read first.

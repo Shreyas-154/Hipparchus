@@ -12,6 +12,20 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Running well on modest computers. The setting "Graphics" (Automatic,
+  Graphics card, Built-in, Software; from the next start) and `--gpu`
+  choose what draws; Automatic falls back to Windows' software renderer
+  when no graphics driver works, and `--gpu list` shows what there is.
+  The setting "Quality" draws the sky at 100%, 80% or 60% of the window's
+  resolution and stretches it, with labels, panels and text drawn sharp
+  over it; Automatic chooses by the kind of graphics. F3, or the setting
+  "Frame times", shows frames a second, the graphics and the quality.
+  `--bench <frames>` draws without a window and reports the time per frame,
+  and `--quality` sets the quality for a run. Measured at 1080p: an RTX
+  4050 Laptop at 760 to 1,480 frames a second, Intel UHD built-in graphics
+  at 72 to 101 (Medium), software drawing at about 5 (Low).
+- A test that compiles and validates every shader as the renderer puts
+  it together, so a shader mistake fails the tests instead of the app.
 - About, a key next to Settings in the top strip, sharing the right dock
   with the settings panel: a 19th-century engraving of Hipparchus at his
   observatory (public domain), drawn in the theme's colour; who he was,
@@ -337,6 +351,10 @@ follow [Semantic Versioning](https://semver.org/).
 - Clicking no longer selects a star hidden below the ground.
 
 ### Changed
+- Only the stars a view can show are drawn: those brighter than its
+  magnitude limit, a prefix of the brightest-first star buffer. The
+  picture is unchanged pixel for pixel; a wide view draws about 5,000 of
+  the 118,000 stars, which cut 20% from a frame on built-in graphics.
 - Refraction moves to Shift+R; R is red night mode, as DESIGN.md has it.
 - A deep-sky object whose catalogue V magnitude is fainter than its B
   magnitude (NGC 253: 11.1 against 7.9) is taken at its B magnitude made

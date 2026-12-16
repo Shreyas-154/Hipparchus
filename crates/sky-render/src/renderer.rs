@@ -117,8 +117,9 @@ const MAX_BODIES: usize = 32;
 /// Everything one frame draws, worked out on the CPU first.
 pub struct DrawList {
     pub uniforms: FrameUniforms,
-    /// Draw the stars at all.
-    stars: bool,
+    /// How many stars to draw: those brighter than the view's limit, the
+    /// first in the brightest-first star buffer; 0 with the stars off.
+    stars: u32,
     /// Draw the deep-sky objects at all.
     deep_sky: bool,
     /// The photos in view: which, and where and how brightly.
@@ -131,6 +132,10 @@ pub struct DrawList {
     /// front of their planet), in one list.
     points: Vec<StarInstance>,
     points_behind: usize,
+    /// When the sky is drawn smaller than the window: the frame at the
+    /// window's full size, for drawing the labels sharp over the stretched
+    /// sky with `render_labels`.
+    label_frame: Option<FrameUniforms>,
 }
 
 /// One line segment: part of a constellation figure (from star to star)
@@ -182,6 +187,9 @@ pub struct Imagery<'a> {
 pub struct Renderer {
     uniforms: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    /// The frame at the window's full size, for labels over a smaller sky.
+    label_uniforms: wgpu::Buffer,
+    label_group: wgpu::BindGroup,
     lighting: SkyLighting,
     sky: SkyGpu,
     background: wgpu::RenderPipeline,
@@ -201,7 +209,8 @@ pub struct Renderer {
     /// and the discs of the rest.
     body_points: wgpu::Buffer,
     body_discs: wgpu::Buffer,
-    star_count: u32,
+    /// Each star's V magnitude, in the order of the star buffer.
+    star_mags: Vec<f32>,
     segments: wgpu::Buffer,
     segment_count: u32,
     labels: Option<Labels>,
@@ -245,6 +254,19 @@ impl Renderer {
             label: Some("frame"),
             layout: &layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniforms.as_entire_binding() }],
+        });
+        // The same at the window's full size, for labels drawn over a sky
+        // drawn smaller.
+        let label_uniforms = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("label frame uniforms"),
+            size: size_of::<FrameUniforms>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let label_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("label frame"),
+            layout: &layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: label_uniforms.as_entire_binding() }],
         });
         let lighting = SkyLighting::new();
         let sky_gpu = SkyGpu::new(device, queue, &layout, &lighting.scattering, imagery.milky_way, |label, body| {
@@ -447,10 +469,14 @@ impl Renderer {
         let body_points = dynamic("planet points", size_of::<StarInstance>());
         let body_discs = dynamic("body discs", size_of::<BodyInstance>());
 
-        let star_data: Vec<StarInstance> = data
-            .catalog
-            .stars
-            .iter()
+        // Brightest first, so a frame draws only the stars its limit can
+        // show: a prefix of the buffer. The catalogue is stored so; sorting
+        // a copy here keeps that true of any file.
+        let mut by_brightness: Vec<&sky_catalog::Star> = data.catalog.stars.iter().collect();
+        by_brightness.sort_by(|a, b| a.vmag.total_cmp(&b.vmag));
+        let star_mags: Vec<f32> = by_brightness.iter().map(|s| s.vmag).collect();
+        let star_data: Vec<StarInstance> = by_brightness
+            .into_iter()
             .map(|s| {
                 let rgb = bv_to_rgb(s.bv).map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
                 StarInstance {
@@ -522,6 +548,8 @@ impl Renderer {
         Self {
             uniforms,
             bind_group,
+            label_uniforms,
+            label_group,
             lighting,
             sky: sky_gpu,
             background,
@@ -538,7 +566,7 @@ impl Renderer {
             stars,
             body_points,
             body_discs,
-            star_count: star_data.len() as u32,
+            star_mags,
             segments,
             segment_count: segment_data.len() as u32,
             labels,
@@ -662,9 +690,20 @@ impl Renderer {
     /// Works out everything this frame draws: the light of the sky,
     /// uniforms, labels, and the Sun, Moon and planets.
     pub fn prepare(&self, scene: &Scene, size: (u32, u32), pixel_ratio: f64) -> DrawList {
+        self.prepare_scaled(scene, size, pixel_ratio, size)
+    }
+
+    /// As `prepare`, for a window of `size` whose sky is drawn at
+    /// `sky_size` (smaller, for speed) and then stretched to fit. The
+    /// labels are laid out for the full window, for `render_labels` to draw
+    /// sharp over the stretched sky.
+    pub fn prepare_scaled(&self, scene: &Scene, size: (u32, u32), pixel_ratio: f64, sky_size: (u32, u32)) -> DrawList {
         let light = self.lighting.light(scene, f64::from(size.0.max(1)) / f64::from(size.1.max(1)));
         let sky = |enu| self.lighting.sky_luminance(enu);
         let glyphs = self.labels.as_ref().map_or_else(Vec::new, |l| l.set.frame_glyphs(scene, size, &sky));
+        let label_frame = (sky_size != size).then(|| build_uniforms(scene, size, pixel_ratio, &light));
+        let pixel_ratio = pixel_ratio * f64::from(sky_size.0) / f64::from(size.0.max(1));
+        let size = sky_size;
         let bodies = body_instances(scene, size, pixel_ratio, &light, &self.lighting, &self.surfaces);
         let (disc_bodies, discs) = bodies.discs.into_iter().map(|(body, _, disc)| (body, disc)).unzip();
         let points_behind = bodies.points.len();
@@ -672,7 +711,11 @@ impl Renderer {
         points.extend(bodies.front);
         DrawList {
             uniforms: build_uniforms(scene, size, pixel_ratio, &light),
-            stars: scene.toggles.stars,
+            stars: if scene.toggles.stars {
+                self.stars_brighter_than(scene.camera.magnitude_limit() as f32)
+            } else {
+                0
+            },
             deep_sky: scene.toggles.deep_sky,
             photos: self.photos.visible(scene, size, pixel_ratio),
             glyphs,
@@ -680,7 +723,17 @@ impl Renderer {
             disc_bodies,
             points,
             points_behind,
+            label_frame,
         }
+    }
+
+    /// How many stars are brighter than `limit`. The star shader never
+    /// shows a star at or past the field's limit (extinction and the sky
+    /// only make stars fainter, and the eye's limit is capped by it), so
+    /// the rest need not be drawn at all. In a wide view that is about
+    /// 5,000 of the 118,000.
+    fn stars_brighter_than(&self, limit: f32) -> u32 {
+        self.star_mags.partition_point(|&m| m < limit) as u32
     }
 
     pub fn render(
@@ -750,9 +803,9 @@ impl Renderer {
         }
 
         pass.set_pipeline(&self.stars_pipeline);
-        if list.stars {
+        if list.stars > 0 {
             pass.set_vertex_buffer(0, self.stars.slice(..));
-            pass.draw(0..4, 0..self.star_count);
+            pass.draw(0..4, 0..list.stars);
         }
         let behind = list.points_behind.min(points.len()) as u32;
         if behind > 0 {
@@ -789,12 +842,50 @@ impl Renderer {
 
         if let Some(labels) = &self.labels
             && glyph_count > 0
+            && list.label_frame.is_none()
         {
             pass.set_pipeline(&labels.pipeline);
             pass.set_bind_group(1, &labels.bind_group, &[]);
             pass.set_vertex_buffer(0, labels.glyphs.slice(..));
             pass.draw(0..4, 0..glyph_count);
         }
+    }
+
+    /// Draws the labels over `target`, the full window, keeping what is
+    /// there: for a list from `prepare_scaled` whose sky was drawn smaller
+    /// and stretched. Does nothing otherwise (`render` drew them). Call
+    /// after `render`, which uploads them.
+    pub fn render_labels(
+        &self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        list: &DrawList,
+    ) {
+        let (Some(labels), Some(frame)) = (&self.labels, &list.label_frame) else { return };
+        let count = list.glyphs.len().min(labels.capacity) as u32;
+        if count == 0 {
+            return;
+        }
+        queue.write_buffer(&self.label_uniforms, 0, bytemuck::bytes_of(frame));
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("labels"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&labels.pipeline);
+        pass.set_bind_group(0, &self.label_group, &[]);
+        pass.set_bind_group(1, &labels.bind_group, &[]);
+        pass.set_vertex_buffer(0, labels.glyphs.slice(..));
+        pass.draw(0..4, 0..count);
     }
 }
 
@@ -983,19 +1074,108 @@ fn buffer_with<T: Pod>(device: &wgpu::Device, label: &str, items: &[T]) -> wgpu:
     })
 }
 
-/// Picks an adapter, preferring a discrete GPU, and opens a device.
+/// Which graphics adapter to draw with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GpuChoice {
+    /// The fastest the system offers, else Windows' software renderer.
+    #[default]
+    Auto,
+    /// A separate graphics card.
+    Discrete,
+    /// The graphics built into the processor: slower, but cooler and
+    /// kinder to a laptop's battery.
+    Integrated,
+    /// Drawing on the processor alone (WARP on Windows): slow, but works
+    /// with no graphics driver at all.
+    Software,
+}
+
+impl GpuChoice {
+    pub const ALL: [(GpuChoice, &'static str); 4] = [
+        (GpuChoice::Auto, "auto"),
+        (GpuChoice::Discrete, "discrete"),
+        (GpuChoice::Integrated, "integrated"),
+        (GpuChoice::Software, "software"),
+    ];
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.iter().find(|(_, name)| *name == text).map(|(c, _)| *c)
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(c, _)| *c == self).map_or("auto", |(_, name)| name)
+    }
+
+    fn device_type(self) -> Option<wgpu::DeviceType> {
+        match self {
+            GpuChoice::Auto => None,
+            GpuChoice::Discrete => Some(wgpu::DeviceType::DiscreteGpu),
+            GpuChoice::Integrated => Some(wgpu::DeviceType::IntegratedGpu),
+            GpuChoice::Software => Some(wgpu::DeviceType::Cpu),
+        }
+    }
+}
+
+/// Every graphics adapter the system offers, as "name (backend, kind)".
+pub async fn list_adapters(instance: &wgpu::Instance) -> Vec<String> {
+    instance
+        .enumerate_adapters(wgpu::Backends::all())
+        .await
+        .iter()
+        .map(|a| {
+            let info = a.get_info();
+            format!("{} ({:?}, {:?})", info.name, info.backend, info.device_type)
+        })
+        .collect()
+}
+
+/// Opens the adapter `choice` asks for, able to draw into `surface` if
+/// one is given. Auto takes the fastest adapter, and falls back to the
+/// software renderer when there is no other, so the app still starts on a
+/// computer without a working graphics driver.
 pub async fn open_device(
     instance: &wgpu::Instance,
     surface: Option<&wgpu::Surface<'_>>,
+    choice: GpuChoice,
 ) -> Result<(wgpu::Adapter, wgpu::Device, wgpu::Queue), String> {
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions {
+    let request = |fallback: bool| {
+        instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
+            force_fallback_adapter: fallback,
             compatible_surface: surface,
             ..Default::default()
         })
-        .await
-        .map_err(|e| format!("no usable graphics adapter: {e}"))?;
+    };
+    let adapter = match choice.device_type() {
+        None => match request(false).await {
+            Ok(adapter) => adapter,
+            Err(_) => request(true).await.map_err(|e| format!("no usable graphics adapter: {e}"))?,
+        },
+        Some(kind) => {
+            let usable = |a: &wgpu::Adapter| {
+                a.get_info().device_type == kind && surface.is_none_or(|s| a.is_surface_supported(s))
+            };
+            // The newer interfaces first: they are faster and better tested.
+            let rank = |a: &wgpu::Adapter| match a.get_info().backend {
+                wgpu::Backend::Vulkan | wgpu::Backend::Metal => 0,
+                wgpu::Backend::Dx12 => 1,
+                _ => 2,
+            };
+            let mut found: Vec<wgpu::Adapter> =
+                instance.enumerate_adapters(wgpu::Backends::all()).await.into_iter().filter(usable).collect();
+            found.sort_by_key(rank);
+            match found.into_iter().next() {
+                Some(adapter) => adapter,
+                None if choice == GpuChoice::Software => {
+                    request(true).await.map_err(|e| format!("the software renderer is not available here: {e}"))?
+                }
+                None => {
+                    let offered = list_adapters(instance).await.join("; ");
+                    return Err(format!("no {} graphics adapter here; this system offers: {offered}", choice.name()));
+                }
+            }
+        }
+    };
     let (device, queue) = adapter
         .request_device(&wgpu::DeviceDescriptor {
             label: Some("hipparchus"),

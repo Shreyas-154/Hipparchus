@@ -84,6 +84,28 @@ pub fn top_strip(
     out
 }
 
+/// The frame-time readout (key F3): a few lines at the top right of the
+/// sky, beside any panel docked there.
+pub fn frame_times(ui: &mut Ui, top: f32, lines: &[String]) {
+    let p = palette();
+    let right = ui.available_rect_before_wrap().right() - INSET;
+    egui::Area::new(egui::Id::unique("frame times"))
+        .pivot(egui::Align2::RIGHT_TOP)
+        .fixed_pos(pos2(right, top + INSET))
+        .order(egui::Order::Middle)
+        .fade_in(false)
+        .show(ui.ctx(), |ui| {
+            let behind = ui.painter().add(egui::Shape::Noop);
+            let inner = egui::Frame::new().inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(4.0, 1.0);
+                for line in lines {
+                    ui.label(egui::RichText::new(line).font(Role::Data.font(size::XS)).color(p.text_dim));
+                }
+            });
+            ui.painter().set(behind, widgets::plate(inner.response.rect, PANEL_CHAMFER, p.surface, p.rule));
+        });
+}
+
 /// What the site nameplate shows.
 #[derive(Clone, Debug, Default)]
 pub struct Site {
@@ -458,5 +480,28 @@ mod tests {
             assert!((rect.width() - NAMEPLATE_WIDTH).abs() < 1.0, "{}", rect.width());
             assert!((rect.right() - (1280.0 - INSET)).abs() < 1.0 && (rect.bottom() - (800.0 - INSET)).abs() < 1.0);
         }
+    }
+
+    /// The frame-time readout sits at the top right, under the strip.
+    #[test]
+    fn the_frame_times_draw() {
+        let lines = [
+            "74 frames a second, 3.2 ms each to prepare".to_string(),
+            "Intel(R) UHD Graphics, Vulkan".to_string(),
+            "Quality Automatic: Medium, 80%".to_string(),
+        ];
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx, crate::theme::MIDNIGHT, true);
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 800.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| frame_times(ui, STRIP_HEIGHT, &lines));
+            output.textures_delta.clear();
+        }
+        let rect = ctx.memory(|m| m.area_rect(egui::Id::unique("frame times"))).expect("drawn");
+        assert!((rect.right() - (1280.0 - INSET)).abs() < 1.0, "{rect:?}");
+        assert!(rect.top() >= STRIP_HEIGHT, "{rect:?}");
     }
 }

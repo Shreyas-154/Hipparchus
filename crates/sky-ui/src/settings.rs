@@ -114,6 +114,39 @@ choice!(
     } default Midnight
 );
 
+choice!(
+    /// Which graphics to draw with, from the next start.
+    Graphics {
+        Auto = "auto": "Automatic",
+        Discrete = "discrete": "Graphics card",
+        Integrated = "integrated": "Built-in",
+        Software = "software": "Software",
+    } default Auto
+);
+
+choice!(
+    /// How much detail the sky is drawn with, for the graphics in use.
+    Quality {
+        Auto = "auto": "Automatic",
+        High = "high": "High",
+        Medium = "medium": "Medium",
+        Low = "low": "Low",
+    } default Auto
+);
+
+impl Quality {
+    /// The fraction of the window's width and height the sky is drawn at;
+    /// None for Automatic, which the app decides from the graphics.
+    pub fn render_scale(self) -> Option<f32> {
+        match self {
+            Quality::Auto => None,
+            Quality::High => Some(1.0),
+            Quality::Medium => Some(0.8),
+            Quality::Low => Some(0.6),
+        }
+    }
+}
+
 impl InterfaceScale {
     /// The zoom on top of the system's scale; None to follow the system.
     pub fn factor(self) -> Option<f32> {
@@ -302,6 +335,12 @@ pub struct Interface {
     pub red: bool,
     /// How bright red night mode's brightest red is, 0.1 to 1.
     pub red_brightness: f32,
+    /// Which graphics to draw with, from the next start.
+    pub graphics: Graphics,
+    /// How much detail the sky is drawn with.
+    pub quality: Quality,
+    /// The frame-time readout, top right.
+    pub frame_times: bool,
 }
 
 impl Default for Interface {
@@ -313,6 +352,9 @@ impl Default for Interface {
             timeline: true,
             red: false,
             red_brightness: 0.6,
+            graphics: Graphics::default(),
+            quality: Quality::default(),
+            frame_times: false,
         }
     }
 }
@@ -843,6 +885,22 @@ pub static SPECS: &[Spec] = &[
     spec!(Interface."reduced_motion", "Reduced motion",
         "Interface changes happen at once instead of easing in.",
         Kind::Toggle, bool interface.reduced_motion),
+    spec!(Interface."graphics", "Graphics",
+        "What draws the sky. Automatic takes the fastest graphics this computer has, and draws \
+         in software if no graphics driver works. Built-in graphics run cooler and save a \
+         laptop's battery; Software is slow but works anywhere. Takes effect when Hipparchus \
+         next starts.",
+        choice Graphics, interface.graphics),
+    spec!(Interface."quality", "Quality",
+        "How sharply the sky is drawn. High draws it at the window's full resolution; Medium at \
+         80% and Low at 60%, then stretched to fit, which makes each frame much cheaper for \
+         modest graphics. Panels and text stay sharp at any quality. Automatic chooses High \
+         for a graphics card, Medium for built-in graphics and Low for software drawing.",
+        choice Quality, interface.quality),
+    spec!(Interface."frame_times", "Frame times",
+        "Shows, top right, how many frames are drawn each second and what is drawing them. \
+         Key F3.",
+        Kind::Toggle, bool interface.frame_times),
     spec!(Interface."timeline", "Night timeline",
         "The night from sunset to sunrise at the foot of the sky, in its twilight tones, with the \
          Moon's hours and the selected object's height. Drag along it to move through the night. \

@@ -100,6 +100,8 @@ every star.
 - **Your place**: found by Windows, or by name from 237,000 towns and
   cities with no network.
 - **Red night mode** to keep your eyes dark-adapted at the telescope.
+- **Runs on modest computers**: over 60 frames a second at 1080p on a
+  laptop's built-in graphics, and it still starts with no graphics driver.
 - **Offline and private**: no account, no telemetry; settings in plain text
   files.
 
@@ -122,7 +124,7 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 | D, Shift+R | daylight and twilight, refraction |
 | M | music on or off |
 | Home, Ctrl+, | starting view, settings |
-| F11, F12, Esc | fullscreen, screenshot, close or let go |
+| F3, F11, F12, Esc | frame times, fullscreen, screenshot, close or let go |
 
 ## Install
 
@@ -130,9 +132,31 @@ There is no release yet. The first one will be on the
 [Releases page](https://github.com/Shreyas-154/Hipparchus/releases) as an
 installer (no administrator rights needed) and a portable zip.
 
-**Needs**: Windows 10 or 11, 64-bit, and a graphics card with Direct3D 12
-or Vulkan (any recent NVIDIA, AMD or Intel, integrated graphics included).
+**Needs**: Windows 10 or 11, 64-bit. Any graphics with Direct3D 12 or
+Vulkan will do, including the graphics built into the processor. Measured at
+1080p on one laptop, with each kind of graphics it has:
+
+| Graphics | Quality (chosen automatically) | Frames a second |
+|---|---|---|
+| NVIDIA RTX 4050 Laptop | High | 760 to 1,480 |
+| Intel UHD Graphics, built in | Medium | 72 to 101 |
+| No graphics driver (Windows' software drawing) | Low | about 5 |
+
 Settings live in `%APPDATA%\Hipparchus`.
+
+**Star packs** (planned, with the Gaia stars). The stars will come in packs,
+so you install only as many as you want:
+
+| Pack | Stars | Size | How you get it |
+|---|---|---|---|
+| Base | Hipparcos, Tycho-2 and Gaia to magnitude 12, a few million | about 60 MB | inside the installer, always there |
+| Extended | Gaia to magnitude 15, about 30 million | about 600 MB | optional download |
+| Deep | Gaia to magnitude 18, about 300 million | about 6 GB | optional download |
+
+The optional packs download from Settings, or from the Releases page for
+computers offline. Each is checked before it is installed, and only the part
+of the sky on screen is loaded, so even the Deep pack runs on modest
+computers. Until then, Hipparchus draws the 118,000 Hipparcos stars.
 
 ## Build from source
 

@@ -4,12 +4,14 @@
 //! Hipparchus: a planetarium and sky-planning app.
 
 mod aim;
+mod bench;
 mod headless;
 mod interface;
 mod location;
 mod music;
 mod painter;
 mod places;
+mod quality;
 mod settings;
 mod state;
 mod tonight;
@@ -17,7 +19,7 @@ mod window;
 
 use anyhow::{Context, Result, anyhow, bail};
 use sky_core::time::DateTime;
-use sky_render::Camera;
+use sky_render::{Camera, GpuChoice};
 use sky_ui::store;
 use state::{Clock, Sky, ViewState};
 use std::path::PathBuf;
@@ -55,7 +57,12 @@ usage: hipparchus [options]
                         (settings means sky)
   --screenshot <file>   render one frame to a PNG and exit
   --ui                  include the interface in the screenshot
+  --gpu <which>         draw with auto, discrete, integrated or software
+                        graphics, for this run; list shows what there is
+  --bench <frames>      draw this many frames without a window and report
+                        how long each takes, then exit (uses --size)
   --red, --no-red       red night mode on or off for this run
+  --quality <level>     auto, high, medium or low, for this run
   --size <W>x<H>        screenshot size (default 1600x1000)
   --data-dir <dir>      folder with stars.bin (default: HIPPARCHUS_DATA_DIR)
   --reset-ui            put config.toml back to its defaults (the old one
@@ -73,8 +80,8 @@ let it go, space pause, [ ] slower/faster, N now, - = step a day,
 G ground, C constellations, B constellation boundaries, A alt-az grid,
 E equatorial grid, W Milky Way, R red night mode, Shift+R refraction,
 D daylight (the lit sky), arrows look around, PgUp/PgDn zoom, Home
-starting view, M music, Ctrl+, settings, F11 fullscreen, F12 screenshot
-(always in full colour).
+starting view, M music, Ctrl+, settings, F3 frame times, F11 fullscreen,
+F12 screenshot (always in full colour).
 ";
 
 #[derive(Default)]
@@ -94,6 +101,9 @@ struct Args {
     screenshot: Option<PathBuf>,
     ui: bool,
     red: Option<bool>,
+    quality: Option<sky_ui::settings::Quality>,
+    gpu: Option<String>,
+    bench: Option<usize>,
     open_settings: Option<sky_ui::panel::Tab>,
     open_tonight: bool,
     open_about: bool,
@@ -137,6 +147,18 @@ fn parse_args() -> Result<Option<Args>> {
             }
             "--screenshot" => args.screenshot = Some(value()?.into()),
             "--ui" => args.ui = true,
+            "--gpu" => args.gpu = Some(value()?),
+            "--quality" => {
+                let v = value()?;
+                let q = sky_ui::settings::Quality::from_key(&v);
+                args.quality =
+                    Some(q.ok_or_else(|| anyhow!("--quality: expected auto, high, medium or low, got '{v}'"))?);
+            }
+            "--bench" => {
+                let v = value()?;
+                let n = v.parse::<usize>().ok().filter(|n| (1..=100_000).contains(n));
+                args.bench = Some(n.ok_or_else(|| anyhow!("--bench: expected a number of frames, got '{v}'"))?);
+            }
             "--red" => args.red = Some(true),
             "--no-red" => args.red = Some(false),
             "--open" => match value()?.as_str() {
@@ -182,6 +204,9 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
     if let Some(red) = args.red {
         view.settings.interface.red = red;
     }
+    if let Some(quality) = args.quality {
+        view.settings.interface.quality = quality;
+    }
     let c = view.camera;
     view.camera = Camera::from_degrees(
         args.az.unwrap_or(c.azimuth.to_degrees()),
@@ -213,6 +238,13 @@ fn run() -> Result<()> {
         return Ok(());
     };
 
+    if args.gpu.as_deref() == Some("list") {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        for adapter in pollster::block_on(sky_render::list_adapters(&instance)) {
+            println!("{adapter}");
+        }
+        return Ok(());
+    }
     let config_dir = settings::config_dir();
     if args.reset_ui {
         let path = store::reset_config(&config_dir).map_err(|e| anyhow!(e))?;
@@ -284,16 +316,27 @@ fn run() -> Result<()> {
         && args.lat.is_none()
         && args.lon.is_none()
         && args.place.is_none();
+    let gpu = match &args.gpu {
+        Some(name) => GpuChoice::parse(name)
+            .ok_or_else(|| anyhow!("--gpu: unknown '{name}' (try auto, discrete, integrated, software or list)"))?,
+        None => GpuChoice::parse(view.settings.interface.graphics.key()).unwrap_or_default(),
+    };
+    if let Some(frames) = args.bench {
+        let size = args.size.unwrap_or((1920, 1080));
+        let timing = bench::run(&view, &sky, size, frames, gpu)?;
+        println!("{}", timing.report(size));
+        return Ok(());
+    }
     match &args.screenshot {
         Some(path) => {
             let ui = args.ui.then_some(&mut interface);
             let interface = &view.settings.interface;
             let red = interface.red.then_some(interface.red_brightness);
-            headless::screenshot(&view, &sky, args.size.unwrap_or((1600, 1000)), path, ui, red)?;
+            headless::screenshot(&view, &sky, args.size.unwrap_or((1600, 1000)), path, ui, red, gpu)?;
             eprintln!("wrote {}", path.display());
             Ok(())
         }
-        None => window::run(view, sky, interface, config_dir, loaded),
+        None => window::run(view, sky, interface, config_dir, loaded, gpu),
     }
 }
 

@@ -82,6 +82,24 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   clock and Tonight move there.
 - Local times in your time zone, with its daylight saving rules.
 
+## On any computer
+
+- **Graphics** (Settings, App): Automatic takes the fastest graphics the
+  computer has, and draws in software when no graphics driver works, so
+  Hipparchus always starts. A laptop can be told to use its built-in
+  graphics instead, to run cooler and save the battery. `--gpu list` shows
+  what there is.
+- **Quality**: High draws the sky at the window's full resolution; Medium
+  at 80% and Low at 60%, stretched to fit. Labels, panels and text stay
+  sharp at any quality. Automatic chooses High for a graphics card, Medium
+  for built-in graphics, Low for software drawing.
+- Only the stars the view can show are drawn: in a wide view about 5,000
+  of the 118,000, with the picture exactly the same.
+- **Frame times** (F3): how many frames a second, on what graphics, at what
+  quality.
+- `--bench` draws the sky many times without a window and reports the time
+  a frame takes, to measure any computer.
+
 ## An instrument you can make your own
 
 - **About** (the key next to Settings): who Hipparchus was, with a
