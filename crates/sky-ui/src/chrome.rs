@@ -22,18 +22,21 @@ pub struct StripResponse {
     pub toggle_settings: bool,
     /// The Tonight key was pressed.
     pub toggle_tonight: bool,
+    /// The red night mode key was pressed.
+    pub toggle_red: bool,
     /// A search result was chosen: its place in what `find` returned.
     pub picked: Option<usize>,
 }
 
 /// The top strip: the mark and name at the left, the search box in the
-/// middle, the Tonight and settings keys at the right. Mode keys join it
-/// as they are built.
+/// middle, the Tonight, red night mode and settings keys at the right.
+/// Mode keys join it as they are built.
 pub fn top_strip(
     ui: &mut Ui,
     mark: Option<&egui::TextureHandle>,
     settings_open: bool,
     tonight_open: bool,
+    red: bool,
     search: &mut SearchBox,
     find: &mut dyn FnMut(&str) -> Vec<SearchRow>,
 ) -> StripResponse {
@@ -55,6 +58,9 @@ pub fn top_strip(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let key = widgets::key(ui, "Settings", settings_open).on_hover_text("Settings and profile (Ctrl+,)");
                 out.toggle_settings = key.clicked();
+                let key =
+                    widgets::key(ui, "Red", red).on_hover_text("Red night mode, to keep your eyes dark-adapted (R)");
+                out.toggle_red = key.clicked();
                 let key = widgets::key(ui, "Tonight", tonight_open)
                     .on_hover_text("What is worth seeing tonight, and when (U)");
                 out.toggle_tonight = key.clicked();

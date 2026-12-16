@@ -119,6 +119,11 @@ every star.
   <sub><b>Your own sky.</b> Tell Hipparchus how dark your sky is, and it adds that light pollution: the faint stars fade and the bright ones remain, as they do outside.</sub>
 </p>
 
+<p align="center">
+  <img src="docs/images/red-night.png" alt="The whole window in dim red: the sky around Orion, the Tonight panel, the night timeline and the Orion Nebula's nameplate" width="100%"><br>
+  <sub><b>Red night mode.</b> Press R at the telescope and everything on screen, the sky, the panels, the photographs, turns dim red by its brightness, so your eyes stay adapted to the dark. Set how bright the red is.</sub>
+</p>
+
 ## Features
 
 **An accurate sky**
@@ -196,6 +201,10 @@ every star.
 
 **An instrument you can make your own**
 
+- **Red night mode** (press `R`, or the Red key at the top): the whole
+  screen, sky, panels and photographs alike, in dim red by its brightness,
+  to keep your eyes dark-adapted at the telescope. Its brightness is a
+  setting; the title bar turns dark with it. Screenshots stay in colour.
 - A settings panel in three tabs (Sky, Profile, App) with search, live
   preview, and a switch for everything on the sky.
 - Experience levels: Beginner explains each setting and keeps readouts
@@ -220,7 +229,8 @@ every star.
 | U, L | what's up tonight, the night timeline |
 | Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
 | C, B, A, E, G, W, P | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way, photos |
-| D, R | daylight and twilight, refraction |
+| R | red night mode |
+| D, Shift+R | daylight and twilight, refraction |
 | M | music on or off |
 | Home, Ctrl+, | starting view, settings |
 | F11, F12, Esc | fullscreen, screenshot, close or let go |
@@ -235,9 +245,9 @@ every star.
   nameplate, the surfaces of the Moon and planets, the planets' moons, the
   Milky Way, photographs of thirty nebulae and galaxies, what's up tonight
   with rise and set times, the night timeline, finding a place by name
-  offline.
-- Next: red night mode; Gaia stars to magnitude 18, streamed in sky tiles;
-  the installer and portable zip.
+  offline, red night mode.
+- Next: running well on modest graphics cards; Gaia stars to magnitude 18,
+  streamed in sky tiles; the installer and portable zip.
 
 **v0.2, real horizon and planning**: the terrain horizon for any site; a
 Tonight list with visibility windows, Moon interference and a go or no-go

@@ -55,6 +55,7 @@ usage: hipparchus [options]
                         sky)
   --screenshot <file>   render one frame to a PNG and exit
   --ui                  include the interface in the screenshot
+  --red, --no-red       red night mode on or off for this run
   --size <W>x<H>        screenshot size (default 1600x1000)
   --data-dir <dir>      folder with stars.bin (default: HIPPARCHUS_DATA_DIR)
   --reset-ui            put config.toml back to its defaults (the old one
@@ -70,9 +71,10 @@ In the window: drag to look around, scroll to zoom, click a star to
 identify it. Keys: / or Ctrl+F search, T track the selected object, Esc
 let it go, space pause, [ ] slower/faster, N now, - = step a day,
 G ground, C constellations, B constellation boundaries, A alt-az grid,
-E equatorial grid, W Milky Way, R refraction, D daylight (the lit sky), arrows look
-around, PgUp/PgDn zoom, Home starting view, M music, Ctrl+, settings,
-F11 fullscreen, F12 screenshot.
+E equatorial grid, W Milky Way, R red night mode, Shift+R refraction,
+D daylight (the lit sky), arrows look around, PgUp/PgDn zoom, Home
+starting view, M music, Ctrl+, settings, F11 fullscreen, F12 screenshot
+(always in full colour).
 ";
 
 #[derive(Default)]
@@ -91,6 +93,7 @@ struct Args {
     show: Vec<(String, bool)>,
     screenshot: Option<PathBuf>,
     ui: bool,
+    red: Option<bool>,
     open_settings: Option<sky_ui::panel::Tab>,
     open_tonight: bool,
     size: Option<(u32, u32)>,
@@ -133,6 +136,8 @@ fn parse_args() -> Result<Option<Args>> {
             }
             "--screenshot" => args.screenshot = Some(value()?.into()),
             "--ui" => args.ui = true,
+            "--red" => args.red = Some(true),
+            "--no-red" => args.red = Some(false),
             "--open" => match value()?.as_str() {
                 "tonight" => args.open_tonight = true,
                 "settings" | "sky" => args.open_settings = Some(sky_ui::panel::Tab::Sky),
@@ -171,6 +176,9 @@ fn apply_args(view: &mut ViewState, args: &Args) -> Result<()> {
     }
     if let Some(elev) = args.elev {
         home.elevation = elev;
+    }
+    if let Some(red) = args.red {
+        view.settings.interface.red = red;
     }
     let c = view.camera;
     view.camera = Camera::from_degrees(
@@ -276,7 +284,9 @@ fn run() -> Result<()> {
     match &args.screenshot {
         Some(path) => {
             let ui = args.ui.then_some(&mut interface);
-            headless::screenshot(&view, &sky, args.size.unwrap_or((1600, 1000)), path, ui)?;
+            let interface = &view.settings.interface;
+            let red = interface.red.then_some(interface.red_brightness);
+            headless::screenshot(&view, &sky, args.size.unwrap_or((1600, 1000)), path, ui, red)?;
             eprintln!("wrote {}", path.display());
             Ok(())
         }

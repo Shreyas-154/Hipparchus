@@ -104,7 +104,7 @@ defaults and leaves the profile alone.
 | Setting | Default | Values | What it does |
 |---|---|---|---|
 | `atmosphere` Daylight and twilight | `true` | `true` or `false` | Draw the lit sky of day and twilight, and your light pollution, which hide the stars as the real sky does. Off shows the stars at any hour. Key D. |
-| `refraction` Refraction | `true` | `true` or `false` | Bend starlight through the air as it really is, which lifts stars near the horizon by up to half a degree. Off shows the airless, geometric sky. Key R. |
+| `refraction` Refraction | `true` | `true` or `false` | Bend starlight through the air as it really is, which lifts stars near the horizon by up to half a degree. Off shows the airless, geometric sky. Shift+R. |
 | `star_brightness` Star brightness | `1.0` | 0.25 to 4 | Multiplies the brightness of every star. |
 | `star_saturation` Star colour | `0.6` | 0 to 1 | 0 draws every star white; 100% gives each the full colour of its temperature. A fraction from 0 to 1 in the file. |
 
@@ -128,6 +128,8 @@ defaults and leaves the profile alone.
 | Setting | Default | Values | What it does |
 |---|---|---|---|
 | `colours` Colours | `"midnight"` | `"night"` (Night), `"midnight"` (Midnight), `"aurora"` (Aurora), `"graphite"` (Graphite), `"alidade"` (Alidade) | The colours of panels and keys. Midnight is deep blue that continues the night sky; Night takes the logo's navy, white and gold; Aurora is blue-black with teal; Graphite is neutral grey with brass; Alidade is the first brass design. |
+| `red` Red night mode | `false` | `true` or `false` | Shows the whole screen, sky included, in dim red, which keeps your eyes adapted to the dark at the telescope. Overrides the colours. Key R, or the Red key at the top. |
+| `red_brightness` Red brightness | `0.6` | 0.1 to 1 | How bright the brightest red is in red night mode. Lower it until the screen is just readable. A fraction from 0.1 to 1 in the file. |
 | `scale` Interface size | `"system"` | `"system"` (System), `"75"` (75%), `"90"` (90%), `"100"` (100%), `"110"` (110%), `"125"` (125%), `"150"` (150%), `"175"` (175%), `"200"` (200%) | Size of text and controls. System follows this computer's display scaling. |
 | `reduced_motion` Reduced motion | `false` | `true` or `false` | Interface changes happen at once instead of easing in. |
 | `timeline` Night timeline | `true` | `true` or `false` | The night from sunset to sunrise at the foot of the sky, in its twilight tones, with the Moon's hours and the selected object's height. Drag along it to move through the night. Key L. |

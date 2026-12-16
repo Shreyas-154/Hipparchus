@@ -12,6 +12,15 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Red night mode (DESIGN.md section 6): the R key, the Red key in the top
+  strip, or the setting "Red night mode". The finished frame, sky,
+  interface, photographs and logo alike, is drawn into a texture of its
+  own and mapped to red by its luminance on the way to the screen
+  (`Y^(1/2.2) · M`, Y in linear light), so no colour can slip through
+  whatever the theme. M is the setting "Red brightness", 0.1 to 1,
+  default 0.6. The title bar is asked to be dark while it is on. F12
+  screenshots stay in colour; `--red` and `--no-red` set it for a run.
+
 - Finding a place by name, with no network. In Settings, Profile, under
   "Find my location", type a town or city and choose from up to eight
   matches, each with its region, country, position and height; Enter takes
@@ -319,6 +328,7 @@ follow [Semantic Versioning](https://semver.org/).
 - Clicking no longer selects a star hidden below the ground.
 
 ### Changed
+- Refraction moves to Shift+R; R is red night mode, as DESIGN.md has it.
 - A deep-sky object whose catalogue V magnitude is fainter than its B
   magnitude (NGC 253: 11.1 against 7.9) is taken at its B magnitude made
   visual, as no galaxy or nebula is fainter in V than in B.

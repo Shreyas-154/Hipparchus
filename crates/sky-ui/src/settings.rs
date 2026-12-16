@@ -298,11 +298,22 @@ pub struct Interface {
     pub reduced_motion: bool,
     /// The night timeline at the foot of the sky.
     pub timeline: bool,
+    /// Red night mode: the whole screen in red.
+    pub red: bool,
+    /// How bright red night mode's brightest red is, 0.1 to 1.
+    pub red_brightness: f32,
 }
 
 impl Default for Interface {
     fn default() -> Self {
-        Self { colours: Colours::default(), scale: InterfaceScale::default(), reduced_motion: false, timeline: true }
+        Self {
+            colours: Colours::default(),
+            scale: InterfaceScale::default(),
+            reduced_motion: false,
+            timeline: true,
+            red: false,
+            red_brightness: 0.6,
+        }
     }
 }
 
@@ -725,7 +736,7 @@ pub static SPECS: &[Spec] = &[
         Kind::Toggle, bool display.atmosphere),
     spec!(Light."refraction", "Refraction",
         "Bend starlight through the air as it really is, which lifts stars near the horizon \
-         by up to half a degree. Off shows the airless, geometric sky. Key R.",
+         by up to half a degree. Off shows the airless, geometric sky. Shift+R.",
         Kind::Toggle, bool display.refraction),
     spec!(Light."star_brightness", "Star brightness",
         "Multiplies the brightness of every star.",
@@ -818,6 +829,14 @@ pub static SPECS: &[Spec] = &[
          Night takes the logo's navy, white and gold; Aurora is blue-black with teal; Graphite \
          is neutral grey with brass; Alidade is the first brass design.",
         choice Colours, interface.colours),
+    spec!(Interface."red", "Red night mode",
+        "Shows the whole screen, sky included, in dim red, which keeps your eyes adapted to the \
+         dark at the telescope. Overrides the colours. Key R, or the Red key at the top.",
+        Kind::Toggle, bool interface.red),
+    spec!(Interface."red_brightness", "Red brightness",
+        "How bright the brightest red is in red night mode. Lower it until the screen is just \
+         readable. A fraction from 0.1 to 1 in the file.",
+        number(0.1, 1.0, 0.05, 2, Unit::Percent), f32 interface.red_brightness),
     spec!(Interface."scale", "Interface size",
         "Size of text and controls. System follows this computer's display scaling.",
         choice InterfaceScale, interface.scale),

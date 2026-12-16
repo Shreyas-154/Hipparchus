@@ -157,8 +157,12 @@ impl Interface {
         let ctx = self.ctx.clone();
         let output = ctx.run_ui(input, |ui| {
             let mark = self.mark(ui.ctx());
+            let red = settings.interface.red;
             let strip =
-                chrome::top_strip(ui, mark.as_ref(), self.panel.open, self.tonight.open, &mut self.search, find);
+                chrome::top_strip(ui, mark.as_ref(), self.panel.open, self.tonight.open, red, &mut self.search, find);
+            if strip.toggle_red {
+                settings.interface.red = !red;
+            }
             if strip.toggle_settings {
                 self.panel.open = !self.panel.open;
             }

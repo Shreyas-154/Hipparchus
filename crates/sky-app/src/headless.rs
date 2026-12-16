@@ -7,16 +7,23 @@ use crate::interface::{Interface, Shown};
 use crate::painter::{Painter, Target, ui_format};
 use crate::state::{Sky, ViewState, nameplate, search_rows, site};
 use anyhow::{Context, Result, anyhow};
-use sky_render::{Renderer, open_device};
+use sky_render::{NightFilter, Renderer, open_device};
 use sky_ui::egui;
 use std::path::Path;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 /// Renders one frame to a PNG at `out`: the sky, and the interface over it
-/// if `ui` is given. The profile's name, if set, is written as the image's
-/// author.
-pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui: Option<&mut Interface>) -> Result<()> {
+/// if `ui` is given; in red if `red` gives red night mode's brightness. The
+/// profile's name, if set, is written as the image's author.
+pub fn screenshot(
+    view: &ViewState,
+    sky: &Sky,
+    size: (u32, u32),
+    out: &Path,
+    ui: Option<&mut Interface>,
+    red: Option<f32>,
+) -> Result<()> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let (adapter, device, queue) = pollster::block_on(open_device(&instance, None)).map_err(|e| anyhow!(e))?;
     let info = adapter.get_info();
@@ -48,7 +55,14 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
         view_formats: if ui_target == FORMAT { &[] } else { &extra_views },
         texture_binding_view_dimension: None,
     });
-    let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    // In red night mode the frame is drawn into a texture of its own, then
+    // mapped to red into the one read back.
+    let mut night = red.map(|_| NightFilter::new(&device, FORMAT, &[ui_target]));
+    let drawn = match &mut night {
+        Some(night) => night.frame(&device, size),
+        None => &texture,
+    };
+    let target = drawn.create_view(&wgpu::TextureViewDescriptor::default());
 
     let frame = view.sky_frame(sky);
     let bodies = view.bodies(sky, &frame);
@@ -105,10 +119,13 @@ pub fn screenshot(view: &ViewState, sky: &Sky, size: (u32, u32), out: &Path, ui:
         output.textures_delta.clear();
         let ppp = output.pixels_per_point;
         let primitives = interface.ctx.tessellate(output.shapes, ppp);
-        let ui_view =
-            texture.create_view(&wgpu::TextureViewDescriptor { format: Some(ui_target), ..Default::default() });
+        let ui_view = drawn.create_view(&wgpu::TextureViewDescriptor { format: Some(ui_target), ..Default::default() });
         let target = Target { view: &ui_view, size, pixels_per_point: ppp };
         painter.paint(&device, &queue, &mut encoder, &target, &primitives);
+    }
+    if let (Some(night), Some(brightness)) = (&night, red) {
+        let screen = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        night.apply(&device, &queue, &mut encoder, &screen, brightness);
     }
     encoder.copy_texture_to_buffer(
         wgpu::TexelCopyTextureInfo {

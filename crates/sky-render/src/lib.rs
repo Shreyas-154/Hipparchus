@@ -13,6 +13,7 @@
 mod atmosphere;
 pub mod camera;
 pub mod labels;
+mod night;
 mod photos;
 mod renderer;
 pub mod scene;
@@ -20,5 +21,6 @@ mod surfaces;
 
 pub use camera::{Camera, Projector};
 pub use labels::GlyphInstance;
+pub use night::{NightFilter, RED_BRIGHTNESS, red_for};
 pub use renderer::{DrawList, Imagery, Renderer, open_device};
 pub use scene::{FrameUniforms, Scene, Selection, SkyLight, Toggles, build_uniforms, pick};
