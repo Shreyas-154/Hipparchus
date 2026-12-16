@@ -13,7 +13,7 @@ use crate::state::{Sky, ViewState, nameplate, search_rows, seen, selection_of, s
 use crate::tonight::Planner;
 use anyhow::{Context, Result, anyhow};
 use sky_catalog::Found;
-use sky_render::{Renderer, open_device, pick};
+use sky_render::{NightFilter, Renderer, open_device, pick};
 use sky_ui::egui;
 use sky_ui::settings::{Settings, StartView, carry_changes, round_to};
 use sky_ui::store;
@@ -26,7 +26,7 @@ use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
-use winit::window::{Fullscreen, Window, WindowId};
+use winit::window::{Fullscreen, Theme, Window, WindowId};
 
 /// A press that moves less than this is a click, not a drag (logical px).
 const CLICK_SLOP: f64 = 4.0;
@@ -75,6 +75,7 @@ pub fn run(view: ViewState, sky: Sky, interface: Interface, config_dir: PathBuf,
         search_hits: Vec::new(),
         place_hits: Vec::new(),
         planner: Planner::default(),
+        dark_title: None,
     };
     event_loop.run_app(&mut app).context("window system error")?;
     app.save_now();
@@ -93,6 +94,8 @@ struct Gpu {
     painter: Painter,
     /// The view format the interface is drawn into.
     ui_format: wgpu::TextureFormat,
+    /// Red night mode: the frame goes to the screen through it.
+    night: NightFilter,
 }
 
 struct Drag {
@@ -144,6 +147,9 @@ struct App {
     search_hits: Vec<Found>,
     /// Which town or city each row of the place search is.
     place_hits: Vec<usize>,
+    /// Whether the title bar was last asked to be dark (in red night
+    /// mode) or to follow the system.
+    dark_title: Option<bool>,
     /// The night ahead: the Tonight list, the timeline, rise and set.
     planner: Planner,
 }
@@ -172,8 +178,10 @@ impl App {
         }
         // The interface blends in sRGB space, through a view of the frame
         // without the curve, where the GPU allows one.
-        let view_formats =
-            adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS);
+        // Red night mode draws into a texture viewed the same two ways.
+        let flags = adapter.get_downlevel_capabilities().flags;
+        let view_formats = flags.contains(wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS)
+            && flags.contains(wgpu::DownlevelFlags::VIEW_FORMATS);
         let ui_target = ui_format(config.format, view_formats && config.format.has_srgb_suffix());
         if ui_target != config.format {
             config.view_formats = vec![ui_target];
@@ -198,6 +206,7 @@ impl App {
             eprintln!("warning: {problem}");
         }
         let painter = Painter::new(&device, ui_target);
+        let night = NightFilter::new(&device, config.format, &[ui_target]);
         let max_texture = device.limits().max_texture_dimension_2d as usize;
         self.egui = Some(egui_winit::State::new(
             self.interface.ctx.clone(),
@@ -207,7 +216,7 @@ impl App {
             window.theme(),
             Some(max_texture),
         ));
-        self.gpu = Some(Gpu { surface, device, queue, config, renderer, painter, ui_format: ui_target });
+        self.gpu = Some(Gpu { surface, device, queue, config, renderer, painter, ui_format: ui_target, night });
         self.window = Some(window);
         if self.view.settings.profile.home.find_at_start {
             self.find_location();
@@ -355,6 +364,7 @@ impl App {
             return;
         }
         let ctrl = self.modifiers.control_key();
+        let shift = self.modifiers.shift_key();
         let clock = &mut self.view.clock;
         let d = &mut self.view.settings.display;
         match code {
@@ -389,10 +399,16 @@ impl App {
                 let on = d.atmosphere;
                 self.notify(if on { "Daylight on" } else { "Daylight off: stars at any hour" });
             }
-            KeyCode::KeyR if !ev.repeat => {
+            KeyCode::KeyR if shift && !ev.repeat => {
                 d.refraction = !d.refraction;
                 let on = d.refraction;
                 self.notify(if on { "Refraction on" } else { "Refraction off: the airless sky" });
+            }
+            KeyCode::KeyR if !ev.repeat => {
+                let interface = &mut self.view.settings.interface;
+                interface.red = !interface.red;
+                let on = interface.red;
+                self.notify(if on { "Red night mode on" } else { "Red night mode off" });
             }
             KeyCode::KeyM if !ev.repeat => {
                 let sound = &mut self.view.settings.sound;
@@ -437,7 +453,7 @@ impl App {
         let stamp = sky_core::time::DateTime::from_jd(sky_core::time::now_jd()).to_string().replace([' ', ':'], "-");
         let path = dir.join(format!("hipparchus-{stamp}.png"));
         let result = std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display())).and_then(|_| {
-            headless::screenshot(&self.view, &self.sky, self.size(), &path, None).map_err(|e| format!("{e:#}"))
+            headless::screenshot(&self.view, &self.sky, self.size(), &path, None, None).map_err(|e| format!("{e:#}"))
         });
         match result {
             Ok(()) => self.notify(format!("Saved {}", path.display())),
@@ -625,6 +641,12 @@ impl App {
         // The camera moves on its own along a glide, or with what it tracks.
         self.view.steer(&self.sky, &frame, &bodies, now);
 
+        // A light title bar would glare beside a red screen.
+        let red = self.view.settings.interface.red;
+        if self.dark_title != Some(red) {
+            window.set_theme(red.then_some(Theme::Dark));
+            self.dark_title = Some(red);
+        }
         if now - self.last_title >= TITLE_INTERVAL {
             let t = title(&self.view, &self.sky, &frame, &bodies);
             if t != self.title {
@@ -661,19 +683,33 @@ impl App {
                 None
             }
         };
+        let shown = &self.view.settings.interface;
+        let red = shown.red.then_some(shown.red_brightness);
+        if red.is_none() {
+            g.night.release();
+        }
         if let Some(texture) = texture {
             let moons = crate::state::moon_views(&self.sky, &frame, &bodies);
             let list = g.renderer.prepare(&self.view.scene(&self.sky, &frame, &bodies, &moons), size, scale);
-            let target = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
-            let ui_view = texture
-                .texture
-                .create_view(&wgpu::TextureViewDescriptor { format: Some(g.ui_format), ..Default::default() });
+            let screen = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
+            // In red night mode the frame is drawn into a texture of its
+            // own, then mapped to red on its way to the screen.
+            let drawn = match red {
+                Some(_) => g.night.frame(&g.device, size),
+                None => &texture.texture,
+            };
+            let target = drawn.create_view(&wgpu::TextureViewDescriptor::default());
+            let ui_view =
+                drawn.create_view(&wgpu::TextureViewDescriptor { format: Some(g.ui_format), ..Default::default() });
             let mut encoder = g.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
             g.renderer.render(&g.queue, &mut encoder, &target, &list);
             let ppp = output.pixels_per_point;
             let primitives = self.interface.ctx.tessellate(std::mem::take(&mut output.shapes), ppp);
             let target = Target { view: &ui_view, size, pixels_per_point: ppp };
             g.painter.paint(&g.device, &g.queue, &mut encoder, &target, &primitives);
+            if let Some(brightness) = red {
+                g.night.apply(&g.device, &g.queue, &mut encoder, &screen, brightness);
+            }
             g.queue.submit([encoder.finish()]);
             window.pre_present_notify();
             g.queue.present(texture);
