@@ -84,6 +84,9 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
 
 ## An instrument you can make your own
 
+- **About** (the key next to Settings): who Hipparchus was, with a
+  19th-century engraving of him at his observatory, and what this app is.
+
 - **Red night mode** (press `R`, or the Red key at the top): the whole
   screen, sky, panels and photographs alike, in dim red by its brightness,
   to keep your eyes dark-adapted at the telescope. Its brightness is a

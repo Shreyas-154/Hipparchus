@@ -24,19 +24,28 @@ pub struct StripResponse {
     pub toggle_tonight: bool,
     /// The red night mode key was pressed.
     pub toggle_red: bool,
+    /// The About key was pressed.
+    pub toggle_about: bool,
     /// A search result was chosen: its place in what `find` returned.
     pub picked: Option<usize>,
 }
 
+/// Which of the top strip's keys are on.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StripKeys {
+    pub tonight: bool,
+    pub red: bool,
+    pub about: bool,
+    pub settings: bool,
+}
+
 /// The top strip: the mark and name at the left, the search box in the
-/// middle, the Tonight, red night mode and settings keys at the right.
-/// Mode keys join it as they are built.
+/// middle, the Tonight, red night mode, About and settings keys at the
+/// right. Mode keys join it as they are built.
 pub fn top_strip(
     ui: &mut Ui,
     mark: Option<&egui::TextureHandle>,
-    settings_open: bool,
-    tonight_open: bool,
-    red: bool,
+    keys: StripKeys,
     search: &mut SearchBox,
     find: &mut dyn FnMut(&str) -> Vec<SearchRow>,
 ) -> StripResponse {
@@ -56,12 +65,15 @@ pub fn top_strip(
             ui.add_space(2.0);
             ui.label(egui::RichText::new("Hipparchus").font(Role::Display.font(size::LG)).color(p.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let key = widgets::key(ui, "Settings", settings_open).on_hover_text("Settings and profile (Ctrl+,)");
+                let key = widgets::key(ui, "Settings", keys.settings).on_hover_text("Settings and profile (Ctrl+,)");
                 out.toggle_settings = key.clicked();
                 let key =
-                    widgets::key(ui, "Red", red).on_hover_text("Red night mode, to keep your eyes dark-adapted (R)");
+                    widgets::key(ui, "About", keys.about).on_hover_text("About Hipparchus, the astronomer and the app");
+                out.toggle_about = key.clicked();
+                let key = widgets::key(ui, "Red", keys.red)
+                    .on_hover_text("Red night mode, to keep your eyes dark-adapted (R)");
                 out.toggle_red = key.clicked();
-                let key = widgets::key(ui, "Tonight", tonight_open)
+                let key = widgets::key(ui, "Tonight", keys.tonight)
                     .on_hover_text("What is worth seeing tonight, and when (U)");
                 out.toggle_tonight = key.clicked();
             });

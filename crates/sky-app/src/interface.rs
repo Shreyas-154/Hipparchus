@@ -5,7 +5,8 @@
 //! site and object nameplates and the settings panel, run once a frame.
 //! The window and the headless screenshot share it.
 
-use sky_ui::chrome::{self, Nameplate, STRIP_HEIGHT, Site};
+use sky_ui::about::AboutPanel;
+use sky_ui::chrome::{self, Nameplate, STRIP_HEIGHT, Site, StripKeys};
 use sky_ui::egui;
 use sky_ui::panel::{LocationStatus, PanelContext, PlaceAnswer, SettingsPanel};
 use sky_ui::search::{SearchBox, SearchRow};
@@ -17,6 +18,9 @@ use std::time::{Duration, Instant};
 /// The mark at its size in the top strip, logical pixels.
 const MARK_SIZE: f32 = 20.0;
 const MARK_PNG: &[u8] = include_bytes!("../../../assets/brand/transparent/hipparchus-mark-dark.png");
+/// Hipparchus at his observatory, a 19th-century engraving (public domain),
+/// for the About panel.
+const ENGRAVING_PNG: &[u8] = include_bytes!("../../../assets/images/hipparchus-engraving.png");
 /// How long a notice stays on screen.
 const NOTICE_TIME: Duration = Duration::from_secs(4);
 
@@ -64,6 +68,7 @@ pub struct Shown<'a> {
 pub struct Interface {
     pub ctx: egui::Context,
     pub panel: SettingsPanel,
+    pub about: AboutPanel,
     pub tonight: TonightPanel,
     pub search: SearchBox,
     /// Values from the settings files that could not be used as written.
@@ -77,6 +82,8 @@ pub struct Interface {
     folder: String,
     system_zone: Option<String>,
     mark: Option<(egui::TextureHandle, f32)>,
+    /// The engraving for the About panel, made when it first opens.
+    engraving: Option<Option<egui::TextureHandle>>,
     notice: Option<(String, Instant)>,
     /// The colours and reduced-motion setting the theme was last
     /// installed with.
@@ -91,6 +98,7 @@ impl Interface {
         Self {
             ctx,
             panel: SettingsPanel::default(),
+            about: AboutPanel::default(),
             tonight: TonightPanel::default(),
             search: SearchBox::default(),
             problems,
@@ -100,6 +108,7 @@ impl Interface {
             folder: folder.display().to_string(),
             system_zone: sky_ui::format::Zone::from_setting(sky_ui::settings::SYSTEM_ZONE).name().map(str::to_string),
             mark: None,
+            engraving: None,
             notice: None,
             installed: None,
             zoom: 1.0,
@@ -158,13 +167,21 @@ impl Interface {
         let output = ctx.run_ui(input, |ui| {
             let mark = self.mark(ui.ctx());
             let red = settings.interface.red;
-            let strip =
-                chrome::top_strip(ui, mark.as_ref(), self.panel.open, self.tonight.open, red, &mut self.search, find);
+            let keys = StripKeys { tonight: self.tonight.open, red, about: self.about.open, settings: self.panel.open };
+            let strip = chrome::top_strip(ui, mark.as_ref(), keys, &mut self.search, find);
             if strip.toggle_red {
                 settings.interface.red = !red;
             }
+            // About and the settings share the right dock: one at a time.
+            if strip.toggle_about {
+                self.about.open = !self.about.open;
+                self.panel.open &= !self.about.open;
+            }
             if strip.toggle_settings {
                 self.panel.open = !self.panel.open;
+            }
+            if self.panel.open {
+                self.about.open = false;
             }
             if strip.toggle_tonight {
                 self.tonight.open = !self.tonight.open;
@@ -179,6 +196,10 @@ impl Interface {
                 location: &self.location,
             };
             let panel = self.panel.show(ui, settings, &cx, find_place);
+            if self.about.open {
+                let engraving = self.engraving(ui.ctx());
+                self.about.show(ui, engraving.as_ref());
+            }
             actions.use_current_view = panel.use_current_view;
             actions.find_location = panel.find_location;
             actions.open_location_settings = panel.open_location_settings;
@@ -215,6 +236,16 @@ impl Interface {
         (output, actions)
     }
 
+    /// The engraving as a texture, made once: white, with its light in the
+    /// alpha, so the panel can draw it in the theme's text colour.
+    fn engraving(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
+        self.engraving
+            .get_or_insert_with(|| {
+                engraving_image().map(|image| ctx.load_texture("engraving", image, egui::TextureOptions::LINEAR))
+            })
+            .clone()
+    }
+
     /// The mark as a texture, made at the pixel size it is shown at so it
     /// stays sharp; remade when the scale changes.
     fn mark(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
@@ -225,6 +256,39 @@ impl Interface {
         }
         self.mark.as_ref().map(|(texture, _)| texture.clone())
     }
+}
+
+/// The engraving, decoded: each pixel white, as opaque as the original is
+/// light, so its night sky stays dark on the panel and only the lit parts
+/// show (alpha premultiplied, as egui wants).
+fn engraving_image() -> Option<egui::ColorImage> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(ENGRAVING_PNG));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let channels = match info.color_type {
+        png::ColorType::Grayscale => 1,
+        png::ColorType::GrayscaleAlpha => 2,
+        png::ColorType::Rgb => 3,
+        png::ColorType::Rgba => 4,
+        png::ColorType::Indexed => return None,
+    };
+    let (w, h) = (info.width as usize, info.height as usize);
+    let pixels = buf
+        .chunks_exact(channels)
+        .take(w * h)
+        .map(|px| {
+            let grey = if channels >= 3 {
+                (u16::from(px[0]) * 3 + u16::from(px[1]) * 6 + u16::from(px[2])) / 10
+            } else {
+                u16::from(px[0])
+            };
+            let light = grey.min(255) as u8;
+            egui::Color32::from_rgba_premultiplied(light, light, light, light)
+        })
+        .collect::<Vec<_>>();
+    (pixels.len() == w * h).then(|| egui::ColorImage::new([w, h], pixels))
 }
 
 /// The mark, decoded and scaled down to `size` pixels square by averaging
