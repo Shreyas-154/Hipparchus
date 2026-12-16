@@ -109,6 +109,13 @@ into `skydata/`. The app finds the data through `--data-dir`,
    app's own painter into a view of the frame without the sRGB curve, so
    it blends as egui expects. The CPU's `Projector` runs the same steps as the
    shaders, so labels, the selection ring and clicks land on the stars.
+   Stars are drawn only as far as the view's magnitude limit: the buffer
+   is sorted brightest first, so that is a prefix of it, and the star
+   shader would show none of the rest anyway.
+   Below High quality the sky is drawn into a smaller texture and
+   stretched to the window (`Rescale`); the labels are then drawn over it
+   at full resolution, then the interface. In red night mode all of this
+   goes into a texture of its own, mapped to red on its way to the screen.
 5. Present. At real-time speed with no input, the app redraws twice a
    second.
 

@@ -63,6 +63,8 @@ pub struct Shown<'a> {
     pub tonight: Option<&'a TonightView>,
     /// The night timeline, while it is on and the ephemeris allows it.
     pub timeline: Option<&'a TimelineView>,
+    /// The frame-time readout's lines, while it is on.
+    pub frame_times: Option<&'a [String]>,
 }
 
 pub struct Interface {
@@ -205,6 +207,9 @@ impl Interface {
             actions.open_location_settings = panel.open_location_settings;
             actions.place = panel.place;
             actions.wants_places = panel.wants_places;
+            if let Some(lines) = shown.frame_times {
+                chrome::frame_times(ui, STRIP_HEIGHT, lines);
+            }
             if chrome::site_nameplate(ui, STRIP_HEIGHT, shown.site) {
                 self.panel.search_places();
             }

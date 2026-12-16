@@ -37,6 +37,15 @@ hipparchus --look M31 --ui --open sky --screenshot settings.png
 hipparchus --help
 ```
 
+To measure a change's cost, draw frames without a window, on each kind of
+graphics the computer has:
+
+```
+hipparchus --gpu list
+hipparchus --gpu integrated --bench 200 --size 1920x1080 --look M42 --fov 2
+hipparchus --gpu software --bench 10 --quality low
+```
+
 ## Rules
 
 - **Accuracy**: astronomy code comes with tests against a published
