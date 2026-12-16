@@ -201,6 +201,13 @@ licensed like the code: `data/constellations.tsv`, drawn by the rules in
 genitives and abbreviations are the IAU's. No figures, textures or
 sky-culture data from Stellarium or any other project are used.
 
+## Engraving of Hipparchus
+
+`assets/images/hipparchus-engraving.png`, shown in the About panel: a
+19th-century wood engraving of Hipparchus at an observatory, by an unknown
+artist, public domain by age. Changed for Hipparchus: converted to greys.
+The app draws it in the theme's text colour, its light parts opaque.
+
 ## Logo
 
 The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas.

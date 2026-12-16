@@ -50,9 +50,9 @@ usage: hipparchus [options]
                         deepsky, milkyway, photos, altaz, eq,
                         refraction, atmosphere; prefix
                         an item with no- to turn it off
-  --open <panel>        start with a panel open: tonight, or settings
-                        at a tab: sky, profile or app (settings means
-                        sky)
+  --open <panel>        start with a panel open: tonight, about, or
+                        settings at a tab: sky, profile or app
+                        (settings means sky)
   --screenshot <file>   render one frame to a PNG and exit
   --ui                  include the interface in the screenshot
   --red, --no-red       red night mode on or off for this run
@@ -96,6 +96,7 @@ struct Args {
     red: Option<bool>,
     open_settings: Option<sky_ui::panel::Tab>,
     open_tonight: bool,
+    open_about: bool,
     size: Option<(u32, u32)>,
     data_dir: Option<PathBuf>,
     reset_ui: bool,
@@ -143,7 +144,8 @@ fn parse_args() -> Result<Option<Args>> {
                 "settings" | "sky" => args.open_settings = Some(sky_ui::panel::Tab::Sky),
                 "profile" => args.open_settings = Some(sky_ui::panel::Tab::Profile),
                 "app" => args.open_settings = Some(sky_ui::panel::Tab::App),
-                other => bail!("--open: unknown panel '{other}' (try tonight, sky, profile or app)"),
+                "about" => args.open_about = true,
+                other => bail!("--open: unknown panel '{other}' (try tonight, about, sky, profile or app)"),
             },
             "--size" => {
                 let v = value()?;
@@ -274,6 +276,7 @@ fn run() -> Result<()> {
         interface.panel.prefill_place(text);
     }
     interface.tonight.open = args.open_tonight;
+    interface.about.open = args.open_about && !interface.panel.open;
     // On a first run (no profile yet, and no place given), offer to show
     // the sky from where the computer is.
     interface.offer_location = loaded.texts[0].is_none()

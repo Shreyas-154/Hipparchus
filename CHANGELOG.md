@@ -12,6 +12,15 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- About, a key next to Settings in the top strip, sharing the right dock
+  with the settings panel: a 19th-century engraving of Hipparchus at his
+  observatory (public domain), drawn in the theme's colour; who he was,
+  from his star catalogue of about 129 BC to the precession of the
+  equinoxes; and the app's version, licence and source. `--open about`
+  starts with it open. The top strip's keys are now passed as one
+  `StripKeys`.
+- The README opens with "Around 129 BC, Hipparchus mapped the sky by eye.
+  Today, the map holds 300 million." in place of the Ptolemy quotation.
 - Red night mode (DESIGN.md section 6): the R key, the Red key in the top
   strip, or the setting "Red night mode". The finished frame, sky,
   interface, photographs and logo alike, is drawn into a texture of its

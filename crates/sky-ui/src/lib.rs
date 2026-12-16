@@ -8,6 +8,7 @@
 //! It never depends on sky-render. The app composes the two: it draws the
 //! sky, then egui's output over it with its own painter.
 
+pub mod about;
 pub mod chrome;
 pub mod fonts;
 pub mod format;

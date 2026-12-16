@@ -26,12 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <img src="docs/images/hero.png" alt="A winter evening from Greenwich: Orion, Taurus and Gemini under a moonlit sky, with Jupiter, Saturn, the Pleiades and the Orion Nebula" width="100%">
 </p>
 
-> *I know that I am mortal by nature and ephemeral, but when I trace at my
-> pleasure the windings to and fro of the heavenly bodies, I no longer touch
-> earth with my feet: I stand in the presence of Zeus himself and take my
-> fill of ambrosia.*
->
-> Claudius Ptolemy, 2nd century AD (Greek Anthology IX.577)
+> *Around 129 BC, Hipparchus mapped the sky by eye. Today, the map holds 300 million.*
 
 Hipparchus shows the sky from any place on Earth at any moment, matching the
 IAU's own reference software to a fiftieth of an arcsecond, and it is being
@@ -244,6 +239,8 @@ its licence, including each photograph and every published method used.
 - **The Earth and time**: the IERS; checked against ERFA (the IAU's SOFA)
   and NASA JPL's Horizons.
 - **Fonts**: Marcellus SC, Archivo and Noto Sans (SIL Open Font License).
+- **The engraving of Hipparchus** in the About panel: 19th century, artist
+  unknown, public domain.
 - The background music and the logo are by Shreyas.
 
 ## Contributing, security and licence

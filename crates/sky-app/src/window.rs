@@ -423,6 +423,8 @@ impl App {
             KeyCode::Escape if !ev.repeat => {
                 if self.interface.panel.open {
                     self.interface.panel.open = false;
+                } else if self.interface.about.open {
+                    self.interface.about.open = false;
                 } else if self.interface.tonight.open {
                     self.interface.tonight.open = false;
                 } else if self.view.selected.take().is_none()
