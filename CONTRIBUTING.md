@@ -24,6 +24,17 @@ before sending a change:
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo deny check
+cargo +nightly fuzz run text_files     # needs cargo-fuzz and a nightly toolchain
+```
+
+Some command-line examples, for trying a change:
+
+```
+hipparchus --place "San Pedro de Atacama" --look "Large Magellanic Cloud" --fov 60
+hipparchus --look "Orion Nebula" --fov 5 --screenshot orion.png --size 1920x1080
+hipparchus --look M31 --ui --open sky --screenshot settings.png
+hipparchus --help
 ```
 
 ## Rules
