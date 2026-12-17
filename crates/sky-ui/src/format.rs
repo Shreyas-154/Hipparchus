@@ -71,6 +71,24 @@ impl Zone {
         let (offset, abbreviation) = self.at(jd_utc);
         LocalTime { time: DateTime::from_jd(jd_utc + f64::from(offset) / 86_400.0), offset, abbreviation }
     }
+
+    /// The Julian date in UTC of a local date and time, the inverse of
+    /// `local`. A time the clocks skip when they go forward is read with
+    /// the offset from before the change; a time they pass twice when they
+    /// go back, as its first passing.
+    pub fn utc_of(&self, local: &DateTime) -> f64 {
+        let wall = local.to_jd();
+        let before = wall - f64::from(self.at(wall - 1.0).0) / 86_400.0;
+        let after = wall - f64::from(self.at(wall + 1.0).0) / 86_400.0;
+        // Each guess is right if the offset at it gives back the wall time.
+        let fits = |utc: f64| (utc + f64::from(self.at(utc).0) / 86_400.0 - wall).abs() < 0.5 / 86_400.0;
+        match (fits(before), fits(after)) {
+            (true, true) => before.min(after),
+            (true, false) => before,
+            (false, true) => after,
+            (false, false) => before,
+        }
+    }
 }
 
 /// A moment on the local clock.
@@ -358,6 +376,27 @@ mod tests {
         assert_eq!(Zone::from_setting("Asia/Kolkata").at(0.0).0, Zone::from_setting("Asia/Kolkata").at(1_000_000.0).0);
         assert!(zone_names().iter().any(|n| n == "America/New_York"));
         assert!(zone_exists("Pacific/Auckland") && !zone_exists("Nowhere/Special") && !zone_exists(""));
+    }
+
+    #[test]
+    fn local_times_go_back_to_utc() {
+        let london = Zone::from_setting("Europe/London");
+        let seconds = |a: f64, b: f64| ((a - b) * 86_400.0).abs();
+        // Summer and winter, and a zone half an hour off the hour.
+        for (zone, jd) in
+            [(&london, 2_461_223.0), (&london, 2_461_041.25), (&Zone::from_setting("Asia/Kolkata"), 2_461_223.3)]
+        {
+            let back = zone.utc_of(&zone.local(jd).time);
+            assert!(seconds(back, jd) < 0.01, "{jd}: {back}");
+        }
+        // 2026-03-29 01:30 does not happen in London (01:00 GMT is 02:00
+        // BST): it is read as GMT, and shows as 02:30.
+        let skipped = london.utc_of(&at(2026, 3, 29, 1, 30, 0.0));
+        assert!(seconds(skipped, at(2026, 3, 29, 1, 30, 0.0).to_jd()) < 0.01);
+        assert_eq!(london.local(skipped).time.hour, 2);
+        // 2026-10-25 01:30 happens twice: the first, in BST, is chosen.
+        let twice = london.utc_of(&at(2026, 10, 25, 1, 30, 0.0));
+        assert!(seconds(twice, at(2026, 10, 25, 0, 30, 0.0).to_jd()) < 0.01);
     }
 
     #[test]

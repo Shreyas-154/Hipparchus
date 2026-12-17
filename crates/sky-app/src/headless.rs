@@ -109,8 +109,15 @@ pub fn screenshot(
             .then(|| planner.timeline(view, sky, view.selected.map(crate::state::found_of)))
             .flatten();
         let tonight = if interface.tonight.open { planner.tonight(view, sky) } else { None };
-        let shown =
-            Shown { site: &site, nameplate: plate.as_ref(), tonight, timeline: timeline.as_ref(), frame_times: None };
+        let time = view.settings.interface.time_bar.then(|| crate::state::time_bar(view, &frame));
+        let shown = Shown {
+            site: &site,
+            nameplate: plate.as_ref(),
+            tonight,
+            timeline: timeline.as_ref(),
+            time: time.as_ref(),
+            frame_times: None,
+        };
         let mut find = |query: &str| search_rows(sky, &frame, &bodies, query).1;
         if interface.panel.open {
             // A screenshot is one frame: the place list must be read first.

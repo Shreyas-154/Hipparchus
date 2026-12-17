@@ -97,6 +97,8 @@ every star.
   eyes, binoculars or a telescope will show it.
 - **Tonight and the night timeline**: what to see tonight, when it rises,
   is best and sets.
+- **Travel in time**: run the sky forwards or backwards, up to 8 years a
+  second, or pick any date and time on a calendar.
 - **Your place**: found by Windows, or by name from 237,000 towns and
   cities with no network.
 - **Red night mode** to keep your eyes dark-adapted at the telescope.
@@ -118,7 +120,7 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 | Click the place's name | find another place by name |
 | T | track the selected object |
 | U, L | what's up tonight, the night timeline |
-| Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
+| Space, `[` `]`, `-` `=`, N, K | pause, slower and faster, a day back and forward, back to now, the time bar |
 | C, B, A, E, G, W, P | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way, photos |
 | R | red night mode |
 | D, Shift+R | daylight and twilight, refraction |

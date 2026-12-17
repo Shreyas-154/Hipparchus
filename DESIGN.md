@@ -184,8 +184,8 @@ One layout for every theme. Sizes are logical px at 100% scale.
   network state, red mode, settings.
 - **Site nameplate**: top left, 12 in from the edges. Place,
   coordinates, local date and time; UTC and sidereal time on hover.
-- **Time keys**: top right. Pause, then the current rate and its
-  neighbours.
+- **Time bar**: bottom centre, 12 in from the foot, 40 high (section
+  4.2b). The night timeline and the object nameplate stand on it.
 - **Edge scales**: an overlay chosen in settings. Alidade's default is
   the azimuth circle (bottom, 44) and altitude scale (right, 34). Plate's
   default is the graduated frame on all four edges. Console's default
@@ -275,6 +275,24 @@ that matched, other designations, kind and constellation, magnitude. The
 chosen row is lifted (`surface.hover`) with an accent bar on its left.
 Arrow keys move, Enter goes, Esc clears; a footnote says so. Choosing
 selects the object and glides the view to it (section 5).
+
+### 4.2b Time bar
+
+- One plate, centred at the foot of the sky: keys for a day back, run
+  backwards, pause, run forwards and a day forward, drawn as icons, the
+  one in effect lit; the speed as two segmented choices read together,
+  `1× 2× 4× 8×` and `sec min hour day year` ("4×" and "hour" is four
+  hours each second, which the tooltip says in words); the displayed
+  date, time and zone as a key that opens the calendar; and Now.
+- Below 960 of sky width the date and time give way to a calendar icon.
+- Pausing keeps the speed: time runs on at it when started again.
+- The calendar opens over the bar: the month, with keys to the months
+  either side; the year as a field (1054, 500 BC; Enter goes there); the
+  days in weeks, Monday first, or Sunday first when dates are written
+  month first; the displayed day lit as a choice, today outlined. Before
+  15 October 1582 the dates are Julian, and a line says so. Under it,
+  the time of day in the site's zone, and Go. Clicking a day goes there
+  at the same time of day. A press outside it, or Esc, closes it.
 
 ### 4.3 Sky marks
 

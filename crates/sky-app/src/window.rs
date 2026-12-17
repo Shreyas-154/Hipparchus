@@ -9,7 +9,7 @@ use crate::interface::{Interface, Shown};
 use crate::location::{self, Locator};
 use crate::music::Music;
 use crate::painter::{Painter, Target, ui_format};
-use crate::state::{Sky, ViewState, nameplate, search_rows, seen, selection_of, site, title};
+use crate::state::{Sky, ViewState, nameplate, search_rows, seen, selection_of, site, time_bar, title};
 use crate::tonight::Planner;
 use anyhow::{Context, Result, anyhow};
 use sky_catalog::Found;
@@ -17,6 +17,7 @@ use sky_render::{GpuChoice, NightFilter, Renderer, Rescale, open_device, pick, s
 use sky_ui::egui;
 use sky_ui::settings::{Settings, StartView, carry_changes, round_to};
 use sky_ui::store;
+use sky_ui::timebar::TimeAction;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -340,6 +341,27 @@ impl App {
         self.notify(format!("Showing {time}, when it is best seen tonight"));
     }
 
+    /// Does what the time bar asked of the clock.
+    fn change_time(&mut self, asked: TimeAction) {
+        let clock = &mut self.view.clock;
+        match asked {
+            TimeAction::StepBack => clock.step_days(-1.0),
+            TimeAction::StepForward => clock.step_days(1.0),
+            TimeAction::Run(running) => clock.run(running),
+            TimeAction::Multiplier(m) => clock.set_speed(m, clock.speed().1),
+            TimeAction::Pace(pace) => clock.set_speed(clock.speed().0, pace),
+            TimeAction::Now => {
+                clock.reset_to_now();
+                self.notify("Back to the present");
+            }
+            TimeAction::GoTo(local) => {
+                let jd = self.view.zone.utc_of(&local);
+                self.view.clock.set_jd(jd);
+            }
+        }
+        self.last_title = long_ago();
+    }
+
     /// Starts or stops tracking the selected object.
     fn toggle_tracking(&mut self) {
         let frame = self.view.sky_frame(&self.sky);
@@ -428,6 +450,10 @@ impl App {
                 let interface = &mut self.view.settings.interface;
                 interface.timeline = !interface.timeline;
             }
+            KeyCode::KeyK if !ev.repeat => {
+                let interface = &mut self.view.settings.interface;
+                interface.time_bar = !interface.time_bar;
+            }
             KeyCode::KeyP if !ev.repeat => d.deep_sky_photos = !d.deep_sky_photos,
             KeyCode::KeyD if !ev.repeat => {
                 d.atmosphere = !d.atmosphere;
@@ -456,7 +482,9 @@ impl App {
                 self.view.camera = self.view.start_camera();
             }
             KeyCode::Escape if !ev.repeat => {
-                if self.interface.panel.open {
+                if self.interface.time.open {
+                    self.interface.time.open = false;
+                } else if self.interface.panel.open {
                     self.interface.panel.open = false;
                 } else if self.interface.about.open {
                     self.interface.about.open = false;
@@ -585,6 +613,7 @@ impl App {
         let frame = self.view.sky_frame(&self.sky);
         let bodies = self.view.bodies(&self.sky, &frame);
         let site = site(&self.view, &self.sky, &frame, &bodies);
+        let time = self.view.settings.interface.time_bar.then(|| time_bar(&self.view, &frame));
         let mut plate = nameplate(&self.view, &self.sky, &frame, &bodies);
         if let (Some(plate), Some(selected)) = (&mut plate, self.view.selected) {
             plate.readouts.extend(self.planner.readouts(&self.view, &self.sky, crate::state::found_of(selected)));
@@ -624,6 +653,7 @@ impl App {
             nameplate: plate.as_ref(),
             tonight,
             timeline: timeline.as_ref(),
+            time: time.as_ref(),
             frame_times: readout.as_deref(),
         };
         let (mut output, actions) =
@@ -639,6 +669,9 @@ impl App {
         }
         if let Some(jd) = actions.scrub {
             self.view.clock.set_jd(jd);
+        }
+        if let Some(asked) = actions.time {
+            self.change_time(asked);
         }
         if let Some(found) = actions.picked.and_then(|i| self.search_hits.get(i).copied()) {
             self.go_to(found, &frame, &bodies);
@@ -894,11 +927,12 @@ impl ApplicationHandler for App {
         }
         // At real-time speed the sky moves well under a pixel a second, so
         // redraw only twice a second (for the clock), on input, when the
-        // interface animates, or to clear a notice.
+        // interface animates, or to clear a notice. At 2 to 8 times real
+        // time, as much more often, so the clock's seconds keep up.
         let now = Instant::now();
         if now >= self.next_idle_redraw || self.ui_repaint.is_some_and(|t| now >= t) {
             self.request_redraw();
-            self.next_idle_redraw = now + IDLE_REDRAW;
+            self.next_idle_redraw = now + IDLE_REDRAW.div_f64(self.view.clock.rate().abs().max(1.0));
             self.ui_repaint = None;
         }
         let wake = [Some(self.next_idle_redraw), self.ui_repaint, self.files.due].into_iter().flatten().min();
