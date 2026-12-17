@@ -39,7 +39,9 @@ WizardStyle=modern
 LicenseFile={#SourceDir}\LICENSE
 UninstallDisplayIcon={app}\hipparchus.exe
 UninstallDisplayName=Hipparchus
-; SetupIconFile is added once the small icon version of the mark exists.
+; The installer's own icon; the shortcuts take the program's, built into
+; hipparchus.exe. Both from tools/pipeline/icon.py.
+SetupIconFile=..\..\assets\brand\hipparchus.ico
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked

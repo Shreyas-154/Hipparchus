@@ -180,7 +180,16 @@ impl App {
         let attrs = Window::default_attributes()
             .with_title("Hipparchus")
             .with_inner_size(LogicalSize::new(1280.0, 800.0))
-            .with_min_inner_size(LogicalSize::new(1024.0, 640.0));
+            .with_min_inner_size(LogicalSize::new(1024.0, 640.0))
+            // Windows draws this one small, in the title bar; other systems
+            // use it for the taskbar too.
+            .with_window_icon(icon(if cfg!(windows) { ICON_SMALL } else { ICON_LARGE }));
+        // The taskbar and Alt+Tab show the larger one.
+        #[cfg(windows)]
+        let attrs = {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attrs.with_taskbar_icon(icon(ICON_LARGE))
+        };
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| format!("cannot open a window: {e}"))?);
         let surface =
             self.instance.create_surface(window.clone()).map_err(|e| format!("cannot draw into the window: {e}"))?;
@@ -977,6 +986,26 @@ fn open_link(url: &str) {
     }
 }
 
+/// The program's icon, for the window's title bar and the taskbar; made
+/// by tools/pipeline/icon.py, like the icon in hipparchus.exe.
+const ICON_SMALL: &[u8] = include_bytes!("../../../assets/brand/hipparchus-icon-32.png");
+const ICON_LARGE: &[u8] = include_bytes!("../../../assets/brand/hipparchus-icon-64.png");
+
+/// An icon from a PNG, or None if it cannot be read (the window then
+/// has the system's).
+fn icon(png_bytes: &[u8]) -> Option<winit::window::Icon> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    if info.color_type != png::ColorType::Rgba {
+        return None;
+    }
+    buf.truncate(info.buffer_size());
+    winit::window::Icon::from_rgba(buf, info.width, info.height).ok()
+}
+
 fn screenshot_dir() -> PathBuf {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
     match home.map(|h| PathBuf::from(h).join("Pictures")) {
@@ -988,4 +1017,21 @@ fn screenshot_dir() -> PathBuf {
 /// An instant far enough back that the next title update happens at once.
 fn long_ago() -> Instant {
     Instant::now().checked_sub(TITLE_INTERVAL).unwrap_or_else(Instant::now)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Both window icons decode, at their sizes, and nothing else does.
+    #[test]
+    fn the_icons_decode() {
+        for (png_bytes, size) in [(ICON_SMALL, 32), (ICON_LARGE, 64)] {
+            assert!(icon(png_bytes).is_some(), "{size} px");
+            let decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+            let info = decoder.read_info().map(|r| (r.info().width, r.info().height)).ok();
+            assert_eq!(info, Some((size, size)));
+        }
+        assert!(icon(b"not a png").is_none());
+    }
 }

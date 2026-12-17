@@ -71,6 +71,7 @@ python tools/pipeline/skydata.py places     # only the towns and cities for find
 python tools/pipeline/golden.py             # reference values for the tests (needs pyerfa)
 python tools/pipeline/figure_chart.py Ori   # draw a constellation's figure (needs Pillow)
 python tools/pipeline/fonts.py              # make the bundled fonts (needs fontTools)
+python tools/pipeline/icon.py               # draw the program's icon (needs Pillow)
 ```
 
 A full build downloads about 580 MB into `raw/` and writes about 190 MB

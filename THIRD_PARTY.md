@@ -239,7 +239,9 @@ The app draws it in the theme's text colour, its light parts opaque.
 
 ## Logo
 
-The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas.
+The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas, as is
+the program's icon made from the logo (`hipparchus.ico` and the window's
+`hipparchus-icon-*.png`, drawn by `tools/pipeline/icon.py`).
 Terms for reusing the logo outside the project are to be set by the
 author.
 

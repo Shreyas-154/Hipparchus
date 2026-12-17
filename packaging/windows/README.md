@@ -10,6 +10,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 - The release workflow (`.github/workflows/release.yml`) builds the app, the base star data,
   the portable zip and the installer, and attaches them to a draft GitHub release.
 
+## The icon
+
+`assets/brand/hipparchus.ico`, drawn by `tools/pipeline/icon.py`, goes into
+`hipparchus.exe` with its version details when the app is built
+(`crates/sky-app/build.rs`, with the Windows SDK's `rc.exe`), and is the
+installer's own icon. Without `rc.exe` the program builds without it and
+warns; the release workflow sets `HIPPARCHUS_REQUIRE_ICON` so it fails instead.
+
 ## Building an installer by hand
 
 ```

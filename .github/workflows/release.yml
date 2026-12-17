@@ -24,6 +24,9 @@ jobs:
       - name: Tests
         run: cargo test --workspace
       - name: Build
+        # The icon must go into hipparchus.exe: fail rather than ship without it.
+        env:
+          HIPPARCHUS_REQUIRE_ICON: "1"
         run: cargo build --release
       - uses: actions/setup-python@v7
         with:

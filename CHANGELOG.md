@@ -12,6 +12,13 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The program's icon: the mark simplified to stay clear from 16 to 256
+  pixels (a thicker ring with its ticks, the H and the Sun), drawn by
+  `tools/pipeline/icon.py`. It is built into `hipparchus.exe` with the
+  program's version details, which Explorer shows, by a build script
+  using the Windows SDK's resource compiler; the window and the taskbar
+  show it, and it is the installer's icon. The release build fails
+  rather than ship without it.
 - About says more of the app: what it shows, how its positions are
   checked, and what it keeps private (it connects to nothing). A Licence
   part gives the notice the GNU GPL asks an interactive program to show,
