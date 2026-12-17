@@ -235,6 +235,8 @@ pub struct NameplateResponse {
     pub centre: bool,
     /// Start or stop tracking it.
     pub track: bool,
+    /// Go close to it.
+    pub visit: bool,
     /// Let it go.
     pub close: bool,
 }
@@ -245,7 +247,7 @@ pub const NAMEPLATE_WIDTH: f32 = 280.0;
 const READOUT_HEIGHT: f32 = 20.0;
 
 /// The object nameplate, bottom right of the sky: name, designations,
-/// readouts, a plain note, and keys to centre and track it. `lift` is kept
+/// readouts, a plain note, and keys to centre, track and visit it. `lift` is kept
 /// clear below it (for the time bar).
 pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate, lift: f32) -> NameplateResponse {
     let p = palette();
@@ -328,6 +330,9 @@ pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate, lift: f32) -> NameplateR
                         out.centre = widgets::key(ui, "Centre", false).on_hover_text("Turn the view to it").clicked();
                         out.track = widgets::key(ui, "Track", plate.tracking)
                             .on_hover_text("Keep it in the middle as the sky turns (T)")
+                            .clicked();
+                        out.visit = widgets::key(ui, "Visit", false)
+                            .on_hover_text("Go close: zoom in until it fills the view, and keep it there (V)")
                             .clicked();
                     });
                 },
@@ -474,7 +479,7 @@ mod tests {
                 };
                 let mut output = ctx.run_ui(input, |ui| {
                     let response = object_nameplate(ui, &plate, 0.0);
-                    assert!(!response.centre && !response.track && !response.close);
+                    assert!(!response.centre && !response.track && !response.visit && !response.close);
                 });
                 output.textures_delta.clear();
             }

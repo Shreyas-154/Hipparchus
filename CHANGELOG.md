@@ -12,6 +12,12 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Visit, a key on the object nameplate beside Track (and the V key):
+  the view glides close to the selected object and tracks it there, as
+  so near the sky turns it away in seconds. A disc (Saturn with its
+  rings) comes to fill 40% of the view's height, a galaxy, nebula or
+  constellation 1.4 times its size, a star a 1° field; a planet's moon
+  the closest field the view has. It zooms out as well as in.
 - The time bar, at the foot of the sky (DESIGN.md section 4.2b): a day
   back, run backwards, pause, run forwards, a day forward; the speed as
   1×, 2×, 4× or 8× of seconds, minutes, hours, days or years each second;
@@ -352,6 +358,10 @@ follow [Semantic Versioning](https://semver.org/).
   length checks, rejection of impossible values; fuzz targets.
 
 ### Fixed
+- Centre, from a field narrower than the Sun, the Moon or a planet,
+  left the view inside its disc; it now opens the field to show all of
+  it (Saturn with its rings), as it already did for galaxies, nebulae
+  and constellations.
 - A nearer body is drawn over a farther one: the Moon could be drawn
   under a planet it was passing in front of.
 - Screenshots freeze the clock, so the camera is aimed and the sky drawn

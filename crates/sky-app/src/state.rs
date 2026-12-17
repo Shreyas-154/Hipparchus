@@ -176,13 +176,44 @@ pub fn seen(found: Found, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) -> O
 }
 
 /// How wide `found` is on the sky, radians, where that is worth fitting
-/// the view to: a constellation's figure, a large galaxy or nebula.
-fn extent(found: Found, sky: &Sky) -> Option<f64> {
+/// the view to: a constellation's figure, a galaxy or nebula, the disc of
+/// the Sun, the Moon or a planet (with Saturn's rings).
+fn extent(found: Found, sky: &Sky, bodies: &[BodyView]) -> Option<f64> {
     match found {
         Found::Constellation(i) => sky.figures.get(i).copied().flatten().map(|(_, reach)| 2.0 * reach),
         Found::DeepSky(i) => sky.data.deep_sky.get(i).map(|d| f64::from(d.major).max(0.0) / 60.0).map(f64::to_radians),
-        Found::Body(_) | Found::Moon(_) | Found::Star(_) => None,
+        Found::Body(b) => bodies.iter().find(|v| v.body() == b).map(|v| {
+            let reach = if b == Body::Saturn {
+                sky_ephem::physical::RINGS_OUTER_KM / sky_ephem::physical::equatorial_radius_km(Body::Saturn)
+            } else {
+                1.0
+            };
+            2.0 * v.angular_radius * reach
+        }),
+        Found::Moon(_) | Found::Star(_) => None,
     }
+}
+
+/// A disc fills this share of a close-up's height.
+const CLOSE_UP_DISC: f64 = 0.4;
+/// A star's close-up: itself among its near neighbours.
+const CLOSE_UP_STAR_DEG: f64 = 1.0;
+
+/// The field of view, radians, that shows `found` close up: a disc (with
+/// Saturn's rings) across 40% of the view, a galaxy, cluster, nebula or
+/// constellation filling it, a star among its neighbours, and a planet's
+/// moon at the closest the view goes.
+fn close_up(found: Found, sky: &Sky, bodies: &[BodyView]) -> f64 {
+    let star = CLOSE_UP_STAR_DEG.to_radians();
+    let fov = match found {
+        Found::Body(_) => extent(found, sky, bodies).map_or(star, |e| e / CLOSE_UP_DISC),
+        Found::Moon(_) => 0.0,
+        Found::Star(_) => star,
+        Found::DeepSky(_) | Found::Constellation(_) => {
+            extent(found, sky, bodies).filter(|&e| e > 0.0).map_or(star, |e| 1.4 * e)
+        }
+    };
+    fov.clamp(sky_render::camera::MIN_FOV_DEG.to_radians(), 120f64.to_radians())
 }
 
 /// Julian dates outside this range are refused: the calendar code needs
@@ -350,9 +381,30 @@ impl ViewState {
     /// and opening the field if it is too narrow to show all of it.
     /// Returns false if it cannot be placed (no ephemeris for the date).
     pub fn aim(&mut self, found: Found, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView], now: Instant) -> bool {
-        let Some(to) = seen(found, sky, frame, bodies) else { return false };
-        let fit = extent(found, sky).map_or(0.0, |e| (1.4 * e).min(120f64.to_radians()));
+        let fit = extent(found, sky, bodies).map_or(0.0, |e| (1.4 * e).min(120f64.to_radians()));
         let fov = self.camera.fov.max(fit);
+        self.glide_to(found, fov, sky, frame, bodies, now)
+    }
+
+    /// Goes close to `found`: turns the view to it and zooms in or out to
+    /// its close-up (`close_up`), then tracks it, as so near the sky turns
+    /// it out of view in seconds. Returns false if it cannot be placed.
+    pub fn visit(&mut self, found: Found, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView], now: Instant) -> bool {
+        let fov = close_up(found, sky, bodies);
+        self.tracking = self.glide_to(found, fov, sky, frame, bodies, now);
+        self.tracking
+    }
+
+    fn glide_to(
+        &mut self,
+        found: Found,
+        fov: f64,
+        sky: &Sky,
+        frame: &SkyFrame,
+        bodies: &[BodyView],
+        now: Instant,
+    ) -> bool {
+        let Some(to) = seen(found, sky, frame, bodies) else { return false };
         if self.settings.interface.reduced_motion {
             self.camera = aim::pointed(to, fov, self.camera.azimuth);
             self.glide = None;
@@ -1572,6 +1624,64 @@ mod tests {
         assert!(view.glide.is_none() && (view.camera.altitude - altaz_from_enu(sirius).0).abs() < 1e-9);
         // The Moon cannot be placed without an ephemeris.
         assert!(!view.aim(Found::Body(Body::Moon), &sky, &frame, &[], now));
+    }
+
+    /// Visiting goes close, in or out, and stays there.
+    #[test]
+    fn visiting_goes_close_and_stays() {
+        use std::time::Duration;
+        let (mut sky, _) = small_sky();
+        sky.ephemeris = Some(Spk::parse(include_bytes!("../../../tests/golden/de440_excerpt.bsp")).unwrap());
+        sky.moons = Some(MoonEphemeris::parse(include_bytes!("../../../tests/golden/moons_excerpt.bin")).unwrap());
+        let mut view = ViewState::new(Settings::default());
+        view.clock = Clock::starting_at(2_461_383.875);
+        view.clock.toggle_pause();
+        let frame = view.sky_frame(&sky);
+        let bodies = view.bodies(&sky, &frame);
+        let (now, later) = (Instant::now(), Instant::now() + Duration::from_secs(3));
+        let radius = |b: Body| bodies.iter().find(|v| v.body() == b).unwrap().angular_radius;
+
+        // Jupiter's disc comes to fill 40% of the view, from a wide field.
+        view.camera = Camera::from_degrees(0.0, 30.0, 60.0);
+        assert!(view.visit(Found::Body(Body::Jupiter), &sky, &frame, &bodies, now));
+        assert!(view.tracking, "a close-up is tracked");
+        view.steer(&sky, &frame, &bodies, later);
+        let share = 2.0 * radius(Body::Jupiter) / view.camera.fov;
+        assert!((share - 0.4).abs() < 1e-6, "{share}");
+        let (alt, az) = altaz_from_enu(seen(Found::Body(Body::Jupiter), &sky, &frame, &bodies).unwrap());
+        assert!((view.camera.altitude - alt).abs() < 1e-9 && (view.camera.azimuth - az).abs() < 1e-9);
+        // Saturn's rings fit too; the Moon is wider than the field it had.
+        let saturn = close_up(Found::Body(Body::Saturn), &sky, &bodies);
+        assert!((saturn / (2.0 * radius(Body::Saturn)) - 2.5 * 140_500.0 / 60_268.0).abs() < 1e-6);
+        let moon = close_up(Found::Body(Body::Moon), &sky, &bodies);
+        assert!(
+            (moon.to_degrees() - 2.5 * 2.0 * radius(Body::Moon).to_degrees()).abs() < 1e-9 && moon > 1f64.to_radians()
+        );
+        // A planet's moon, too small for any field, gets the closest view.
+        let min = sky_render::camera::MIN_FOV_DEG.to_radians();
+        assert_eq!(close_up(Found::Moon(Moon::Io), &sky, &bodies), min);
+        // From a close-up, a star or a constellation opens the field.
+        assert!(view.visit(Found::Star(0), &sky, &frame, &bodies, now));
+        view.steer(&sky, &frame, &bodies, later);
+        assert!((view.camera.fov.to_degrees() - 1.0).abs() < 1e-9);
+        assert!(view.visit(Found::Constellation(0), &sky, &frame, &bodies, now));
+        view.steer(&sky, &frame, &bodies, later);
+        assert!((view.camera.fov - 2.8 * sky.figures[0].unwrap().1).abs() < 1e-9);
+        // Centre keeps a wide field, but opens a narrow one to show the
+        // whole disc: the Moon from a close-up of Jupiter.
+        view.camera = Camera::from_degrees(0.0, 30.0, 60.0);
+        assert!(view.aim(Found::Body(Body::Jupiter), &sky, &frame, &bodies, now));
+        view.steer(&sky, &frame, &bodies, later);
+        assert!((view.camera.fov.to_degrees() - 60.0).abs() < 1e-9);
+        view.camera.fov = min;
+        assert!(view.aim(Found::Body(Body::Moon), &sky, &frame, &bodies, now));
+        view.steer(&sky, &frame, &bodies, later);
+        assert!((view.camera.fov - 1.4 * 2.0 * radius(Body::Moon)).abs() < 1e-9);
+        // What cannot be placed is not visited, nor tracked.
+        sky.ephemeris = None;
+        let frame = view.sky_frame(&sky);
+        assert!(!view.visit(Found::Body(Body::Mars), &sky, &frame, &[], now));
+        assert!(!view.tracking);
     }
 
     /// Jupiter's moons from Greenwich on 2026-12-09 at 21:00 UTC, from the

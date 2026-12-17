@@ -75,14 +75,14 @@ profile.toml and config.toml in the settings folder (HIPPARCHUS_CONFIG_DIR,
 else %APPDATA%\\Hipparchus on Windows); docs/settings.md lists them all.
 
 In the window: drag to look around, scroll to zoom, click a star to
-identify it. Keys: / or Ctrl+F search, T track the selected object, Esc
-let it go, space pause, [ ] slower/faster, N now, - = step a day, K the
-time bar,
-G ground, C constellations, B constellation boundaries, A alt-az grid,
-E equatorial grid, W Milky Way, R red night mode, Shift+R refraction,
-D daylight (the lit sky), arrows look around, PgUp/PgDn zoom, Home
-starting view, M music, Ctrl+, settings, F3 frame times, F11 fullscreen,
-F12 screenshot (always in full colour).
+identify it. Keys: / or Ctrl+F search, T track the selected object, V
+visit it (zoom in close and track it), Esc let it go, space pause, [ ]
+slower/faster, N now, - = step a day, K the time bar, G ground, C
+constellations, B constellation boundaries, A alt-az grid, E equatorial
+grid, W Milky Way, R red night mode, Shift+R refraction, D daylight (the
+lit sky), arrows look around, PgUp/PgDn zoom, Home starting view, M
+music, Ctrl+, settings, F3 frame times, F11 fullscreen, F12 screenshot
+(always in full colour).
 ";
 
 #[derive(Default)]

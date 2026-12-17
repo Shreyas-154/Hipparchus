@@ -118,7 +118,7 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 | Click | identify a star, planet, galaxy, cluster or nebula |
 | `/`, Ctrl+F | search: arrow keys to choose, Enter to go |
 | Click the place's name | find another place by name |
-| T | track the selected object |
+| T, V | track the selected object, visit it close up |
 | U, L | what's up tonight, the night timeline |
 | Space, `[` `]`, `-` `=`, N, K | pause, slower and faster, a day back and forward, back to now, the time bar |
 | C, B, A, E, G, W, P | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way, photos |
