@@ -8,7 +8,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
 - `hipparchus.iss` builds the per-user installer with [Inno Setup 6](https://jrsoftware.org/isinfo.php).
   It needs no administrator rights and installs to `%LOCALAPPDATA%\Programs\Hipparchus`.
 - The release workflow (`.github/workflows/release.yml`) builds the app, the base star data,
-  the portable zip and the installer, and attaches them to a draft GitHub release.
+  the portable zip and the installer, and attaches them to a draft GitHub release, with
+  `latest.toml` for the update check.
+
+## The update check
+
+When the user allows it, the app reads
+`https://github.com/Shreyas-154/Hipparchus/releases/latest/download/latest.toml`
+once a day (`crates/sky-net/src/updates.rs`). GitHub serves it from the newest
+published release; drafts and pre-releases are never "latest", so nothing is
+announced until a release is published by hand. The file holds the version and
+the star packs ready:
+
+```toml
+version = "0.2.0"
+packs = ["extended"]
+```
+
+The release workflow writes it with `packs = []`; add a pack's key there once its
+download is part of the release. The check works only while the repository is public.
 
 ## The icon
 
@@ -45,6 +63,4 @@ The signature names the SignPath Foundation as publisher.
 
 ## Still to do before the first release
 
-- An `.ico` from a simplified small version of the mark, for the installer and the exe.
-- Build the app as a Windows GUI program so no console window opens when it is started from the
-  Start menu, while keeping `--help` and screenshot messages working from a terminal.
+- Make the repository public, so the releases and the update check can be reached.

@@ -1,13 +1,14 @@
 // Copyright (C) 2026 Shreyas
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The first-run setup (DESIGN.md section 4.5): a card over the dimmed sky
+//! The first-run setup (DESIGN.md section 4.2c): a card over the dimmed sky
 //! the first time Hipparchus starts, in four steps. You: a welcome and
 //! the user's name. Place: finding the computer's location, or a town or
 //! city by name. Experience: how much the app explains. Stars: the star
 //! pack wanted, with the one that suits the user's experience and graphics
-//! recommended. Every answer goes straight into the settings, and can be
-//! changed there later; the setup can be skipped at any step.
+//! recommended, and whether to be told when updates are out (off unless
+//! the user ticks it). Every answer goes straight into the settings, and
+//! can be changed there later; the setup can be skipped at any step.
 
 use crate::panel::{LocationStatus, PlaceAnswer, PlaceSearch, location_finder};
 use crate::settings::{Experience, Settings, StarPack};
@@ -59,6 +60,8 @@ pub struct SetupContext<'a> {
     /// Where finding the computer's location has got to.
     pub location: &'a LocationStatus,
     pub graphics: Graphics,
+    /// This build can check for updates.
+    pub updates: bool,
 }
 
 /// What the user asked for that the setup cannot do itself.
@@ -257,11 +260,16 @@ impl Setup {
                 self.pack_chosen = true;
             }
         }
-        small(
-            ui,
-            "Hipparchus comes with Base. Extended and Deep arrive in a later update; it will offer the one \
-             you choose here when they are ready.",
-        );
+        small(ui, "Hipparchus comes with Base. Extended and Deep arrive in a later update.");
+        if cx.updates {
+            ui.add_space(6.0);
+            let detail = "Once a day, Hipparchus asks github.com which version is newest and which star packs \
+                          are ready, and tells you about anything new, such as the pack chosen above. It sends \
+                          only the version you have, and downloads nothing by itself.";
+            if option(ui, settings.interface.updates, "Tell me when updates are out", detail, None) {
+                settings.interface.updates = !settings.interface.updates;
+            }
+        }
     }
 
     fn footer(&mut self, ui: &mut Ui, out: &mut SetupResponse) {
@@ -397,7 +405,7 @@ mod tests {
     #[test]
     fn every_step_draws() {
         let location = LocationStatus::Idle;
-        let cx = SetupContext { location: &location, graphics: Graphics::BuiltIn };
+        let cx = SetupContext { location: &location, graphics: Graphics::BuiltIn, updates: true };
         for palette in crate::theme::PALETTES {
             for (step, size) in
                 (0..STEPS.len()).zip([(1280.0, 800.0), (1024.0, 640.0), (1600.0, 1000.0), (1024.0, 640.0)])
@@ -422,6 +430,7 @@ mod tests {
                 assert!(setup.open);
                 let rect = ctx.memory(|m| m.area_rect(Setup::id())).expect("drawn");
                 assert!(rect.width() >= size.0 - 1.0, "it covers the window");
+                assert!(!settings.interface.updates, "updates stay off unless ticked");
                 if step == 3 {
                     assert_eq!(settings.interface.star_pack, StarPack::Extended, "recommended for built-in graphics");
                 } else {

@@ -348,6 +348,84 @@ pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate, lift: f32) -> NameplateR
     out
 }
 
+/// News from the update check: what is out, and the key that opens its
+/// release page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct News {
+    pub title: String,
+    pub detail: String,
+    /// The key's words ("What's new").
+    pub key: String,
+}
+
+/// What the user did with the news card.
+#[derive(Debug, Default)]
+pub struct NewsResponse {
+    /// Open the release page.
+    pub open: bool,
+    /// Close the card.
+    pub close: bool,
+}
+
+/// Width of the news card, logical pixels.
+const NEWS_WIDTH: f32 = 420.0;
+
+/// The news card, top middle of the sky under the strip, until it is
+/// closed: what is out, a line more, and a key to its release page. The
+/// title is set in the body face: the title face draws figures as small
+/// capitals, and version numbers would read as letters.
+pub fn news_card(ui: &mut Ui, news: &News, top: f32) -> NewsResponse {
+    let p = palette();
+    let mut out = NewsResponse::default();
+    let sky = ui.available_rect_before_wrap();
+    let width = NEWS_WIDTH.min(sky.width() - 2.0 * INSET);
+    egui::Area::new(egui::Id::unique("news card"))
+        .pivot(Align2::CENTER_TOP)
+        .fixed_pos(pos2(sky.center().x, sky.top() + top + INSET))
+        .order(egui::Order::Middle)
+        .fade_in(false)
+        .show(ui.ctx(), |ui| {
+            let behind = ui.painter().add(egui::Shape::Noop);
+            let inner = egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 8, top: 8, bottom: 12 }).show(
+                ui,
+                |ui| {
+                    let width = width - 22.0;
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(width - 34.0);
+                            ui.add_space(4.0);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&news.title).font(Role::Body.font(size::LG)).color(p.text),
+                                )
+                                .wrap(),
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            out.close = widgets::icon_button(ui, Icon::Close, "Close; it is not said again").clicked();
+                        });
+                    });
+                    ui.horizontal_top(|ui| {
+                        ui.set_width(width - 6.0);
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(&news.detail).font(Role::Body.font(size::SM)).color(p.text_dim),
+                            )
+                            .wrap(),
+                        );
+                    });
+                    ui.add_space(6.0);
+                    out.open =
+                        widgets::key(ui, &news.key, true).on_hover_text("Opens github.com in your browser").clicked();
+                },
+            );
+            ui.painter().set(behind, widgets::plate(inner.response.rect, PANEL_CHAMFER, p.surface, p.rule));
+        });
+    out
+}
+
 /// A one-line message near the bottom of the sky, for notices such as
 /// "Saved the screenshot".
 /// `lift` raises it above what is at the foot of the sky (the time bar
@@ -425,5 +503,36 @@ mod tests {
         let rect = ctx.memory(|m| m.area_rect(egui::Id::unique("frame times"))).expect("drawn");
         assert!((rect.right() - (1280.0 - INSET)).abs() < 1.0, "{rect:?}");
         assert!(rect.top() >= STRIP_HEIGHT, "{rect:?}");
+    }
+
+    /// The news card draws under the strip, centred, inside a narrow
+    /// window too, in each theme.
+    #[test]
+    fn the_news_card_draws() {
+        let news = News {
+            title: "Hipparchus 0.2.0 is out, with the Extended star pack".into(),
+            detail: "You have 0.1.0. Its release page says what is new, and has the downloads.".into(),
+            key: "What's new".into(),
+        };
+        for palette in crate::theme::PALETTES {
+            for width in [1280.0, 400.0] {
+                let ctx = egui::Context::default();
+                crate::theme::install(&ctx, palette, true);
+                for _ in 0..2 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 800.0))),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let out = news_card(ui, &news, STRIP_HEIGHT);
+                        assert!(!out.open && !out.close);
+                    });
+                    output.textures_delta.clear();
+                }
+                let rect = ctx.memory(|m| m.area_rect(egui::Id::unique("news card"))).expect("drawn");
+                assert!(rect.top() >= STRIP_HEIGHT && rect.left() >= 0.0 && rect.right() <= width, "{rect:?}");
+                assert!((rect.center().x - width / 2.0).abs() < 1.0, "{rect:?}");
+            }
+        }
     }
 }

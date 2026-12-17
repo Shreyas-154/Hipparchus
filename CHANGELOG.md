@@ -12,6 +12,20 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- An update check, off until the user allows it, in the first-run
+  setup's last step ("Tell me when updates are out") or in Settings,
+  Interface. At most once a day, at start, `sky-net` asks github.com for
+  `latest.toml` of the newest published release (the version, and the
+  star packs ready), through Windows' own HTTP client: https only, 15
+  seconds and 16 KB at most, no cookies, nothing cached, and only the
+  version in the request. Each new version, and the star pack chosen once
+  it is ready, is said once on a card under the top strip with a link to
+  its release page; nothing is downloaded or installed. `updates.toml` in
+  the settings folder remembers when it last asked and what it has told.
+  About says what the last check found and links every release; its
+  privacy line says the app connects only for this. The release workflow
+  attaches `latest.toml` to each release. `--open news` shows a sample
+  card. Windows builds only, like the releases.
 - A first-run setup (DESIGN.md section 4.2c), in place of the offer to
   find the location: a card over the dimmed sky, in four steps, asking
   the user's name, where they watch from (Find my location, or a town or

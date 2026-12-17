@@ -17,7 +17,7 @@ How Hipparchus is put together, and the rules that keep it that way.
 | `sky-render` | GPU drawing: the lit sky, stars, the Sun, Moon and planets with their surface maps and Saturn's rings, constellation figures and boundaries, grids, ground, labels, deep-sky photographs and the glows of objects without one; red night mode, which maps the finished frame to red; later 3D | sky-core, sky-catalog, sky-ephem | part built |
 | `sky-ui` | interface: the settings and profile (declared once; files, panel and docs made from them), formats and time zones, the Alidade theme, widgets, top strip with the search box, site and object nameplates, the Tonight and About panels, the night timeline, the time bar and its calendar, the red night mode key (sky-render draws the red) | sky-core | part built |
 | `sky-plan` | the night ahead (sunset, twilights, dark hours, sunrise), rise, set and best times, what is worth seeing tonight with the Moon's light; later horizon, weather scoring, equipment, log | sky-core, sky-ephem, sky-catalog | part built |
-| `sky-net` | opt-in downloads with verification | nothing in the workspace | placeholder |
+| `sky-net` | the opt-in update check (Windows' own HTTP client), and later downloads with verification | nothing in the workspace | update check built |
 | `sky-app` | the `hipparchus` program: window, input, the egui painter, saving settings, finding the location through Windows or by a place's name, command line | everything | part built |
 
 Rules:
@@ -25,7 +25,8 @@ Rules:
 1. Lower parts never use higher ones. The maths never depends on drawing;
    drawing never depends on the interface; the app composes them.
 2. Only `sky-net` may open a network connection, and only when the user
-   asks. Nothing else links an HTTP client. Finding the location asks
+   asks or has allowed it (the update check). Nothing else links an HTTP
+   client, and `sky-net` links none of its own: it uses Windows'. Finding the location asks
    Windows' location service, which may consult Microsoft's; Hipparchus
    opens no connection for it, and asks only when the user does.
 3. `sky-render` receives a `Scene` each frame (data, observer frame,

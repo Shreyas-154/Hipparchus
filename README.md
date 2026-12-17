@@ -105,7 +105,8 @@ every star.
 - **Runs on modest computers**: smooth on the graphics built into the
   processor, and it still starts with no graphics driver.
 - **Offline and private**: no account, no telemetry; settings in plain text
-  files.
+  files. The only connection is an update check, once a day, and only if
+  you allow it.
 
 Everything else, in full: [FEATURES.md](FEATURES.md).
 
@@ -225,11 +226,15 @@ error.
 
 ## Privacy
 
-Hipparchus makes no network connection. It has no account, telemetry,
-analytics, crash reporting or update check, and finding a place by name
-works offline. Find my location asks Windows, which may consult
-Microsoft's location service; Hipparchus itself sends nothing. Any download
-added later will be started by you and name the server it contacts.
+Hipparchus has no account, telemetry, analytics or crash reporting, and
+finding a place by name works offline. Its one network connection is the
+update check, which is off until you turn it on (in the first-run setup,
+or Settings, Interface): once a day at start it asks github.com which
+version is newest and which star packs are ready, sending only the version
+you have, with no cookies and nothing cached. It downloads and installs
+nothing. Find my location asks Windows, which may consult Microsoft's
+location service; Hipparchus itself sends nothing. Any download added
+later will be started by you and name the server it contacts.
 
 ## Credits
 

@@ -11,6 +11,7 @@ use crate::music::Music;
 use crate::painter::{Painter, Target, ui_format};
 use crate::state::{Sky, ViewState, nameplate, search_rows, seen, selection_of, site, time_bar, title};
 use crate::tonight::Planner;
+use crate::updates::Updates;
 use anyhow::{Context, Result, anyhow};
 use sky_catalog::Found;
 use sky_render::{GpuChoice, NightFilter, Renderer, Rescale, open_device, pick, scaled_size};
@@ -41,6 +42,8 @@ const IDLE_REDRAW: Duration = Duration::from_millis(500);
 const SAVE_DELAY: Duration = Duration::from_millis(800);
 /// How often to look for Windows' answer while it finds the location.
 const LOCATION_POLL: Duration = Duration::from_millis(200);
+/// How often to look for the update check's answer while it runs.
+const UPDATES_POLL: Duration = Duration::from_millis(500);
 
 pub fn run(
     view: ViewState,
@@ -54,6 +57,7 @@ pub fn run(
     let mut app = App {
         last: view.settings.clone(),
         saved: loaded.settings,
+        updates: Updates::new(config_dir.clone()),
         files: Files {
             dir: config_dir,
             written: loaded.texts,
@@ -158,6 +162,8 @@ struct App {
     ui_repaint: Option<Instant>,
     /// Asks Windows where the computer is, when the user wants that.
     locator: Locator,
+    /// Asks github.com what the newest version is, if the user allows it.
+    updates: Updates,
     /// The background music, kept in step with the settings each frame.
     music: Music,
     /// The window is minimised (zero size) or hidden from view.
@@ -626,6 +632,27 @@ impl App {
         self.notify(location::notice(&answer, &formats));
     }
 
+    /// Runs the update check when it is allowed and due (never while the
+    /// setup is open, which may yet turn it on), takes its answer, and
+    /// keeps the news card and About in step.
+    fn check_updates(&mut self, open: bool, close: bool) {
+        if open && let Some(card) = &self.updates.card {
+            open_link(&card.url);
+        }
+        if open || close {
+            self.updates.told();
+        }
+        let allowed = self.view.settings.interface.updates;
+        if !self.interface.setup.open {
+            self.updates.start_if_due(allowed);
+        }
+        self.updates.poll(self.view.settings.interface.star_pack);
+        self.interface.news = self.updates.card.as_ref().map(|card| card.shown.clone());
+        if self.interface.about.open {
+            self.interface.about.updates = self.updates.status(allowed);
+        }
+    }
+
     fn redraw(&mut self) {
         let now = Instant::now();
         let dt = (now - self.last_frame).as_secs_f64().min(0.1);
@@ -728,6 +755,7 @@ impl App {
             self.files.due = Some(Instant::now());
         }
         self.take_location();
+        self.check_updates(actions.news_open, actions.news_close);
         let sound = &self.view.settings.sound;
         self.music.update(sound.music, sound.volume, self.minimised || self.occluded);
         if actions.use_current_view {
@@ -950,6 +978,10 @@ impl ApplicationHandler for App {
         if self.locator.busy() {
             self.ui_repaint =
                 Some(self.ui_repaint.map_or(Instant::now() + LOCATION_POLL, |t| t.min(Instant::now() + LOCATION_POLL)));
+        }
+        if self.updates.busy() {
+            self.ui_repaint =
+                Some(self.ui_repaint.map_or(Instant::now() + UPDATES_POLL, |t| t.min(Instant::now() + UPDATES_POLL)));
         }
         let animating = self.view.clock.is_fast() || !self.held.is_empty() || self.view.glide.is_some();
         if animating {

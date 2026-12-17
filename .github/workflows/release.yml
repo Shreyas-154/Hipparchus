@@ -52,6 +52,20 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
           & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\dist\Hipparchus" "/DOutputDir=$PWD\dist" packaging\windows\hipparchus.iss
+      - name: What the update check reads
+        # The app's opt-in update check reads latest.toml from the newest
+        # published release (drafts are never "latest"). List a star pack
+        # in packs once its download is part of the release.
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          $lines = @(
+            "# The newest release of Hipparchus, read by its update check.",
+            "version = `"$v`"",
+            "# Star packs ready to download, by their settings key.",
+            "packs = []"
+          )
+          Set-Content -Path dist/latest.toml -Value $lines -Encoding utf8NoBOM
       # Code signing through the SignPath Foundation goes here once the
       # project is accepted; see packaging/windows/README.md.
       - uses: softprops/action-gh-release@v3
@@ -60,3 +74,4 @@ jobs:
           files: |
             dist/*.zip
             dist/*.exe
+            dist/latest.toml

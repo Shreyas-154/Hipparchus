@@ -315,7 +315,16 @@ selects the object and glides the view to it (section 5).
   in plain words, each saying what it changes. Stars: the three packs
   with what each holds and its size, the one that suits the experience
   and the graphics marked "recommended for you" and chosen until the
-  user picks; a line says the downloads come in a later update.
+  user picks; a line says the downloads come in a later update. Under
+  them, "Tell me when updates are out", unticked: what it asks of
+  github.com, how often, and that it sends only the version.
+- The update check, if ticked (or turned on later in Settings,
+  Interface): at most once a day, at start, never while the setup is
+  open. Anything new (a newer version, or the star pack chosen once it
+  is ready) is said once, on a card under the top strip, centred, 420
+  wide: the news, a line more, a "What's new" key that opens its
+  release page, and a close cross. Nothing is downloaded or installed
+  by the app. About says what the last check found.
 - Choices are rows with a square marker, filled when chosen (shape, not
   only colour). The foot: Skip setup at the left; Back and Next (Start
   at the last step) at the right. Every answer goes into the settings

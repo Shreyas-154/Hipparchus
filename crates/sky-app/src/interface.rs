@@ -59,6 +59,10 @@ pub struct Actions {
     pub place: Option<usize>,
     /// The place search is showing, so its list will be wanted.
     pub wants_places: bool,
+    /// The news card's key was followed: open its release page.
+    pub news_open: bool,
+    /// The news card was closed.
+    pub news_close: bool,
 }
 
 /// What the interface shows this frame, besides the settings.
@@ -94,6 +98,8 @@ pub struct Interface {
     pub location: LocationStatus,
     /// The first-run setup.
     pub setup: Setup,
+    /// News from the update check, until closed.
+    pub news: Option<chrome::News>,
     folder: String,
     system_zone: Option<String>,
     mark: Option<(egui::TextureHandle, f32)>,
@@ -121,6 +127,7 @@ impl Interface {
             save_error: None,
             location: if crate::location::SUPPORTED { LocationStatus::Idle } else { LocationStatus::Unsupported },
             setup: Setup::default(),
+            news: None,
             folder: folder.display().to_string(),
             system_zone: sky_ui::format::Zone::from_setting(sky_ui::settings::SYSTEM_ZONE).name().map(str::to_string),
             mark: None,
@@ -246,13 +253,22 @@ impl Interface {
                 actions.visit = response.visit;
                 actions.deselect = response.close;
             }
+            if let Some(news) = self.news.as_ref().filter(|_| !self.setup.open) {
+                let response = chrome::news_card(ui, news, STRIP_HEIGHT);
+                actions.news_open = response.open;
+                actions.news_close = response.close;
+            }
             if let Some((text, _)) = &self.notice {
                 let lift = lift + if shown.timeline.is_some() { TIMELINE_HEIGHT + 12.0 } else { 0.0 };
                 chrome::notice(ui, text, lift);
             }
             // The first-run setup, over everything.
             if self.setup.open {
-                let cx = SetupContext { location: &self.location, graphics: shown.graphics };
+                let cx = SetupContext {
+                    location: &self.location,
+                    graphics: shown.graphics,
+                    updates: sky_net::updates::SUPPORTED,
+                };
                 let asked = self.setup.show(ui, settings, &cx, find_place);
                 actions.find_location |= asked.find_location;
                 actions.open_location_settings |= asked.open_location_settings;

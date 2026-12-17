@@ -56,8 +56,9 @@ const SHOWS: [&str; 6] = [
 
 /// Privacy, and who made it.
 const PRIVATE: &str = "It runs entirely on this computer: no account, no adverts, no tracking. \
-     It connects to nothing on the internet; finding your location asks Windows' location \
-     service, and only when you ask.";
+     It connects to the internet only if you let it check for updates: once a day it asks \
+     github.com which version is newest, sending only the version you have. Finding your \
+     location asks Windows' location service, and only when you ask.";
 const MADE_BY: &str = "Made by Shreyas.";
 
 /// The notice the GNU GPL asks an interactive program to show.
@@ -97,6 +98,8 @@ const EVERY_SOURCE: &str = "THIRD_PARTY.md, beside the program, names every sour
 /// Where the source is.
 const SOURCE: &str = "github.com/Shreyas-154/Hipparchus";
 const SOURCE_URL: &str = "https://github.com/Shreyas-154/Hipparchus";
+const RELEASES: &str = "github.com/Shreyas-154/Hipparchus/releases";
+const RELEASES_URL: &str = "https://github.com/Shreyas-154/Hipparchus/releases";
 const GPL_URL: &str = "https://www.gnu.org/licenses/gpl-3.0.html";
 
 /// A web address that opens in the browser when clicked.
@@ -119,6 +122,8 @@ pub struct AboutPanel {
     pub open: bool,
     /// The licence's full text is shown.
     pub full_licence: bool,
+    /// What the update check last found, or why it is not checking.
+    pub updates: String,
 }
 
 impl AboutPanel {
@@ -197,6 +202,10 @@ impl AboutPanel {
             paragraph(ui, PRIVATE, false);
             paragraph(ui, MADE_BY, false);
             link(ui, SOURCE, SOURCE_URL, "The source code, to read, build and change");
+            if !self.updates.is_empty() {
+                paragraph(ui, &self.updates, true);
+            }
+            link(ui, RELEASES, RELEASES_URL, "Every version, with what changed and its downloads");
 
             ui.add_space(14.0);
             widgets::caption(ui, "Licence");
@@ -261,7 +270,8 @@ mod tests {
                 egui::TextureOptions::LINEAR,
             );
             for engraving in [Some(&texture), None] {
-                let mut panel = AboutPanel { open: true, full_licence: engraving.is_some() };
+                let updates = "Checked for updates today: this is the newest version.".to_string();
+                let mut panel = AboutPanel { open: true, full_licence: engraving.is_some(), updates };
                 for _ in 0..2 {
                     let input = egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 800.0))),
@@ -278,7 +288,7 @@ mod tests {
             LICENCE_TEXT.contains("GNU GENERAL PUBLIC LICENSE") && LICENCE_TEXT.contains("Version 3, 29 June 2007")
         );
         assert!(NOTICE[1].contains("either version 3 of the License, or (at your option) any later version"));
-        for url in [SOURCE_URL, GPL_URL] {
+        for url in [SOURCE_URL, RELEASES_URL, GPL_URL] {
             assert!(url.starts_with("https://"), "{url}");
         }
     }

@@ -23,6 +23,7 @@ sky-ephem.workspace = true
 sky-plan.workspace = true
 sky-render.workspace = true
 sky-ui.workspace = true
+sky-net.workspace = true
 egui-winit.workspace = true
 bytemuck.workspace = true
 wgpu.workspace = true
