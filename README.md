@@ -23,7 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </p>
 
 <p align="center">
-  <img src="docs/images/hero.png" alt="A winter evening from Greenwich: Orion, Taurus and Gemini under a moonlit sky, with Jupiter, Saturn, the Pleiades and the Orion Nebula" width="100%">
+  <img src="docs/images/hero.png" alt="A winter evening from Greenwich: Orion, Taurus and Gemini under a moonlit sky, with Jupiter, Saturn, the Pleiades and the Orion Nebula; the night timeline and the time bar at the foot" width="100%">
 </p>
 
 > *Around 129 BC, Hipparchus mapped the sky by eye. Today, the map holds 300 million.*
@@ -61,7 +61,7 @@ every star.
 <table>
   <tr>
     <td width="50%"><img src="docs/images/southern-sky.png" alt="The southern sky from Paranal Observatory: the Milky Way from Sagittarius to Carina, the Magellanic Clouds and the constellation boundaries"></td>
-    <td width="50%"><img src="docs/images/orion-nebula.png" alt="The Orion Nebula up close: Hubble's photograph laid on the sky under the catalogue's stars, with its nameplate crediting the photo"></td>
+    <td width="50%"><img src="docs/images/orion-nebula.png" alt="The Orion Nebula up close: Hubble's photograph laid on the sky under the catalogue's stars, with its nameplate crediting the photo and its height through the night on the timeline"></td>
   </tr>
   <tr>
     <td><b>Anywhere on Earth.</b> The southern sky from Paranal Observatory in Chile: the Milky Way from Sagittarius through the Southern Cross to Carina, and both Magellanic Clouds.</td>
@@ -78,7 +78,7 @@ every star.
 </table>
 
 <p align="center">
-  <img src="docs/images/tonight.png" alt="The Tonight panel beside the evening sky: sunset, dark hours and sunrise, the Moon, and the planets with when each is best" width="100%"><br>
+  <img src="docs/images/tonight.png" alt="The Tonight panel beside the evening sky: sunset, dark hours and sunrise, the Moon, and the planets with when each is best; the night timeline and the time bar below" width="100%"><br>
   <sub><b>What's up tonight.</b> Press U: the night ahead from your own place, what is worth seeing, when it is best and what it takes to see it.</sub>
 </p>
 
@@ -97,6 +97,8 @@ every star.
   eyes, binoculars or a telescope will show it.
 - **Tonight and the night timeline**: what to see tonight, when it rises,
   is best and sets.
+- **Travel in time**: run the sky forwards or backwards, up to 8 years a
+  second, or pick any date and time on a calendar.
 - **Your place**: found by Windows, or by name from 237,000 towns and
   cities with no network.
 - **Red night mode** to keep your eyes dark-adapted at the telescope.
@@ -118,7 +120,7 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 | Click the place's name | find another place by name |
 | T | track the selected object |
 | U, L | what's up tonight, the night timeline |
-| Space, `[` `]`, `-` `=`, N | pause, slower and faster, a day back and forward, back to now |
+| Space, `[` `]`, `-` `=`, N, K | pause, slower and faster, a day back and forward, back to now, the time bar |
 | C, B, A, E, G, W, P | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way, photos |
 | R | red night mode |
 | D, Shift+R | daylight and twilight, refraction |
@@ -179,7 +181,7 @@ a change in [CONTRIBUTING.md](CONTRIBUTING.md).
 ```mermaid
 flowchart TB
   app["sky-app: window, input, command line"]
-  ui["sky-ui: panels, settings, search, Tonight, timeline"]
+  ui["sky-ui: panels, settings, search, Tonight, timeline, time bar"]
   render["sky-render: the GPU sky, stars, planets, photos, labels, red night mode"]
   plan["sky-plan: the night ahead, rise and set, what to see"]
   ephem["sky-ephem: Sun, Moon, planets and moons from JPL"]
@@ -235,8 +237,9 @@ Hipparchus stands on the work of many people and institutions. The main
 sources are below; [THIRD_PARTY.md](THIRD_PARTY.md) credits every one, with
 its licence, including each photograph and every published method used.
 
-- **Stars**: ESA's Hipparcos catalogue (ESA SP-1200), via CDS VizieR; star
-  names from the IAU Working Group on Star Names (CC BY 4.0).
+- **Stars**: ESA's Hipparcos catalogue (ESA SP-1200, CC BY-NC 3.0 IGO),
+  via CDS VizieR; star names from the IAU Working Group on Star Names
+  (CC BY 4.0).
 - **Constellations**: the IAU boundaries as digitised by Roman 1987; the
   figures are drawn for Hipparchus.
 - **Galaxies, clusters and nebulae**: OpenNGC, by Mattia Verga and

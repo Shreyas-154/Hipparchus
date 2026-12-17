@@ -59,13 +59,14 @@ pub struct TimelineView {
 }
 
 /// Draws the timeline; `right_gap` is kept clear at the right (for the
-/// object nameplate). Returns the time chosen by clicking or dragging.
-pub fn night_timeline(ui: &mut Ui, view: &TimelineView, right_gap: f32) -> Option<f64> {
+/// object nameplate) and `lift` below it (for the time bar). Returns the
+/// time chosen by clicking or dragging.
+pub fn night_timeline(ui: &mut Ui, view: &TimelineView, right_gap: f32, lift: f32) -> Option<f64> {
     let p = palette();
     let sky = ui.available_rect_before_wrap();
     let width = (sky.width() - 2.0 * INSET - right_gap).clamp(MIN_WIDTH, MAX_WIDTH);
     let plate = Rect::from_min_size(
-        pos2(sky.left() + INSET, sky.bottom() - INSET - TIMELINE_HEIGHT),
+        pos2(sky.left() + INSET, sky.bottom() - INSET - TIMELINE_HEIGHT - lift),
         vec2(width, TIMELINE_HEIGHT),
     );
     let span = (view.end - view.start).max(1e-6);
@@ -232,7 +233,7 @@ mod tests {
                     ..Default::default()
                 };
                 let mut output = ctx.run_ui(input, |ui| {
-                    assert_eq!(night_timeline(ui, &view(), 292.0), None, "nothing chosen without a click");
+                    assert_eq!(night_timeline(ui, &view(), 292.0, 0.0), None, "nothing chosen without a click");
                 });
                 output.textures_delta.clear();
             }

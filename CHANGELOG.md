@@ -12,6 +12,15 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The time bar, at the foot of the sky (DESIGN.md section 4.2b): a day
+  back, run backwards, pause, run forwards, a day forward; the speed as
+  1×, 2×, 4× or 8× of seconds, minutes, hours, days or years each second;
+  the date and time, which open a calendar (any year from 4713 BC to AD
+  9999, typed as 1054 or 500 BC; Julian dates before 15 October 1582)
+  with a field for the time of day in the site's zone; and Now. The
+  setting "Time bar" and the K key show or hide it; `--open calendar`
+  starts with the calendar open. The night timeline, the object
+  nameplate and notices now stand on the bar.
 - Running well on modest computers. The setting "Graphics" (Automatic,
   Graphics card, Built-in, Software; from the next start) and `--gpu`
   choose what draws; Automatic falls back to Windows' software renderer
@@ -348,8 +357,20 @@ follow [Semantic Versioning](https://semver.org/).
 - Screenshots freeze the clock, so the camera is aimed and the sky drawn
   for the same instant however long the GPU takes to start.
 - Clicking no longer selects a star hidden below the ground.
+- THIRD_PARTY.md gave the Hipparcos and Tycho-2 catalogues as "free use
+  with credit". ESA distributes the Hipparcos and Tycho catalogues, like
+  the Gaia data, under CC BY-NC 3.0 IGO (non-commercial use, with
+  credit). It now says so, in a new section on ESA's star catalogues; the
+  README's credit for the stars names the licence; and the pipeline
+  writes the licence and credit into the star file's manifest entry.
 
 ### Changed
+- The speeds are now 1, 2, 4 and 8 of each pace (seconds, minutes, hours,
+  days, years) each second, for the time bar and the `[` `]` keys, in
+  place of steps from real time straight to a minute a second; the
+  fastest is 8 years a second, in place of 1. Pausing keeps the speed,
+  and `[` from real time runs backwards instead of pausing (Space
+  pauses).
 - Only the stars a view can show are drawn: those brighter than its
   magnitude limit, a prefix of the brightest-first star buffer. The
   picture is unchanged pixel for pixel; a wide view draws about 5,000 of

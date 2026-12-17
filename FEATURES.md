@@ -58,6 +58,11 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   object's height through the night. Drag along it to move through the
   night; it snaps to rising, highest and setting. The nameplate gives the
   same three times.
+- **The time bar** at the foot of the sky: run time forwards or backwards
+  at 1, 2, 4 or 8 seconds, minutes, hours, days or years each second,
+  pause it, step a day, or go to any date and time on its calendar. The
+  stars go from 4713 BC to AD 9999; the Sun, Moon and planets from 1850
+  to 2150 for now. Now brings back the present; K shows or hides the bar.
 
 ## A sky that looks like yours
 

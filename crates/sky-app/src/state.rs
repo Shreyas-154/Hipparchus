@@ -19,7 +19,8 @@ use sky_render::{Camera, Scene, Selection, Toggles};
 use sky_ui::chrome::{Nameplate, Readout, Site};
 use sky_ui::format::Zone;
 use sky_ui::search::SearchRow;
-use sky_ui::settings::{Experience, Formats, Settings};
+use sky_ui::settings::{ClockStyle, DateStyle, Experience, Formats, Settings};
+use sky_ui::timebar::{MULTIPLIERS, Pace, Running, TimeBarView};
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Instant;
@@ -188,25 +189,15 @@ fn extent(found: Found, sky: &Sky) -> Option<f64> {
 /// JD ≥ 0, and precession is meaningless far beyond a few millennia.
 const JD_RANGE: (f64, f64) = (0.0, 5_373_484.5); // −4712 .. 9999
 
-/// Time rates offered by the faster/slower keys, in simulated seconds per
-/// real second.
-const RATES: [f64; 13] = [
-    -31_557_600.0,
-    -2_592_000.0,
-    -86_400.0,
-    -3_600.0,
-    -60.0,
-    -1.0,
-    0.0,
-    1.0,
-    60.0,
-    3_600.0,
-    86_400.0,
-    2_592_000.0,
-    31_557_600.0,
-];
+/// The speeds, slowest first: 1, 2, 4 and 8 of each pace, in simulated
+/// seconds per real second.
+fn speeds() -> impl DoubleEndedIterator<Item = f64> {
+    Pace::ALL.into_iter().flat_map(|pace| MULTIPLIERS.into_iter().map(move |m| f64::from(m) * pace.seconds()))
+}
 
-/// Simulated time. Real time by default; can run faster, backwards or stop.
+/// Simulated time. Real time by default; can run faster, backwards or
+/// stop. Its rate is never zero: pausing is apart from it, so time runs on
+/// at the same speed when it starts again.
 pub struct Clock {
     base_jd: f64,
     base: Instant,
@@ -245,14 +236,49 @@ impl Clock {
         *self = Self::real_time();
     }
 
+    /// Pauses, or runs time the way asked at the speed it has.
+    pub fn run(&mut self, running: Running) {
+        self.rebase();
+        match running {
+            Running::Paused => self.paused = true,
+            Running::Forward => (self.paused, self.rate) = (false, self.rate.abs()),
+            Running::Backward => (self.paused, self.rate) = (false, -self.rate.abs()),
+        }
+    }
+
+    pub fn running(&self) -> Running {
+        match (self.paused, self.rate < 0.0) {
+            (true, _) => Running::Paused,
+            (false, true) => Running::Backward,
+            (false, false) => Running::Forward,
+        }
+    }
+
+    /// Sets the speed, keeping the way time runs.
+    pub fn set_speed(&mut self, multiplier: u32, pace: Pace) {
+        self.rebase();
+        self.rate = f64::from(multiplier.max(1)).copysign(self.rate) * pace.seconds();
+    }
+
+    /// The speed: so many of a pace each second.
+    pub fn speed(&self) -> (u32, Pace) {
+        let r = self.rate.abs();
+        let pace = Pace::ALL.into_iter().rev().find(|p| p.seconds() <= r * (1.0 + 1e-9)).unwrap_or(Pace::Second);
+        ((r / pace.seconds()).round().max(1.0) as u32, pace)
+    }
+
+    /// The next speed up, through the speeds backwards to the speeds
+    /// forwards: from 1 second backwards, faster is 1 second forwards.
     pub fn faster(&mut self) {
         self.rebase();
-        self.rate = RATES.iter().copied().find(|&r| r > self.rate).unwrap_or(self.rate);
+        let mut ladder = speeds().rev().map(|r| -r).chain(speeds());
+        self.rate = ladder.find(|&r| r > self.rate).unwrap_or(self.rate);
     }
 
     pub fn slower(&mut self) {
         self.rebase();
-        self.rate = RATES.iter().rev().copied().find(|&r| r < self.rate).unwrap_or(self.rate);
+        let ladder = speeds().rev().map(|r| -r).chain(speeds());
+        self.rate = ladder.rev().find(|&r| r < self.rate).unwrap_or(self.rate);
     }
 
     /// Moves the clock to `jd`, running on from there as before.
@@ -266,23 +292,24 @@ impl Clock {
         self.base_jd = (self.base_jd + days).clamp(JD_RANGE.0, JD_RANGE.1);
     }
 
+    /// Simulated seconds each real second: zero while paused.
+    pub fn rate(&self) -> f64 {
+        if self.paused { 0.0 } else { self.rate }
+    }
+
     /// True when the sky moves fast enough to need continuous redraws.
     pub fn is_fast(&self) -> bool {
-        !self.paused && self.rate.abs() >= 60.0
+        self.rate().abs() >= 60.0
     }
 
     pub fn describe_rate(&self) -> String {
-        if self.paused || self.rate == 0.0 {
+        if self.paused {
             return "paused".into();
         }
         let sign = if self.rate < 0.0 { "−" } else { "" };
-        let r = self.rate.abs();
-        let text = match r {
-            r if r >= 31_557_600.0 => format!("{} yr/s", r / 31_557_600.0),
-            r if r >= 86_400.0 => format!("{} d/s", r / 86_400.0),
-            r if r >= 3_600.0 => format!("{} h/s", r / 3_600.0),
-            r if r >= 60.0 => format!("{} min/s", r / 60.0),
-            r => format!("{r}×"),
+        let text = match self.speed() {
+            (m, Pace::Second) => format!("{m}×"),
+            (m, pace) => format!("{m} {}/s", pace.short()),
         };
         format!("{sign}{text}")
     }
@@ -559,6 +586,27 @@ pub fn site(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyView]) 
         detail: format!("UTC {} {}\nLocal sidereal time {lst}", f.date(&utc), f.time(&utc, true)),
         rate: (rate != "1×").then_some(rate),
         notes,
+    }
+}
+
+/// What the time bar shows: how time runs, and the displayed moment on
+/// the local clock.
+pub fn time_bar(view: &ViewState, frame: &SkyFrame) -> TimeBarView {
+    let f = view.formats();
+    let local = view.zone.local(frame.jd_utc);
+    let today = view.zone.local(now_jd()).time;
+    let (multiplier, pace) = view.clock.speed();
+    TimeBarView {
+        running: view.clock.running(),
+        multiplier,
+        pace,
+        date: f.date(&local.time),
+        time: f.time(&local.time, true),
+        zone: local.zone_text(),
+        local: local.time,
+        twelve_hour: f.clock == ClockStyle::H12,
+        monday_first: f.date != DateStyle::MonthDay,
+        today: (today.year, today.month, today.day),
     }
 }
 
@@ -1628,27 +1676,54 @@ mod tests {
     }
 
     #[test]
-    fn rates_step_through_zero() {
+    fn speeds_step_through_backwards_to_forwards() {
         let mut c = Clock::starting_at(2_460_000.0);
         c.slower();
-        assert_eq!(c.describe_rate(), "paused");
+        assert_eq!((c.describe_rate().as_str(), c.running()), ("−1×", Running::Backward));
         c.slower();
-        assert_eq!(c.describe_rate(), "−1×");
+        assert_eq!(c.describe_rate(), "−2×");
         c.faster();
         c.faster();
-        c.faster();
-        assert_eq!(c.describe_rate(), "1 min/s");
-    }
-
-    #[test]
-    fn rate_names() {
-        // 1× → 1 min/s → 1 h/s → 1 d/s → 30 d/s
-        let mut c = Clock::starting_at(2_460_000.0);
+        assert_eq!((c.describe_rate().as_str(), c.running()), ("1×", Running::Forward));
         for _ in 0..4 {
             c.faster();
         }
-        assert_eq!(c.describe_rate(), "30 d/s");
-        c.faster();
-        assert_eq!(c.describe_rate(), "1 yr/s");
+        assert_eq!(c.describe_rate(), "1 min/s");
+        // The fastest and slowest speeds hold.
+        for _ in 0..40 {
+            c.faster();
+        }
+        assert_eq!(c.describe_rate(), "8 yr/s");
+        for _ in 0..60 {
+            c.slower();
+        }
+        assert_eq!(c.describe_rate(), "−8 yr/s");
+    }
+
+    #[test]
+    fn speeds_are_a_multiple_of_a_pace() {
+        let mut c = Clock::starting_at(2_460_000.0);
+        assert_eq!(c.speed(), (1, Pace::Second));
+        c.set_speed(4, Pace::Hour);
+        assert_eq!((c.speed(), c.describe_rate().as_str(), c.rate()), ((4, Pace::Hour), "4 h/s", 14_400.0));
+        // Running backwards keeps the speed; so do pausing and starting again.
+        c.run(Running::Backward);
+        assert_eq!((c.speed(), c.describe_rate().as_str()), ((4, Pace::Hour), "−4 h/s"));
+        c.run(Running::Paused);
+        assert_eq!((c.describe_rate().as_str(), c.rate(), c.is_fast()), ("paused", 0.0, false));
+        c.set_speed(8, Pace::Year);
+        c.run(Running::Forward);
+        assert_eq!((c.speed(), c.describe_rate().as_str()), ((8, Pace::Year), "8 yr/s"));
+        c.set_speed(2, Pace::Day);
+        assert_eq!(c.describe_rate(), "2 d/s");
+        c.set_speed(8, Pace::Second);
+        assert!(!c.is_fast());
+        c.set_speed(1, Pace::Minute);
+        assert!(c.is_fast());
+        // Paused, the clock stands still whatever its speed.
+        c.toggle_pause();
+        let jd = c.jd();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert_eq!(c.jd(), jd);
     }
 }

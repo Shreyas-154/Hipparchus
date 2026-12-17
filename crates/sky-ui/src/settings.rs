@@ -331,6 +331,8 @@ pub struct Interface {
     pub reduced_motion: bool,
     /// The night timeline at the foot of the sky.
     pub timeline: bool,
+    /// The time bar at the foot of the sky.
+    pub time_bar: bool,
     /// Red night mode: the whole screen in red.
     pub red: bool,
     /// How bright red night mode's brightest red is, 0.1 to 1.
@@ -350,6 +352,7 @@ impl Default for Interface {
             scale: InterfaceScale::default(),
             reduced_motion: false,
             timeline: true,
+            time_bar: true,
             red: false,
             red_brightness: 0.6,
             graphics: Graphics::default(),
@@ -906,6 +909,12 @@ pub static SPECS: &[Spec] = &[
          Moon's hours and the selected object's height. Drag along it to move through the night. \
          Key L.",
         Kind::Toggle, bool interface.timeline),
+    spec!(Interface."time_bar", "Time bar",
+        "At the foot of the sky: run time forwards or backwards at 1, 2, 4 or 8 seconds, minutes, \
+         hours, days or years each second, pause it, step a day, or go to any date and time on \
+         its calendar. Keys: Space pauses, [ and ] go slower and faster, - and = step a day, N \
+         comes back to now. Key K shows or hides the bar.",
+        Kind::Toggle, bool interface.time_bar),
 ];
 
 /// Copies into `saved` each setting that differs between `before` and

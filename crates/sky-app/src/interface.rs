@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The interface over the sky: the top strip with the search box, the
-//! site and object nameplates and the settings panel, run once a frame.
+//! site and object nameplates, the time bar and the settings panel, run
+//! once a frame.
 //! The window and the headless screenshot share it.
 
 use sky_ui::about::AboutPanel;
@@ -11,6 +12,7 @@ use sky_ui::egui;
 use sky_ui::panel::{LocationStatus, PanelContext, PlaceAnswer, SettingsPanel};
 use sky_ui::search::{SearchBox, SearchRow};
 use sky_ui::settings::Settings;
+use sky_ui::timebar::{TIME_BAR_HEIGHT, TIME_BAR_INSET, TimeAction, TimeBar, TimeBarView};
 use sky_ui::timeline::{TIMELINE_HEIGHT, TimelineView};
 use sky_ui::tonight::{TonightPanel, TonightView};
 use std::time::{Duration, Instant};
@@ -47,6 +49,8 @@ pub struct Actions {
     pub tonight: Option<(usize, usize)>,
     /// A time was chosen on the night timeline.
     pub scrub: Option<f64>,
+    /// Something was asked of the clock on the time bar.
+    pub time: Option<TimeAction>,
     /// A town or city was chosen: its place in what the place search
     /// returned.
     pub place: Option<usize>,
@@ -63,6 +67,8 @@ pub struct Shown<'a> {
     pub tonight: Option<&'a TonightView>,
     /// The night timeline, while it is on and the ephemeris allows it.
     pub timeline: Option<&'a TimelineView>,
+    /// The time bar, while it is on.
+    pub time: Option<&'a TimeBarView>,
     /// The frame-time readout's lines, while it is on.
     pub frame_times: Option<&'a [String]>,
 }
@@ -73,6 +79,8 @@ pub struct Interface {
     pub about: AboutPanel,
     pub tonight: TonightPanel,
     pub search: SearchBox,
+    /// The time bar, and whether its calendar is open.
+    pub time: TimeBar,
     /// Values from the settings files that could not be used as written.
     pub problems: Vec<String>,
     /// Why the last save failed, if it did.
@@ -103,6 +111,7 @@ impl Interface {
             about: AboutPanel::default(),
             tonight: TonightPanel::default(),
             search: SearchBox::default(),
+            time: TimeBar::default(),
             problems,
             save_error: None,
             location: if crate::location::SUPPORTED { LocationStatus::Idle } else { LocationStatus::Unsupported },
@@ -213,12 +222,20 @@ impl Interface {
             if chrome::site_nameplate(ui, STRIP_HEIGHT, shown.site) {
                 self.panel.search_places();
             }
+            // The time bar takes the foot of the sky; the rest stands on it.
+            let mut lift = 0.0;
+            if let Some(time) = shown.time {
+                actions.time = self.time.show(ui, time);
+                lift = TIME_BAR_HEIGHT + TIME_BAR_INSET;
+            } else {
+                self.time.open = false;
+            }
             if let Some(timeline) = shown.timeline {
                 let gap = if shown.nameplate.is_some() { chrome::NAMEPLATE_WIDTH + 12.0 } else { 0.0 };
-                actions.scrub = sky_ui::timeline::night_timeline(ui, timeline, gap);
+                actions.scrub = sky_ui::timeline::night_timeline(ui, timeline, gap, lift);
             }
             if let Some(plate) = shown.nameplate {
-                let response = chrome::object_nameplate(ui, plate);
+                let response = chrome::object_nameplate(ui, plate, lift);
                 actions.centre = response.centre;
                 actions.track = response.track;
                 actions.deselect = response.close;
@@ -234,7 +251,7 @@ impl Interface {
                 }
             }
             if let Some((text, _)) = &self.notice {
-                let lift = if shown.timeline.is_some() { TIMELINE_HEIGHT + 12.0 } else { 0.0 };
+                let lift = lift + if shown.timeline.is_some() { TIMELINE_HEIGHT + 12.0 } else { 0.0 };
                 chrome::notice(ui, text, lift);
             }
         });

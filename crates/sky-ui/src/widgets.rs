@@ -102,6 +102,22 @@ pub enum Icon {
     Close,
     Search,
     Chevron,
+    /// Back a step: a bar, then a triangle pointing left.
+    StepBack,
+    /// Run backwards: a triangle pointing left.
+    Backward,
+    /// Two bars.
+    Pause,
+    /// Run forwards: a triangle pointing right.
+    Forward,
+    /// Forward a step: a triangle pointing right, then a bar.
+    StepForward,
+    /// A sheet of a calendar.
+    Calendar,
+    /// A chevron pointing left, for the one before.
+    Previous,
+    /// A chevron pointing right, for the one after.
+    Next,
 }
 
 pub fn paint_icon(ui: &Ui, centre: Pos2, icon: Icon, colour: Color32) {
@@ -122,7 +138,57 @@ pub fn paint_icon(ui: &Ui, centre: Pos2, icon: Icon, colour: Color32) {
             painter.line_segment([centre + vec2(-4.0, -2.0), centre + vec2(0.0, 2.0)], stroke);
             painter.line_segment([centre + vec2(0.0, 2.0), centre + vec2(4.0, -2.0)], stroke);
         }
+        Icon::Forward | Icon::Backward => {
+            let s = if icon == Icon::Forward { 1.0 } else { -1.0 };
+            let points = vec![centre + vec2(-4.0 * s, -5.0), centre + vec2(5.0 * s, 0.0), centre + vec2(-4.0 * s, 5.0)];
+            painter.add(Shape::convex_polygon(points, colour, Stroke::NONE));
+        }
+        Icon::StepForward | Icon::StepBack => {
+            let s = if icon == Icon::StepForward { 1.0 } else { -1.0 };
+            let points = vec![centre + vec2(-5.0 * s, -4.5), centre + vec2(2.0 * s, 0.0), centre + vec2(-5.0 * s, 4.5)];
+            painter.add(Shape::convex_polygon(points, colour, Stroke::NONE));
+            painter.line_segment([centre + vec2(4.0 * s, -4.5), centre + vec2(4.0 * s, 4.5)], stroke);
+        }
+        Icon::Pause => {
+            for x in [-2.5, 2.5] {
+                painter.rect_filled(Rect::from_center_size(centre + vec2(x, 0.0), vec2(2.5, 10.0)), 0.0, colour);
+            }
+        }
+        Icon::Previous | Icon::Next => {
+            let s = if icon == Icon::Next { 1.0 } else { -1.0 };
+            painter.line_segment([centre + vec2(-2.0 * s, -4.0), centre + vec2(2.0 * s, 0.0)], stroke);
+            painter.line_segment([centre + vec2(2.0 * s, 0.0), centre + vec2(-2.0 * s, 4.0)], stroke);
+        }
+        Icon::Calendar => {
+            let sheet = Rect::from_center_size(centre + vec2(0.0, 0.5), vec2(12.0, 11.0));
+            painter.rect_stroke(sheet, 0.0, Stroke::new(1.2, colour), egui::StrokeKind::Middle);
+            painter
+                .line_segment([pos2(sheet.left(), sheet.top() + 3.0), pos2(sheet.right(), sheet.top() + 3.0)], stroke);
+            for x in [-3.0, 3.0] {
+                let top = pos2(centre.x + x, sheet.top() - 2.0);
+                painter.line_segment([top, top + vec2(0.0, 3.0)], stroke);
+            }
+        }
     }
+}
+
+/// A key holding an icon instead of words; an active key takes the accent,
+/// as `key` does.
+pub fn icon_key(ui: &mut Ui, icon: Icon, active: bool, tooltip: &str) -> Response {
+    let p = palette();
+    let (rect, response) = ui.allocate_exact_size(vec2(MIN_TARGET, CONTROL_HEIGHT), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let hovered = response.hovered() && ui.is_enabled();
+        let (fill, edge, colour) = match (active, hovered) {
+            (true, _) => (tint(p.surface, p.now, 0.12), p.now, p.now),
+            (false, true) => (p.surface_hover, p.scale, p.text),
+            (false, false) => (p.surface, p.rule, p.text_dim),
+        };
+        ui.painter().add(plate(rect.shrink(0.5), crate::theme::KEY_CHAMFER, fill, edge));
+        paint_icon(ui, rect.center(), icon, colour);
+        focus_ring(ui, &response, rect);
+    }
+    response.on_hover_text(tooltip)
 }
 
 /// A square button holding an icon, lit on hover.
@@ -188,23 +254,45 @@ pub fn switch(ui: &mut Ui, on: &mut bool) -> Response {
 /// A row of options joined into one control; the chosen one takes the
 /// accent. Returns true if the choice changed.
 pub fn segmented(ui: &mut Ui, value: &mut String, options: &[(&str, &str)]) -> bool {
+    let labels: Vec<&str> = options.iter().map(|(_, label)| *label).collect();
+    let chosen = options.iter().position(|(key, _)| value == key);
+    match segmented_at(ui, chosen, &labels, &|_| None) {
+        Some(i) => {
+            *value = options[i].0.to_string();
+            true
+        }
+        None => false,
+    }
+}
+
+/// A segmented choice by position: `labels` in a row, the one at `chosen`
+/// lit, `hover` giving each its tooltip. Returns the position clicked, if
+/// it is not the chosen one.
+pub fn segmented_at(
+    ui: &mut Ui,
+    chosen: Option<usize>,
+    labels: &[&str],
+    hover: &dyn Fn(usize) -> Option<String>,
+) -> Option<usize> {
     let p = palette();
     let font = Role::Body.font(size::MD);
-    let widths: Vec<f32> = options
+    let widths: Vec<f32> = labels
         .iter()
-        .map(|(_, label)| ui.painter().layout_no_wrap((*label).to_string(), font.clone(), p.text).size().x + 20.0)
+        .map(|label| ui.painter().layout_no_wrap((*label).to_string(), font.clone(), p.text).size().x + 20.0)
         .collect();
     let total: f32 = widths.iter().sum();
     let (rect, _) = ui.allocate_exact_size(vec2(total, CONTROL_HEIGHT), Sense::hover());
-    let mut changed = false;
+    let mut clicked = None;
     let mut x = rect.left();
-    for ((key, label), w) in options.iter().zip(&widths) {
+    for (i, (label, w)) in labels.iter().zip(&widths).enumerate() {
         let cell = Rect::from_min_size(pos2(x, rect.top()), vec2(*w, rect.height()));
-        let response = ui.interact(cell, ui.scope_id().with(("segment", *key)), Sense::click());
-        let chosen = value == key;
+        let mut response = ui.interact(cell, ui.scope_id().with(("segment", *label)), Sense::click());
+        if let Some(text) = hover(i) {
+            response = response.on_hover_text(text);
+        }
+        let chosen = chosen == Some(i);
         if response.clicked() && !chosen {
-            *value = (*key).to_string();
-            changed = true;
+            clicked = Some(i);
         }
         let (fill, words) = if chosen {
             (tint(p.surface_inset, p.now, 0.16), p.now)
@@ -214,7 +302,7 @@ pub fn segmented(ui: &mut Ui, value: &mut String, options: &[(&str, &str)]) -> b
             (p.surface_inset, p.text_dim)
         };
         ui.painter().rect_filled(cell, 0.0, fill);
-        ui.painter().text(cell.center(), Align2::CENTER_CENTER, *label, font.clone(), words);
+        ui.painter().text(cell.center(), Align2::CENTER_CENTER, label, font.clone(), words);
         if chosen {
             // A bar along the foot marks the choice by shape as well.
             let bar = Rect::from_min_max(pos2(cell.left(), cell.bottom() - 2.0), cell.right_bottom());
@@ -228,7 +316,7 @@ pub fn segmented(ui: &mut Ui, value: &mut String, options: &[(&str, &str)]) -> b
         x += w;
     }
     ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, p.rule), egui::StrokeKind::Inside);
-    changed
+    clicked
 }
 
 /// A slider across `width`: a thin track, filled up to the value, with a

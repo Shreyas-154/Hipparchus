@@ -15,7 +15,7 @@ How Hipparchus is put together, and the rules that keep it that way.
 | `sky-ephem` | Sun, Moon and planets from JPL DE440 (SPK reader, sizes, magnitudes, phases), their rotation (IAU 2015) and shapes, Saturn's rings; small bodies later | sky-core | part built |
 | `sky-catalog` | star, constellation, deep-sky and place file formats, tiles, validation; the search index over every name, and the place search | sky-core | part built |
 | `sky-render` | GPU drawing: the lit sky, stars, the Sun, Moon and planets with their surface maps and Saturn's rings, constellation figures and boundaries, grids, ground, labels; red night mode, which maps the finished frame to red; later 3D | sky-core, sky-catalog, sky-ephem | part built |
-| `sky-ui` | interface: the settings and profile (declared once; files, panel and docs made from them), formats and time zones, the Alidade theme, widgets, top strip with the search box, site and object nameplates, the Tonight panel, the night timeline; later red mode | sky-core | part built |
+| `sky-ui` | interface: the settings and profile (declared once; files, panel and docs made from them), formats and time zones, the Alidade theme, widgets, top strip with the search box, site and object nameplates, the Tonight and About panels, the night timeline, the time bar and its calendar, the red night mode key (sky-render draws the red) | sky-core | part built |
 | `sky-plan` | the night ahead (sunset, twilights, dark hours, sunrise), rise, set and best times, what is worth seeing tonight with the Moon's light; later horizon, weather scoring, equipment, log | sky-core, sky-ephem, sky-catalog | part built |
 | `sky-net` | opt-in downloads with verification | nothing in the workspace | placeholder |
 | `sky-app` | the `hipparchus` program: window, input, the egui painter, saving settings, finding the location through Windows or by a place's name, command line | everything | part built |
@@ -80,7 +80,9 @@ into `skydata/`. The app finds the data through `--data-dir`,
 
 ## One frame
 
-1. The clock gives a Julian date (real time, faster, reversed or paused).
+1. The clock gives a Julian date: real time, or 1, 2, 4 or 8 seconds,
+   minutes, hours, days or years each second, forwards or backwards, or
+   paused, as the time bar and its keys set it.
 2. `sky-core` builds a `SkyFrame`: the time scales, the Earth's
    orientation (precession, nutation, sidereal time, polar motion) as one
    rotation from the ICRS to the observer's horizon, the observer's

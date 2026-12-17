@@ -52,9 +52,9 @@ usage: hipparchus [options]
                         deepsky, milkyway, photos, altaz, eq,
                         refraction, atmosphere; prefix
                         an item with no- to turn it off
-  --open <panel>        start with a panel open: tonight, about, or
-                        settings at a tab: sky, profile or app
-                        (settings means sky)
+  --open <panel>        start with a panel open: tonight, about,
+                        calendar (the time bar's), or settings at a
+                        tab: sky, profile or app (settings means sky)
   --screenshot <file>   render one frame to a PNG and exit
   --ui                  include the interface in the screenshot
   --gpu <which>         draw with auto, discrete, integrated or software
@@ -76,7 +76,8 @@ else %APPDATA%\\Hipparchus on Windows); docs/settings.md lists them all.
 
 In the window: drag to look around, scroll to zoom, click a star to
 identify it. Keys: / or Ctrl+F search, T track the selected object, Esc
-let it go, space pause, [ ] slower/faster, N now, - = step a day,
+let it go, space pause, [ ] slower/faster, N now, - = step a day, K the
+time bar,
 G ground, C constellations, B constellation boundaries, A alt-az grid,
 E equatorial grid, W Milky Way, R red night mode, Shift+R refraction,
 D daylight (the lit sky), arrows look around, PgUp/PgDn zoom, Home
@@ -107,6 +108,7 @@ struct Args {
     open_settings: Option<sky_ui::panel::Tab>,
     open_tonight: bool,
     open_about: bool,
+    open_calendar: bool,
     size: Option<(u32, u32)>,
     data_dir: Option<PathBuf>,
     reset_ui: bool,
@@ -167,7 +169,8 @@ fn parse_args() -> Result<Option<Args>> {
                 "profile" => args.open_settings = Some(sky_ui::panel::Tab::Profile),
                 "app" => args.open_settings = Some(sky_ui::panel::Tab::App),
                 "about" => args.open_about = true,
-                other => bail!("--open: unknown panel '{other}' (try tonight, about, sky, profile or app)"),
+                "calendar" => args.open_calendar = true,
+                other => bail!("--open: unknown panel '{other}' (try tonight, about, calendar, sky, profile or app)"),
             },
             "--size" => {
                 let v = value()?;
@@ -309,6 +312,7 @@ fn run() -> Result<()> {
     }
     interface.tonight.open = args.open_tonight;
     interface.about.open = args.open_about && !interface.panel.open;
+    interface.time.open = args.open_calendar;
     // On a first run (no profile yet, and no place given), offer to show
     // the sky from where the computer is.
     interface.offer_location = loaded.texts[0].is_none()

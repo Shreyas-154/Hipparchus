@@ -245,8 +245,9 @@ pub const NAMEPLATE_WIDTH: f32 = 280.0;
 const READOUT_HEIGHT: f32 = 20.0;
 
 /// The object nameplate, bottom right of the sky: name, designations,
-/// readouts, a plain note, and keys to centre and track it.
-pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate) -> NameplateResponse {
+/// readouts, a plain note, and keys to centre and track it. `lift` is kept
+/// clear below it (for the time bar).
+pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate, lift: f32) -> NameplateResponse {
     let p = palette();
     let mut out = NameplateResponse::default();
     let sky = ui.available_rect_before_wrap();
@@ -254,7 +255,7 @@ pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate) -> NameplateResponse {
     let before = ui.ctx().memory(|m| m.area_rect(id));
     egui::Area::new(id)
         .pivot(Align2::RIGHT_BOTTOM)
-        .fixed_pos(sky.right_bottom() - vec2(INSET, INSET))
+        .fixed_pos(sky.right_bottom() - vec2(INSET, INSET + lift))
         .order(egui::Order::Middle)
         .fade_in(false)
         .show(ui.ctx(), |ui| {
@@ -345,7 +346,8 @@ pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate) -> NameplateResponse {
 
 /// A one-line message near the bottom of the sky, for notices such as
 /// "Saved the screenshot".
-/// `lift` raises it above what is at the foot of the sky (the timeline).
+/// `lift` raises it above what is at the foot of the sky (the time bar
+/// and the timeline).
 pub fn notice(ui: &mut Ui, text: &str, lift: f32) {
     let p = palette();
     let rect: Rect = ui.max_rect();
@@ -471,7 +473,7 @@ mod tests {
                     ..Default::default()
                 };
                 let mut output = ctx.run_ui(input, |ui| {
-                    let response = object_nameplate(ui, &plate);
+                    let response = object_nameplate(ui, &plate, 0.0);
                     assert!(!response.centre && !response.track && !response.close);
                 });
                 output.textures_delta.clear();
