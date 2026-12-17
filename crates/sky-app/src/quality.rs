@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 /// The render scale the quality setting asks for on graphics of this kind.
 /// Automatic: full resolution on a graphics card, 80% on built-in
-/// graphics, 60% when drawing in software. Measured on a laptop's Intel
-/// graphics, a 1080p frame costs 13 to 17 ms at full resolution.
+/// graphics, 60% when drawing in software. Built-in graphics need the
+/// smaller sky to stay well above 60 frames a second at 1080p.
 pub fn render_scale(quality: Quality, kind: wgpu::DeviceType) -> f32 {
     quality.render_scale().unwrap_or(match kind {
         wgpu::DeviceType::IntegratedGpu => 0.8,

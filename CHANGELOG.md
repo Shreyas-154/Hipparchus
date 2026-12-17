@@ -21,9 +21,8 @@ follow [Semantic Versioning](https://semver.org/).
   over it; Automatic chooses by the kind of graphics. F3, or the setting
   "Frame times", shows frames a second, the graphics and the quality.
   `--bench <frames>` draws without a window and reports the time per frame,
-  and `--quality` sets the quality for a run. Measured at 1080p: an RTX
-  4050 Laptop at 760 to 1,480 frames a second, Intel UHD built-in graphics
-  at 72 to 101 (Medium), software drawing at about 5 (Low).
+  and `--quality` sets the quality for a run. Built-in graphics now draw
+  1080p at well over 60 frames a second at the automatic quality.
 - A test that compiles and validates every shader as the renderer puts
   it together, so a shader mistake fails the tests instead of the app.
 - About, a key next to Settings in the top strip, sharing the right dock
