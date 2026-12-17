@@ -23,7 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </p>
 
 <p align="center">
-  <img src="docs/images/hero.png" alt="A winter evening from Greenwich: Orion, Taurus and Gemini under a moonlit sky, with Jupiter, Saturn, the Pleiades and the Orion Nebula" width="100%">
+  <img src="docs/images/hero.png" alt="A winter evening from Greenwich: Orion, Taurus and Gemini under a moonlit sky, with Jupiter, Saturn, the Pleiades and the Orion Nebula; the night timeline and the time bar at the foot" width="100%">
 </p>
 
 > *Around 129 BC, Hipparchus mapped the sky by eye. Today, the map holds 300 million.*
@@ -61,7 +61,7 @@ every star.
 <table>
   <tr>
     <td width="50%"><img src="docs/images/southern-sky.png" alt="The southern sky from Paranal Observatory: the Milky Way from Sagittarius to Carina, the Magellanic Clouds and the constellation boundaries"></td>
-    <td width="50%"><img src="docs/images/orion-nebula.png" alt="The Orion Nebula up close: Hubble's photograph laid on the sky under the catalogue's stars, with its nameplate crediting the photo"></td>
+    <td width="50%"><img src="docs/images/orion-nebula.png" alt="The Orion Nebula up close: Hubble's photograph laid on the sky under the catalogue's stars, with its nameplate crediting the photo and its height through the night on the timeline"></td>
   </tr>
   <tr>
     <td><b>Anywhere on Earth.</b> The southern sky from Paranal Observatory in Chile: the Milky Way from Sagittarius through the Southern Cross to Carina, and both Magellanic Clouds.</td>
@@ -78,7 +78,7 @@ every star.
 </table>
 
 <p align="center">
-  <img src="docs/images/tonight.png" alt="The Tonight panel beside the evening sky: sunset, dark hours and sunrise, the Moon, and the planets with when each is best" width="100%"><br>
+  <img src="docs/images/tonight.png" alt="The Tonight panel beside the evening sky: sunset, dark hours and sunrise, the Moon, and the planets with when each is best; the night timeline and the time bar below" width="100%"><br>
   <sub><b>What's up tonight.</b> Press U: the night ahead from your own place, what is worth seeing, when it is best and what it takes to see it.</sub>
 </p>
 
