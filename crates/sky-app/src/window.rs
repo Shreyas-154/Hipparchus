@@ -726,6 +726,11 @@ impl App {
                 fov: round_to(c.fov.to_degrees(), 1),
             };
         }
+        for command in &output.platform_output.commands {
+            if let egui::OutputCommand::OpenUrl(link) = command {
+                open_link(&link.url);
+            }
+        }
         if let Some(state) = &mut self.egui {
             state.handle_platform_output(&window, std::mem::take(&mut output.platform_output));
         }
@@ -952,6 +957,23 @@ impl ApplicationHandler for App {
         }
         let wake = [Some(self.next_idle_redraw), self.ui_repaint, self.files.due].into_iter().flatten().min();
         event_loop.set_control_flow(ControlFlow::WaitUntil(wake.unwrap_or(self.next_idle_redraw)));
+    }
+}
+
+/// Opens a web address from the interface in the browser. Only https
+/// addresses are opened: the interface has no others.
+fn open_link(url: &str) {
+    if !url.starts_with("https://") || url.contains(char::is_whitespace) {
+        return;
+    }
+    #[cfg(windows)]
+    let opener = "explorer.exe";
+    #[cfg(target_os = "macos")]
+    let opener = "open";
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let opener = "xdg-open";
+    if let Err(e) = std::process::Command::new(opener).arg(url).spawn() {
+        eprintln!("could not open {url}: {e}");
     }
 }
 

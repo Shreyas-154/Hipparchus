@@ -12,6 +12,13 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- About says more of the app: what it shows, how its positions are
+  checked, and what it keeps private (it connects to nothing). A Licence
+  part gives the notice the GNU GPL asks an interactive program to show,
+  the licence in plain words, and its full text on request; a Data and
+  credits part names the main sources with their own licences. Links in
+  the interface (the source, gnu.org) open in the browser; only https
+  addresses are opened.
 - Every galaxy, globular cluster and nebula without a photograph now
   glows as it would in a telescope, instead of being only an outline:
   its catalogue magnitude spread over its ellipse at its size and tilt,

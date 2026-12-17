@@ -115,7 +115,10 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
 ## An instrument you can make your own
 
 - **About** (the key next to Settings): who Hipparchus was, with a
-  19th-century engraving of him at his observatory, and what this app is.
+  19th-century engraving of him at his observatory; what this app shows
+  and what it keeps private; its licence, the GNU GPL version 3 or later,
+  with the full text to read; and the main sources of its data with
+  their own licences.
 
 - **Red night mode** (press `R`, or the Red key at the top): the whole
   screen, sky, panels and photographs alike, in dim red by its brightness,
