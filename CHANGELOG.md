@@ -12,6 +12,10 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- A photograph of the California Nebula (NGC 1499), by Adam Block at
+  Kitt Peak (KPNO/NOIRLab/NSF/AURA, CC BY 4.0): thirty-one photographs
+  now. Without one it was only an outline, being fainter than the night
+  sky to the eye.
 - Visit, a key on the object nameplate beside Track (and the V key):
   the view glides close to the selected object and tracks it there, as
   so near the sky turns it away in seconds. A disc (Saturn with its

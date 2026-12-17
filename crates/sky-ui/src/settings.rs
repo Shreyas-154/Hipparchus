@@ -741,7 +741,7 @@ pub static SPECS: &[Spec] = &[
          as they do outdoors. Key W.",
         Kind::Toggle, bool display.milky_way),
     spec!(Objects."deep_sky_photos", "Photos of nebulae and galaxies",
-        "Photographs of thirty of the finest galaxies, clusters and nebulae, from ESO, NOIRLab \
+        "Photographs of thirty-one of the finest galaxies, clusters and nebulae, from ESO, NOIRLab \
          and ESA/Hubble, at their true place, size and brightness. Each fades in as you zoom \
          toward it; the sky's own light hides it as it would outdoors. Key P.",
         Kind::Toggle, bool display.deep_sky_photos),

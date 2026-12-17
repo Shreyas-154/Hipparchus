@@ -88,7 +88,7 @@ every star.
   the Sun, Moon and planets from NASA JPL's DE440; any date from 4713 BC to
   AD 9999.
 - **118,000 stars, 88 constellations, 12,000 galaxies, clusters and
-  nebulae**, with photographs of thirty of the finest laid on the sky.
+  nebulae**, with photographs of thirty-one of the finest laid on the sky.
 - **A telescope's view** of the Moon, Mars, Jupiter and Saturn, with
   Saturn's rings and the moons of the giant planets.
 - **A sky made of light.** Daylight, twilight, moonlight, the Milky Way and
@@ -244,7 +244,7 @@ its licence, including each photograph and every published method used.
   figures are drawn for Hipparchus.
 - **Galaxies, clusters and nebulae**: OpenNGC, by Mattia Verga and
   contributors (CC BY-SA 4.0).
-- **Photographs**: thirty images from ESO, NSF NOIRLab and ESA/Hubble
+- **Photographs**: thirty-one images from ESO, NSF NOIRLab and ESA/Hubble
   (CC BY 4.0), placed on the sky with ESA's Gaia DR3.
 - **The Sun, Moon, planets and moons**: NASA JPL's DE440 and satellite
   ephemerides; rotation models of the IAU (Archinal and others 2018).
