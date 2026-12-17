@@ -130,7 +130,7 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
 <table>
   <tr>
     <td width="50%"><img src="docs/images/search.png" alt="The search list for 'orion': the constellation, the Orion Nebula and Orion's brightest stars, each with its height above the horizon"></td>
-    <td width="50%"><img src="docs/images/nameplate.png" alt="The Orion Nebula selected, with its nameplate at the bottom right"></td>
+    <td width="50%"><img src="docs/images/nameplate.png" alt="The Orion Nebula selected, with its nameplate at the bottom right and its height through the night on the timeline"></td>
   </tr>
   <tr>
     <td><b>Find anything.</b> Type part of a name and choose: constellations, stars by name or designation, galaxies, clusters and nebulae by number or name, the Moon and planets, each with where it is now.</td>
@@ -154,7 +154,7 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   </tr>
   <tr>
     <td><img src="docs/images/light-pollution.png" alt="The same moment from a dark site and from a city"></td>
-    <td><img src="docs/images/red-night.png" alt="The whole window in dim red: the sky around Orion, the Tonight panel, the night timeline and the Orion Nebula's nameplate"></td>
+    <td><img src="docs/images/red-night.png" alt="The whole window in dim red: the sky around Orion, the Tonight panel, the night timeline, the time bar and the Orion Nebula's nameplate"></td>
   </tr>
   <tr>
     <td><b>Your own sky.</b> Tell Hipparchus how dark your sky is, and it adds that light pollution: the faint stars fade and the bright ones remain, as they do outside.</td>
