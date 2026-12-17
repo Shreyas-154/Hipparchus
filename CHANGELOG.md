@@ -399,6 +399,12 @@ follow [Semantic Versioning](https://semver.org/).
   writes the licence and credit into the star file's manifest entry.
 
 ### Changed
+- On Windows the release program is a windowed one: starting it from
+  the Start menu or a shortcut no longer opens a console window behind
+  it. Started from a terminal it attaches to that terminal, so `--help`,
+  screenshots, `--bench` and errors still print there (the program's
+  only unsafe code, one call to Windows' AttachConsole). Debug builds
+  keep their console.
 - The speeds are now 1, 2, 4 and 8 of each pace (seconds, minutes, hours,
   days, years) each second, for the time bar and the `[` `]` keys, in
   place of steps from real time straight to a minute a second; the

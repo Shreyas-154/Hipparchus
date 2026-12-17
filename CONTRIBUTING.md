@@ -37,6 +37,13 @@ hipparchus --look M31 --ui --open sky --screenshot settings.png
 hipparchus --help
 ```
 
+On Windows a release build is a windowed program, so no console window
+opens behind it. Started from a terminal it prints there all the same,
+but Command Prompt does not wait for a windowed program: its prompt
+comes back first. `start /wait hipparchus --help` waits; PowerShell and
+Git Bash wait when the output is piped (`hipparchus --help | more`). A
+debug build keeps its own console.
+
 To measure a change's cost, draw frames without a window, on each kind of
 graphics the computer has:
 

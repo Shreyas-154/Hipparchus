@@ -3,8 +3,14 @@
 
 //! Hipparchus: a planetarium and sky-planning app.
 
+// A windowed program on Windows, so no console window opens behind it; a
+// release build only, as a debug build's console shows its messages.
+// console.rs attaches to a terminal it is started from.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod aim;
 mod bench;
+mod console;
 mod headless;
 mod interface;
 mod location;
@@ -345,6 +351,7 @@ fn run() -> Result<()> {
 }
 
 fn main() -> ExitCode {
+    console::attach_to_parent();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
