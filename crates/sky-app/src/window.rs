@@ -16,6 +16,7 @@ use sky_catalog::Found;
 use sky_render::{GpuChoice, NightFilter, Renderer, Rescale, open_device, pick, scaled_size};
 use sky_ui::egui;
 use sky_ui::settings::{Settings, StartView, carry_changes, round_to};
+use sky_ui::setup::Graphics;
 use sky_ui::store;
 use sky_ui::timebar::TimeAction;
 use std::collections::HashSet;
@@ -420,6 +421,10 @@ impl App {
 
     fn key(&mut self, ev: &KeyEvent) {
         let PhysicalKey::Code(code) = ev.physical_key else { return };
+        // The first-run setup has the keyboard; the sky's keys wait.
+        if self.interface.setup.open && code != KeyCode::F11 {
+            return;
+        }
         let held_kind = matches!(
             code,
             KeyCode::ArrowLeft
@@ -606,7 +611,6 @@ impl App {
         let home = &mut self.view.settings.profile.home;
         crate::places::move_to(home, &place, self.interface.system_zone());
         let name = home.name.clone();
-        self.interface.offer_location = false;
         self.notify(format!("Showing the sky from {name}"));
     }
 
@@ -618,7 +622,6 @@ impl App {
         if let Ok(fix) = &answer {
             let nearby = crate::places::nearby_name(&self.sky.places, fix.latitude, fix.longitude);
             location::apply(&mut self.view.settings.profile.home, fix, nearby);
-            self.interface.offer_location = false;
         }
         self.notify(location::notice(&answer, &formats));
     }
@@ -676,6 +679,7 @@ impl App {
             timeline: timeline.as_ref(),
             time: time.as_ref(),
             frame_times: readout.as_deref(),
+            graphics: self.gpu.as_ref().map_or(Graphics::Unknown, |g| crate::quality::graphics_of(g.kind)),
         };
         let (mut output, actions) =
             self.interface.run(input, &mut self.view.settings, &shown, &mut find, &mut find_place);
@@ -719,9 +723,8 @@ impl App {
         if actions.open_location_settings {
             location::open_settings();
         }
-        if actions.dismiss_offer {
-            self.interface.offer_location = false;
-            // Writing the profile now means the offer is not made again.
+        if actions.setup_done {
+            // Writing the profile now means the setup is not shown again.
             self.files.due = Some(Instant::now());
         }
         self.take_location();

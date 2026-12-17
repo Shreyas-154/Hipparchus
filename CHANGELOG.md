@@ -12,6 +12,18 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- A first-run setup (DESIGN.md section 4.2c), in place of the offer to
+  find the location: a card over the dimmed sky, in four steps, asking
+  the user's name, where they watch from (Find my location, or a town or
+  city by name), their experience, and the star pack they would like,
+  with the one that suits their experience and graphics recommended
+  (Base for beginners or software drawing, Extended for observers or
+  built-in graphics, Deep for experts with a graphics card). The new
+  setting "Star pack" keeps the choice, to be offered once the packs can
+  be downloaded. Skip at any step; finishing or skipping writes the
+  profile so it is not shown again. `--open setup` (or `setup:1` to
+  `setup:4`) opens it. The place search and the location key are now
+  shared by the settings panel and the setup.
 - The program's icon: the mark simplified to stay clear from 16 to 256
   pixels (a thicker ring with its ticks, the H and the Sun), drawn by
   `tools/pipeline/icon.py`. It is built into `hipparchus.exe` with the

@@ -302,6 +302,27 @@ selects the object and glides the view to it (section 5).
   the time of day in the site's zone, and Go. Clicking a day goes there
   at the same time of day. A press outside it, or Esc, closes it.
 
+### 4.2c First-run setup
+
+- The first time Hipparchus starts (no profile yet, and no place given
+  on the command line), a card 500 wide over the sky dimmed to 60%, its
+  top about 270 above the middle. Four steps, named in a row at its top,
+  the one showing lit with a bar under it, those done in full text,
+  those to come dim: You, Place, Experience, Stars.
+- You: a welcome, and the name (optional; kept on this computer).
+  Place: Find my location, and the town search, as in the settings;
+  under them the place the sky is shown from. Experience: three choices
+  in plain words, each saying what it changes. Stars: the three packs
+  with what each holds and its size, the one that suits the experience
+  and the graphics marked "recommended for you" and chosen until the
+  user picks; a line says the downloads come in a later update.
+- Choices are rows with a square marker, filled when chosen (shape, not
+  only colour). The foot: Skip setup at the left; Back and Next (Start
+  at the last step) at the right. Every answer goes into the settings
+  at once and can be changed there; finishing or skipping writes the
+  profile, so the setup is not shown again. The sky's keys wait while
+  it is open.
+
 ### 4.3 Sky marks
 
 | Mark | Alidade | Plate | Console |

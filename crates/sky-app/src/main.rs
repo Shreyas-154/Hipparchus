@@ -59,8 +59,10 @@ usage: hipparchus [options]
                         refraction, atmosphere; prefix
                         an item with no- to turn it off
   --open <panel>        start with a panel open: tonight, about,
-                        calendar (the time bar's), or settings at a
-                        tab: sky, profile or app (settings means sky)
+                        calendar (the time bar's), setup (the first-run
+                        setup; setup:1 to setup:4 at a step), or
+                        settings at a tab: sky, profile or app
+                        (settings means sky)
   --screenshot <file>   render one frame to a PNG and exit
   --ui                  include the interface in the screenshot
   --gpu <which>         draw with auto, discrete, integrated or software
@@ -115,6 +117,7 @@ struct Args {
     open_tonight: bool,
     open_about: bool,
     open_calendar: bool,
+    open_setup: Option<usize>,
     size: Option<(u32, u32)>,
     data_dir: Option<PathBuf>,
     reset_ui: bool,
@@ -176,7 +179,14 @@ fn parse_args() -> Result<Option<Args>> {
                 "app" => args.open_settings = Some(sky_ui::panel::Tab::App),
                 "about" => args.open_about = true,
                 "calendar" => args.open_calendar = true,
-                other => bail!("--open: unknown panel '{other}' (try tonight, about, calendar, sky, profile or app)"),
+                "setup" => args.open_setup = Some(0),
+                other => match other.strip_prefix("setup:").and_then(|n| n.parse::<usize>().ok()) {
+                    Some(n) if (1..=4).contains(&n) => args.open_setup = Some(n - 1),
+                    _ => bail!(
+                        "--open: unknown panel '{other}' (try tonight, about, calendar, setup, setup:1 to setup:4, \
+                         sky, profile or app)"
+                    ),
+                },
             },
             "--size" => {
                 let v = value()?;
@@ -319,13 +329,18 @@ fn run() -> Result<()> {
     interface.tonight.open = args.open_tonight;
     interface.about.open = args.open_about && !interface.panel.open;
     interface.time.open = args.open_calendar;
-    // On a first run (no profile yet, and no place given), offer to show
-    // the sky from where the computer is.
-    interface.offer_location = loaded.texts[0].is_none()
+    // On a first run (no profile yet, and no place given), the setup.
+    let first_run = loaded.texts[0].is_none()
         && !loaded.needs_save
         && args.lat.is_none()
         && args.lon.is_none()
         && args.place.is_none();
+    if first_run && args.screenshot.is_none() && args.bench.is_none() {
+        interface.setup.start(0);
+    }
+    if let Some(step) = args.open_setup {
+        interface.setup.start(step);
+    }
     let gpu = match &args.gpu {
         Some(name) => GpuChoice::parse(name)
             .ok_or_else(|| anyhow!("--gpu: unknown '{name}' (try auto, discrete, integrated, software or list)"))?,

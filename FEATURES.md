@@ -85,6 +85,11 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   so the sky hides the stars exactly as the real one does.
 - Your light pollution, as a Bortle class or the faintest star you can see,
   dims the sky the way a town does.
+- **A first-run setup**: the first time it starts, a short card over the
+  sky asks your name, where you watch from (found by Windows or by town),
+  how well you know the sky, and how many stars you would like, with
+  the star pack that suits you and your computer recommended. Skip it at
+  any step; every answer can be changed in Settings.
 - **Find my location**: Windows' own location service places you, usually
   within tens of metres, and the sky is shown from there. Only when you ask.
 - **Find a place by name**, with no network: type a town or city in

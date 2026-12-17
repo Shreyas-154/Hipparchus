@@ -20,6 +20,18 @@ pub fn render_scale(quality: Quality, kind: wgpu::DeviceType) -> f32 {
 }
 
 /// "Medium, 80%", or "Automatic: High, 100%".
+/// The kind of graphics, as the first-run setup weighs it for the star
+/// pack it recommends.
+pub fn graphics_of(kind: wgpu::DeviceType) -> sky_ui::setup::Graphics {
+    use sky_ui::setup::Graphics;
+    match kind {
+        wgpu::DeviceType::DiscreteGpu => Graphics::Card,
+        wgpu::DeviceType::IntegratedGpu => Graphics::BuiltIn,
+        wgpu::DeviceType::Cpu => Graphics::Software,
+        wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other => Graphics::Unknown,
+    }
+}
+
 pub fn describe(quality: Quality, kind: wgpu::DeviceType) -> String {
     let scale = render_scale(quality, kind);
     let level = match scale {

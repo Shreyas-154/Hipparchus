@@ -12,6 +12,7 @@ use sky_ui::egui;
 use sky_ui::panel::{LocationStatus, PanelContext, PlaceAnswer, SettingsPanel};
 use sky_ui::search::{SearchBox, SearchRow};
 use sky_ui::settings::Settings;
+use sky_ui::setup::{Graphics, Setup, SetupContext};
 use sky_ui::timebar::{TIME_BAR_HEIGHT, TIME_BAR_INSET, TimeAction, TimeBar, TimeBarView};
 use sky_ui::timeline::{TIMELINE_HEIGHT, TimelineView};
 use sky_ui::tonight::{TonightPanel, TonightView};
@@ -35,8 +36,8 @@ pub struct Actions {
     pub find_location: bool,
     /// Open Windows' location settings.
     pub open_location_settings: bool,
-    /// The first-run offer was turned down.
-    pub dismiss_offer: bool,
+    /// The first-run setup was finished or skipped.
+    pub setup_done: bool,
     /// A search result was chosen: its place in what the search returned.
     pub picked: Option<usize>,
     /// Turn the view to the selected object.
@@ -73,6 +74,8 @@ pub struct Shown<'a> {
     pub time: Option<&'a TimeBarView>,
     /// The frame-time readout's lines, while it is on.
     pub frame_times: Option<&'a [String]>,
+    /// The kind of graphics drawing the sky, for the setup's advice.
+    pub graphics: Graphics,
 }
 
 pub struct Interface {
@@ -89,8 +92,8 @@ pub struct Interface {
     pub save_error: Option<String>,
     /// Where finding the computer's location has got to.
     pub location: LocationStatus,
-    /// Offer, at the top of the sky, to find the location (first run).
-    pub offer_location: bool,
+    /// The first-run setup.
+    pub setup: Setup,
     folder: String,
     system_zone: Option<String>,
     mark: Option<(egui::TextureHandle, f32)>,
@@ -117,7 +120,7 @@ impl Interface {
             problems,
             save_error: None,
             location: if crate::location::SUPPORTED { LocationStatus::Idle } else { LocationStatus::Unsupported },
-            offer_location: false,
+            setup: Setup::default(),
             folder: folder.display().to_string(),
             system_zone: sky_ui::format::Zone::from_setting(sky_ui::settings::SYSTEM_ZONE).name().map(str::to_string),
             mark: None,
@@ -243,19 +246,19 @@ impl Interface {
                 actions.visit = response.visit;
                 actions.deselect = response.close;
             }
-            if self.offer_location {
-                let offer = chrome::location_offer(ui, &self.location);
-                actions.find_location |= offer.find;
-                actions.open_location_settings |= offer.open_settings;
-                actions.dismiss_offer = offer.dismiss;
-                if offer.search_places {
-                    self.panel.search_places();
-                    actions.dismiss_offer = true;
-                }
-            }
             if let Some((text, _)) = &self.notice {
                 let lift = lift + if shown.timeline.is_some() { TIMELINE_HEIGHT + 12.0 } else { 0.0 };
                 chrome::notice(ui, text, lift);
+            }
+            // The first-run setup, over everything.
+            if self.setup.open {
+                let cx = SetupContext { location: &self.location, graphics: shown.graphics };
+                let asked = self.setup.show(ui, settings, &cx, find_place);
+                actions.find_location |= asked.find_location;
+                actions.open_location_settings |= asked.open_location_settings;
+                actions.place = actions.place.or(asked.place);
+                actions.wants_places |= asked.wants_places;
+                actions.setup_done = asked.done;
             }
         });
         (output, actions)
