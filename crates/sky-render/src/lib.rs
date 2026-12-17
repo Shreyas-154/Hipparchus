@@ -12,6 +12,7 @@
 
 mod atmosphere;
 pub mod camera;
+mod glows;
 pub mod labels;
 mod night;
 mod photos;

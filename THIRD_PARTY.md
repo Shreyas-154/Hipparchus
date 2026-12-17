@@ -120,7 +120,7 @@ for the tests. Built data packs carry these credits in their
 | Moons of Jupiter, Saturn, Uranus and Neptune (`moons.bin`) | NASA JPL satellite ephemerides JUP365, SAT441, URA184, NEP098 (Jacobson and others), via NASA NAIF; refitted to within 5 km by the pipeline | US government work, public | in use |
 | Moon sizes and brightness | IAU WGCCRE mean radii (Archinal and others 2018); absolute magnitudes V(1,0) and the Galilean moons' phase laws as JPL Horizons gives them | published facts, compiled into `sky-core` | in use |
 | Great Red Spot longitude and drift | Sky & Telescope's transit model from JUPOS measurements | a published fact, compiled into `sky-ephem` | in use |
-| Photographs of 30 galaxies, clusters and nebulae (`photos/*.png`, `photos.tsv`) | the image archives of ESO, NSF NOIRLab and ESA/Hubble; each one's credit in the table below | CC BY 4.0; changed by the pipeline as listed below | in use |
+| Photographs of 31 galaxies, clusters and nebulae (`photos/*.png`, `photos.tsv`) | the image archives of ESO, NSF NOIRLab and ESA/Hubble; each one's credit in the table below | CC BY 4.0; changed by the pipeline as listed below | in use |
 | Minor Planet Center orbits | IAU Minor Planet Center | free use with credit | planned |
 | JPL Small-Body Database | NASA JPL | public | planned |
 
@@ -198,6 +198,7 @@ archive page, and the app shows the credit in the object's nameplate.
 | NGC 4565, the Needle Galaxy | [noao-02286](https://noirlab.edu/public/images/noao-02286/) (NOIRLab) | NOIRLab/NSF/AURA |
 | NGC 891 | [iotw2023a](https://noirlab.edu/public/images/iotw2023a/) (NOIRLab) | KPNO/NOIRLab/NSF/AURA. Acknowledgments: PI: M.T. Patterson (New Mexico State University). Image processing: Travis Rector (University of Alaska Anchorage), Mahdi Zamani & Davide de Martin |
 | NGC 6302, the Butterfly Nebula | [heic0910h](https://esahubble.org/images/heic0910h/) (ESA/Hubble) | NASA, ESA and the Hubble SM4 ERO Team |
+| NGC 1499, the California Nebula | [noao-n1499block](https://noirlab.edu/public/images/noao-n1499block/) (NOIRLab) | KPNO/NOIRLab/NSF/AURA/Adam Block |
 
 ## Published methods
 

@@ -12,6 +12,23 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Every galaxy, globular cluster and nebula without a photograph now
+  glows as it would in a telescope, instead of being only an outline:
+  its catalogue magnitude spread over its ellipse at its size and tilt,
+  so its mean is its surface brightness, with the falloff of its kind
+  (a galaxy three magnitudes brighter in its middle than at its edge, a
+  globular cluster a tight ball, a nebula an even haze, a planetary
+  nebula a small disc) and a colour for it (old stars warm, hydrogen
+  pink, dust lit by blue stars blue, oxygen green). Its light is added
+  to the sky's before the exposure, as a photo's is, so twilight,
+  moonlight and town lights hide it in proportion; it fades in as the
+  object grows on screen, and a photo, where there is one, takes its
+  place. Open clusters, whose stars show, and dark nebulae have none.
+  The setting "Photos of nebulae and galaxies" (P) covers both.
+- A photograph of the California Nebula (NGC 1499), by Adam Block at
+  Kitt Peak (KPNO/NOIRLab/NSF/AURA, CC BY 4.0): thirty-one photographs
+  now. Without one it was only an outline, being fainter than the night
+  sky to the eye.
 - Visit, a key on the object nameplate beside Track (and the V key):
   the view glides close to the selected object and tracks it there, as
   so near the sky turns it away in seconds. A disc (Saturn with its

@@ -72,11 +72,15 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
 - The Milky Way, from NASA's maps of 1.7 billion stars measured by Gaia: its
   star clouds and dark lanes of dust, as bright as they really are, so
   twilight, moonlight and town lights hide it as they do outdoors.
-- Photographs of thirty of the finest nebulae, galaxies and clusters, from
+- Photographs of thirty-one of the finest nebulae, galaxies and clusters, from
   ESO, NOIRLab and ESA/Hubble, laid on the sky at their true place, size and
   angle, each fitted to Gaia's stars, and as bright as the object itself:
   they fade in as you zoom toward them, and the sky's own light hides them
   as it does at the eyepiece.
+- Every other galaxy, globular cluster and nebula glows as it would in a
+  telescope, drawn from the catalogue's size, shape and brightness: a
+  galaxy bright in its middle, a globular cluster a tight ball, a nebula
+  an even haze, a planetary nebula a small disc.
 - Daylight, twilight and moonlight from a physical model of the atmosphere,
   so the sky hides the stars exactly as the real one does.
 - Your light pollution, as a Bortle class or the faintest star you can see,
@@ -152,7 +156,7 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
     <td><img src="docs/images/twilight.png" alt="Dusk to the south-west, with the first stars appearing"></td>
   </tr>
   <tr>
-    <td><b>Thirty of the finest.</b> The Carina Nebula from Paranal, one of thirty galaxies, clusters and nebulae photographed by ESO, NOIRLab and ESA/Hubble. Each fades in as you zoom toward it. Photo: CTIO/NOIRLab/NSF/AURA/N. Smith (University of Minnesota) (CC BY 4.0).</td>
+    <td><b>Among the finest.</b> The Carina Nebula from Paranal, one of thirty-one galaxies, clusters and nebulae photographed by ESO, NOIRLab and ESA/Hubble. Each fades in as you zoom toward it. Photo: CTIO/NOIRLab/NSF/AURA/N. Smith (University of Minnesota) (CC BY 4.0).</td>
     <td><b>A sky made of light.</b> The colours of day and twilight come from sunlight scattered by air, haze and ozone. Stars appear as the sky darkens behind each one, the brightest first.</td>
   </tr>
   <tr>

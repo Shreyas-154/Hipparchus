@@ -55,6 +55,11 @@ struct DeepSkyInstance {
     /// Semi-major and semi-minor axes (radians), position angle (radians).
     shape: [f32; 3],
     symbol: u32,
+    /// Its glow's luminance, cd/m², for a profile of 1 in its colour; 0
+    /// for none (glows.rs).
+    glow: f32,
+    /// The glow's colour, linear RGB as RGBA8, read as Unorm8x4.
+    tint: u32,
 }
 
 /// Set in `DeepSkyInstance::symbol` for an object with a photo. Mirrors
@@ -72,11 +77,15 @@ impl DeepSkyInstance {
             Symbol::Other => 5,
         };
         let semi = |arcmin: f32| (f64::from(arcmin).to_radians() / 120.0) as f32;
+        let (colour, glow) = crate::glows::glow(d).unwrap_or(([0.0; 3], 0.0));
+        let [r, g, b] = colour.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
         Self {
             dir: d.dir,
             mag: d.visual(),
             shape: [semi(d.major), semi(d.minor), d.pa.unwrap_or(0.0).to_radians()],
             symbol: symbol | if has_photo { HAS_PHOTO } else { 0 },
+            glow: glow as f32,
+            tint: u32::from_le_bytes([r, g, b, 255]),
         }
     }
 }
@@ -196,6 +205,7 @@ pub struct Renderer {
     overlay: wgpu::RenderPipeline,
     stars_pipeline: wgpu::RenderPipeline,
     deepsky_pipeline: wgpu::RenderPipeline,
+    glows_pipeline: wgpu::RenderPipeline,
     deepsky: wgpu::Buffer,
     deepsky_count: u32,
     photos_pipeline: wgpu::RenderPipeline,
@@ -364,7 +374,7 @@ impl Renderer {
             6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4, 10 => Float32x4
         ];
         let deepsky_attrs = wgpu::vertex_attr_array![
-            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Uint32
+            0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Uint32, 4 => Float32, 5 => Unorm8x4
         ];
         let photo_attrs = wgpu::vertex_attr_array![
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
@@ -434,6 +444,21 @@ impl Renderer {
             })],
             wgpu::PrimitiveTopology::TriangleStrip,
             Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        );
+        // Glows of the objects without photos: their light, added to the
+        // sky's as a photo's is.
+        let glows_pipeline = make(
+            "deep-sky glows",
+            &deepsky_sh,
+            "vs_glow",
+            "fs_glow",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<DeepSkyInstance>() as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &deepsky_attrs,
+            })],
+            wgpu::PrimitiveTopology::TriangleStrip,
+            Some(brighter),
         );
         // Group 2 for photos: the photo's texture and sampler.
         let photos = Photos::new(device, queue, imagery.photos, |p| {
@@ -556,6 +581,7 @@ impl Renderer {
             overlay,
             stars_pipeline,
             deepsky_pipeline,
+            glows_pipeline,
             deepsky,
             deepsky_count: deepsky_data.len() as u32,
             photos_pipeline,
@@ -786,7 +812,13 @@ impl Renderer {
         pass.set_pipeline(&self.background);
         pass.draw(0..3, 0..1);
 
-        // Photos lie on the sky, under everything else.
+        // Photos, and the glows of objects without one, lie on the sky,
+        // under everything else.
+        if self.deepsky_count > 0 {
+            pass.set_pipeline(&self.glows_pipeline);
+            pass.set_vertex_buffer(0, self.deepsky.slice(..));
+            pass.draw(0..4, 0..self.deepsky_count);
+        }
         if !photos.is_empty() {
             pass.set_pipeline(&self.photos_pipeline);
             pass.set_vertex_buffer(0, self.photos.instances.slice(..));

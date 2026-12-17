@@ -240,7 +240,13 @@ pub fn milky_way_scale() -> f64 {
 /// over its object is `mean`, so that mean is drawn at the object's
 /// `surface` brightness (magnitudes per square arcsecond).
 pub fn photo_scale(surface: f64, mean: f64) -> f64 {
-    sky_core::sky_quality::luminance_of_surface_brightness(surface) / mean.max(1e-6) * FAINT_LIGHT_SEEN
+    surface_luminance(surface) / mean.max(1e-6)
+}
+
+/// Luminance, cd/m², drawn for a surface of `surface` magnitudes per
+/// square arcsecond: a photo's or a glow's, as faint light is seen.
+pub(crate) fn surface_luminance(surface: f64) -> f64 {
+    sky_core::sky_quality::luminance_of_surface_brightness(surface) * FAINT_LIGHT_SEEN
 }
 
 pub fn build_uniforms(scene: &Scene, size: (u32, u32), pixel_ratio: f64, light: &SkyLight) -> FrameUniforms {

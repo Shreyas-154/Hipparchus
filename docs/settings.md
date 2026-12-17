@@ -72,7 +72,7 @@ defaults and leaves the profile alone.
 | `sun_and_moon` Sun and Moon | `true` | `true` or `false` | Their discs. Off hides them, but the daylight and moonlight they give stay. |
 | `deep_sky` Galaxies, clusters and nebulae | `true` | `true` or `false` | Deep-sky objects from OpenNGC, as chart symbols at their true size and tilt: galaxies as ellipses, open clusters as dashed circles, globular clusters as crossed circles, nebulae as squares. More appear as you zoom in. |
 | `milky_way` Milky Way | `true` | `true` or `false` | The glow of the billions of faint stars of our galaxy, with its dark lanes of dust, from NASA's Deep Star Maps (Gaia DR2). Twilight, moonlight and light pollution hide it as they do outdoors. Key W. |
-| `deep_sky_photos` Photos of nebulae and galaxies | `true` | `true` or `false` | Photographs of thirty of the finest galaxies, clusters and nebulae, from ESO, NOIRLab and ESA/Hubble, at their true place, size and brightness. Each fades in as you zoom toward it; the sky's own light hides it as it would outdoors. Key P. |
+| `deep_sky_photos` Photos of nebulae and galaxies | `true` | `true` or `false` | Photographs of thirty-one of the finest galaxies, clusters and nebulae, from ESO, NOIRLab and ESA/Hubble, at their true place, size and brightness; every other galaxy, globular cluster and nebula glows as a telescope shows it, from the catalogue's size and brightness. Each fades in as you zoom toward it; the sky's own light hides it as it would outdoors. Key P. |
 
 ### [display] Names
 
