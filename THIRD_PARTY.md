@@ -5,8 +5,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Third-party software, data and fonts
 
-Hipparchus is licensed under GPL-3.0-or-later. Everything below is used
-under a licence compatible with that. `cargo deny check licenses` enforces
+Hipparchus is licensed under GPL-3.0-or-later. The software and fonts
+below are used under licences compatible with that. Some star data are
+not: ESA distributes the Hipparcos, Tycho and Gaia catalogues under
+CC BY-NC 3.0 IGO, which allows non-commercial use only (see
+[ESA's star catalogues](#esas-star-catalogues)). They are separate data
+files that the program reads, and they keep ESA's licence; the GPL does
+not cover them. `cargo deny check licenses` enforces
 the list of allowed licences for Rust crates (see `deny.toml`) on every
 change.
 
@@ -88,10 +93,10 @@ for the tests. Built data packs carry these credits in their
 
 | Data | Source | Licence or terms | Status |
 |---|---|---|---|
-| Hipparcos main catalogue | ESA 1997, ESA SP-1200, via CDS VizieR (I/239) | free use with credit | in use |
+| Hipparcos main catalogue | ESA 1997, ESA SP-1200, via CDS VizieR (I/239) | CC BY-NC 3.0 IGO, credit ESA; see [ESA's star catalogues](#esas-star-catalogues) | in use |
 | IAU Catalog of Star Names | IAU Working Group on Star Names | CC BY 4.0 | in use |
-| Tycho-2 | Høg and others 2000, via CDS VizieR (I/259) | free use with credit | planned |
-| Gaia DR3 | ESA/Gaia/DPAC; Gaia Collaboration, Vallenari and others 2023, A&A 674, A1; via CDS VizieR (I/355) | credit required; licence to be confirmed before packs ship | in use by the pipeline only, to check where each photograph lies (the brightest stars over each, kept in `raw/`, never shipped); planned as star packs |
+| Tycho-2 | Høg and others 2000, via CDS VizieR (I/259) | no licence of its own; CDS asks for credit; may fall under ESA's CC BY-NC 3.0 IGO; see [ESA's star catalogues](#esas-star-catalogues) | planned |
+| Gaia DR3 | ESA/Gaia/DPAC; Gaia Collaboration, Vallenari and others 2023, A&A 674, A1; via CDS VizieR (I/355) | CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC; see [ESA's star catalogues](#esas-star-catalogues) | in use by the pipeline only, to check where each photograph lies (the brightest stars over each, kept in `raw/`, never shipped); planned as star packs |
 | IAU constellation boundaries (Delporte 1930) | Roman 1987, via CDS VizieR (VI/42); checked against Davenhall and Leggett 1989 (VI/49) | free use with credit | in use |
 | Bayer and Flamsteed designations | Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index, via CDS VizieR (IV/27A) | free use with credit | in use |
 | OpenNGC (release v20260501) | Mattia Verga and contributors, github.com/mattiaverga/OpenNGC | CC BY-SA 4.0; the derived `deepsky.tsv` is under the same licence and carries the credit | in use |
@@ -105,7 +110,7 @@ for the tests. Built data packs carry these credits in their
 | Copernicus DEM | European Union, ESA | free with attribution | planned |
 | SRTM | NASA | public | planned |
 | VIIRS night lights | Earth Observation Group, Colorado School of Mines | CC BY 4.0 | planned |
-| Milky Way glow (`milkyway.png`, from `milkyway_2020_4k.exr`) | NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020 (Ernie Wright), made from Gaia DR2 (ESA/Gaia/DPAC), Tycho-2 and Hipparcos-2; changed by the pipeline: smoothed by one pixel and scaled to a surface brightness | NASA work, public domain; the Gaia DR2 data it is made from are under ESA's terms (credit ESA/Gaia/DPAC; licence to be confirmed with the Gaia packs) | in use |
+| Milky Way glow (`milkyway.png`, from `milkyway_2020_4k.exr`) | NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020 (Ernie Wright), made from Gaia DR2 (ESA/Gaia/DPAC), Tycho-2 and Hipparcos-2; changed by the pipeline: smoothed by one pixel and scaled to a surface brightness | NASA work, public domain; the Gaia DR2 data it is made from are under CC BY-NC 3.0 IGO (credit ESA/Gaia/DPAC); whether that licence reaches the map is asked of ESA | in use |
 | Moon map (`maps/moon.png`, from `lroc_color_poles_4k.tif`) | NASA's Scientific Visualization Studio, CGI Moon Kit; LRO LROC WAC colour | public domain (NASA); credit NASA's Scientific Visualization Studio | in use |
 | Mars map (`maps/mars.png`) | NASA/JPL/USGS Astrogeology Science Center: Viking MDIM 2.1 colorized global mosaic, sampled by the pipeline | public domain | in use |
 | Jupiter map (`maps/jupiter.png`) | NASA/JPL/Space Science Institute: Cassini, PIA07782 (December 2000) | public domain (NASA) | in use |
@@ -118,6 +123,29 @@ for the tests. Built data packs carry these credits in their
 | Photographs of 30 galaxies, clusters and nebulae (`photos/*.png`, `photos.tsv`) | the image archives of ESO, NSF NOIRLab and ESA/Hubble; each one's credit in the table below | CC BY 4.0; changed by the pipeline as listed below | in use |
 | Minor Planet Center orbits | IAU Minor Planet Center | free use with credit | planned |
 | JPL Small-Body Database | NASA JPL | public | planned |
+
+### ESA's star catalogues
+
+ESA distributes the Hipparcos and Tycho catalogues, and the Gaia data,
+under the Creative Commons Attribution-NonCommercial 3.0 IGO licence
+(https://creativecommons.org/licenses/by-nc/3.0/igo/), as its pages say:
+[Hipparcos and Tycho](https://www.cosmos.esa.int/web/hipparcos/catalogues)
+and [Gaia](https://www.cosmos.esa.int/web/gaia-users/license). Anyone may
+use and share them, with credit, for non-commercial purposes; other use
+needs ESA's permission, from data.licences@esa.int.
+
+- **Hipparcos** (in use): credit ESA. Hipparchus is free and is not sold,
+  so it uses the catalogue within these terms.
+- **Tycho-2** (planned): ESA's page does not name Tycho-2 itself. Its lead
+  author, Erik Høg, told Debian in 2015 that no licence is required
+  ([Debian, 2015](https://lists.debian.org/debian-wnpp/2015/09/msg00982.html)),
+  and Debian and KStars ship it on that basis. CDS asks for credit.
+- **Gaia** (planned as star packs): credit ESA/Gaia/DPAC.
+
+Permission to redistribute processed subsets of all three, as optional
+star packs, has been asked of ESA. No pack built from them is published
+before ESA answers, and each pack will carry ESA's licence and credit in
+its `manifest.json`.
 
 Fetched by the app only when the user asks, and not redistributed:
 

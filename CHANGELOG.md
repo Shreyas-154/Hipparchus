@@ -348,6 +348,12 @@ follow [Semantic Versioning](https://semver.org/).
 - Screenshots freeze the clock, so the camera is aimed and the sky drawn
   for the same instant however long the GPU takes to start.
 - Clicking no longer selects a star hidden below the ground.
+- THIRD_PARTY.md gave the Hipparcos and Tycho-2 catalogues as "free use
+  with credit". ESA distributes the Hipparcos and Tycho catalogues, like
+  the Gaia data, under CC BY-NC 3.0 IGO (non-commercial use, with
+  credit). It now says so, in a new section on ESA's star catalogues; the
+  README's credit for the stars names the licence; and the pipeline
+  writes the licence and credit into the star file's manifest entry.
 
 ### Changed
 - Only the stars a view can show are drawn: those brighter than its

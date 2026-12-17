@@ -235,8 +235,9 @@ Hipparchus stands on the work of many people and institutions. The main
 sources are below; [THIRD_PARTY.md](THIRD_PARTY.md) credits every one, with
 its licence, including each photograph and every published method used.
 
-- **Stars**: ESA's Hipparcos catalogue (ESA SP-1200), via CDS VizieR; star
-  names from the IAU Working Group on Star Names (CC BY 4.0).
+- **Stars**: ESA's Hipparcos catalogue (ESA SP-1200, CC BY-NC 3.0 IGO),
+  via CDS VizieR; star names from the IAU Working Group on Star Names
+  (CC BY 4.0).
 - **Constellations**: the IAU boundaries as digitised by Roman 1987; the
   figures are drawn for Hipparchus.
 - **Galaxies, clusters and nebulae**: OpenNGC, by Mattia Verga and

@@ -378,7 +378,7 @@ def fetch_milky_way() -> None:
         raise SystemExit(f"Milky Way: checksum {got} is not the pinned {milkyway.SOURCE_SHA256}")
     write_atomic(dest, data)
     write_source_note(dest, milkyway.SOURCE_URL, data, credit=milkyway.CREDIT,
-                      licence="NASA SVS (public domain); Gaia DR2 under ESA's terms")
+                      licence="NASA SVS (public domain); Gaia DR2 under CC BY-NC 3.0 IGO (ESA/Gaia/DPAC)")
 
 
 def build_milky_way() -> dict | None:
@@ -609,6 +609,8 @@ def build_stars() -> tuple[list[Star], dict]:
     write_atomic(dest, bytes(out))
     log(f"stars: {len(stars)} written, {skipped} without magnitude or position skipped -> {dest}")
     return stars, {"file": "stars.bin", "count": len(stars),
+                   "licence": "CC BY-NC 3.0 IGO",
+                   "attribution": "ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200",
                    "sha256": hashlib.sha256(out).hexdigest()}
 
 
