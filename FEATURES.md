@@ -77,6 +77,10 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   angle, each fitted to Gaia's stars, and as bright as the object itself:
   they fade in as you zoom toward them, and the sky's own light hides them
   as it does at the eyepiece.
+- Every other galaxy, globular cluster and nebula glows as it would in a
+  telescope, drawn from the catalogue's size, shape and brightness: a
+  galaxy bright in its middle, a globular cluster a tight ball, a nebula
+  an even haze, a planetary nebula a small disc.
 - Daylight, twilight and moonlight from a physical model of the atmosphere,
   so the sky hides the stars exactly as the real one does.
 - Your light pollution, as a Bortle class or the faintest star you can see,

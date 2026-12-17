@@ -742,8 +742,10 @@ pub static SPECS: &[Spec] = &[
         Kind::Toggle, bool display.milky_way),
     spec!(Objects."deep_sky_photos", "Photos of nebulae and galaxies",
         "Photographs of thirty-one of the finest galaxies, clusters and nebulae, from ESO, NOIRLab \
-         and ESA/Hubble, at their true place, size and brightness. Each fades in as you zoom \
-         toward it; the sky's own light hides it as it would outdoors. Key P.",
+         and ESA/Hubble, at their true place, size and brightness; every other galaxy, globular \
+         cluster and nebula glows as a telescope shows it, from the catalogue's size and \
+         brightness. Each fades in as you zoom toward it; the sky's own light hides it as it \
+         would outdoors. Key P.",
         Kind::Toggle, bool display.deep_sky_photos),
     spec!(Names."star_names", "Star names",
         "Names of the brighter named stars; more appear as you zoom in.",
