@@ -256,7 +256,11 @@ crossed square. Colour alone never carries meaning.
 Name (`display` `xl`), designation line (`ui` `sm`), then readouts:
 altitude and azimuth with their scales; right ascension and declination
 (of date, with J2000 on hover); magnitude; distance; rise, transit, set.
-One plain-language note. Keys: Centre, Track, Log.
+One plain-language note. Keys: Centre, Track, Visit, Log. Centre turns
+the view to it, opening the field to show all of it. Visit glides to a
+close-up and tracks it: a disc (Saturn with its rings) across 40% of the
+view's height, a galaxy, nebula or constellation at 1.4 times its size,
+a star in a 1° field, a planet's moon at the closest field.
 
 As built in v0.1: a plate 280 wide, its foot 12 from the corner, a close
 icon by the name. Readouts are one line each, label (`ui` `sm`,

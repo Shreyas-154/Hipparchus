@@ -362,6 +362,17 @@ impl App {
         self.last_title = long_ago();
     }
 
+    /// Goes close to the selected object, and tracks it there.
+    fn visit(&mut self) {
+        let Some(selected) = self.view.selected else { return };
+        let frame = self.view.sky_frame(&self.sky);
+        let bodies = self.view.bodies(&self.sky, &frame);
+        let found = crate::state::found_of(selected);
+        if !self.view.visit(found, &self.sky, &frame, &bodies, Instant::now()) {
+            self.notify("It cannot be placed: there is no ephemeris for this date");
+        }
+    }
+
     /// Starts or stops tracking the selected object.
     fn toggle_tracking(&mut self) {
         let frame = self.view.sky_frame(&self.sky);
@@ -430,6 +441,7 @@ impl App {
             _ if ctrl => return,
             KeyCode::Slash if !ev.repeat => self.interface.search.focus(),
             KeyCode::KeyT if !ev.repeat => self.toggle_tracking(),
+            KeyCode::KeyV if !ev.repeat => self.visit(),
             KeyCode::Space if !ev.repeat => clock.toggle_pause(),
             KeyCode::BracketRight if !ev.repeat => clock.faster(),
             KeyCode::BracketLeft if !ev.repeat => clock.slower(),
@@ -683,6 +695,9 @@ impl App {
         }
         if actions.track {
             self.toggle_tracking();
+        }
+        if actions.visit {
+            self.visit();
         }
         if actions.deselect {
             self.view.selected = None;

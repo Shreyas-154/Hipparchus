@@ -43,6 +43,8 @@ pub struct Actions {
     pub centre: bool,
     /// Start or stop tracking it.
     pub track: bool,
+    /// Go close to it.
+    pub visit: bool,
     /// Let it go.
     pub deselect: bool,
     /// A row of the Tonight panel was chosen: (section, row).
@@ -238,6 +240,7 @@ impl Interface {
                 let response = chrome::object_nameplate(ui, plate, lift);
                 actions.centre = response.centre;
                 actions.track = response.track;
+                actions.visit = response.visit;
                 actions.deselect = response.close;
             }
             if self.offer_location {

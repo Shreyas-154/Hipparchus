@@ -44,8 +44,11 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   says what each one is and whether it is up now. The view glides there.
 - Click or search anything for its nameplate: where it is, how bright, how
   far and how big, and a plain note on whether you can see it with your
-  eyes, binoculars or a telescope from your sky. **Track** keeps it in the
-  middle as the sky turns.
+  eyes, binoculars or a telescope from your sky. **Centre** turns the view
+  to it, opening the view to show all of it. **Track** keeps it in the
+  middle as the sky turns. **Visit** (`V`) goes close: a planet's disc
+  across much of the view, a galaxy or nebula filling it, a star among its
+  neighbours, and keeps it there.
 - **Tonight** (press `U`): sunset, the twilights, the dark hours and
   sunrise for your place, and the Moon's phase, rise and set. Then the Moon
   and planets, the best galaxies, clusters and nebulae, and the
