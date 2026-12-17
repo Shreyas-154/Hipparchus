@@ -165,7 +165,7 @@ One layout for every theme. Sizes are logical px at 100% scale.
 +--------------------------------------------------------------------------+
 | [mark] Sky  Tonight  Solar system  Satellites   [ search /  ]   net  red  * |  top strip, 36
 +--------------------------------------------------------------------------+
-| +-------------------+                              [ pause ][1x][min][h] |
+| +-------------------+                                                 |  |
 | | site nameplate    |                                                 |  |
 | +-------------------+                                                 |a |
 |                                                                       |l |
@@ -174,6 +174,10 @@ One layout for every theme. Sizes are logical px at 100% scale.
 | +-------------------------------------------+   +--------------------+|  |
 | | night timeline: sunset to sunrise         |   | object nameplate   ||  |
 | +-------------------------------------------+   +--------------------+|  |
+|          +--------------------------------------------------+         |  |
+|          | |< < || > >|  1x 2x 4x 8x  sec min hour day year |         |  |  time bar, 40
+|          |                     17 Dec 2026  22:00:15  Now   |         |  |
+|          +--------------------------------------------------+         |  |
 +--------------------------------------------------------------------------+
 |  azimuth circle with fixed index                                         |  44
 +--------------------------------------------------------------------------+
@@ -190,10 +194,10 @@ One layout for every theme. Sizes are logical px at 100% scale.
   the azimuth circle (bottom, 44) and altitude scale (right, 34). Plate's
   default is the graduated frame on all four edges. Console's default
   is the centre reticle only.
-- **Night timeline**: bottom left, above the edge scale. Minimum 480
-  wide.
-- **Object nameplate**: bottom right, 280 wide. Appears when something
-  is selected.
+- **Night timeline**: bottom left, standing on the time bar (on the edge
+  scale when the bar is hidden). Minimum 480 wide.
+- **Object nameplate**: bottom right, standing on the time bar, 280
+  wide. Appears when something is selected.
 - **Side docks**: left and right, collapsed by default, 320 wide
   (resizable 260 to 480). Panels dock there: search results, Tonight
   list, observing log, equipment, data packs, settings.

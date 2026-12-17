@@ -181,7 +181,7 @@ a change in [CONTRIBUTING.md](CONTRIBUTING.md).
 ```mermaid
 flowchart TB
   app["sky-app: window, input, command line"]
-  ui["sky-ui: panels, settings, search, Tonight, timeline"]
+  ui["sky-ui: panels, settings, search, Tonight, timeline, time bar"]
   render["sky-render: the GPU sky, stars, planets, photos, labels, red night mode"]
   plan["sky-plan: the night ahead, rise and set, what to see"]
   ephem["sky-ephem: Sun, Moon, planets and moons from JPL"]
