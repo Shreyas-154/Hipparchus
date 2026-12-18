@@ -92,8 +92,9 @@ licences, in the app's About panel.
 - Category: Education.
 - Price: free, with no purchases and no adverts (the star data are licensed
   for non-commercial use).
-- Privacy policy: the address of PRIVACY.md.
-- Website and support: the project's GitHub page.
+- Privacy policy: https://hipparchus.app/privacy (PRIVACY.md, as the website
+  shows it).
+- Website: https://hipparchus.app. Support: the project's GitHub page.
 - Screenshots: at least 1366 × 768. Those in `docs/images/` qualify (hero,
   southern-sky, orion-nebula, jupiter, saturn, tonight, red-night); more can
   be rendered with `hipparchus --screenshot <file> --ui --size 1920x1080`.
