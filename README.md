@@ -239,7 +239,7 @@ later will be started by you and name the server it contacts.
 ## Credits
 
 Hipparchus stands on the work of many people and institutions. The main
-sources are below; [THIRD_PARTY.md](THIRD_PARTY.md) credits every one, with
+sources are below; [CREDITS.md](CREDITS.md) names every one, with
 its licence, including each photograph and every published method used.
 
 - **Stars**: ESA's Hipparcos catalogue (ESA SP-1200, CC BY-NC 3.0 IGO),

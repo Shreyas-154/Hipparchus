@@ -432,6 +432,12 @@ follow [Semantic Versioning](https://semver.org/).
   writes the licence and credit into the star file's manifest entry.
 
 ### Changed
+- THIRD_PARTY.md is now CREDITS.md, "Credits and licences": the same
+  list, under a name that says what it is, the people and institutions
+  whose work Hipparchus is built on. It records that the Pan-STARRS1
+  images are CC BY 4.0, as the Pan-STARRS team confirmed through STScI,
+  for the photo pack. The release zip and installer carry it under the
+  new name.
 - On Windows the release program is a windowed one: starting it from
   the Start menu or a shortcut no longer opens a console window behind
   it. Started from a terminal it attaches to that terminal, so `--help`,

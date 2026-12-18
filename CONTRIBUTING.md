@@ -73,7 +73,7 @@ hipparchus --gpu software --bench 10 --quality low
   or sky-culture data from Stellarium or any other project. Studying how
   others solved a problem is fine; copying is not. Every new dataset
   needs a licence compatible with GPL-3.0 and an entry in
-  [THIRD_PARTY.md](THIRD_PARTY.md).
+  [CREDITS.md](CREDITS.md).
 - **Copy**: short, plain and specific, as in DESIGN.md section 9.
 - **Settings**: a new setting is one declaration in
   `crates/sky-ui/src/settings.rs` (key, label, help, kind, range). The

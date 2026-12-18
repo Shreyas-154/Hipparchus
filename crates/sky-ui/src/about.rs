@@ -92,7 +92,7 @@ const DATA: [(&str, &str); 8] = [
     ("Milky Way", "NASA/Goddard, Deep Star Maps 2020, from ESA's Gaia data"),
     ("Fonts", "Marcellus SC, Archivo and Noto Sans (SIL Open Font License 1.1)"),
 ];
-const EVERY_SOURCE: &str = "THIRD_PARTY.md, beside the program, names every source and its \
+const EVERY_SOURCE: &str = "CREDITS.md, beside the program, names every source and its \
      licence; LICENSE holds the licence's full text.";
 
 /// Where the source is.
