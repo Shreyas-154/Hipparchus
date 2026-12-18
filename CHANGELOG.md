@@ -19,6 +19,9 @@ follow [Semantic Versioning](https://semver.org/).
   moons' shadows are left off; the nameplate says so, and its **Real
   view** key (in place of Centre) shows it again as the sky does. The turn
   ends when following does. `--turn x,y` turns it in a screenshot.
+  **Spin** (`S`, or the nameplate's key) turns it about its own axis, the
+  way it truly turns, once in twenty seconds, wherever a drag has tipped
+  it.
 - Mercury's surface, from MESSENGER's low-incidence global basemap (166 m a pixel;
   NASA/JHUAPL/Carnegie Institution of Washington and the USGS, public
   domain), tinted with Mercury's colour and read in part (about 190 MB of

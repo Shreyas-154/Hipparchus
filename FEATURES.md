@@ -55,7 +55,8 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   middle as the sky turns. **Visit** (`V`) goes close: a planet's disc
   across much of the view, a galaxy or nebula filling it, a star among its
   neighbours, and keeps it there. A visited planet, or the Moon, turns under
-  a drag, lit from the front, to see its far side and poles; **Real view**
+  a drag, lit from the front, to see its far side and poles, and **Spin**
+  (`S`) turns it about its own axis, once in twenty seconds; **Real view**
   shows it again as the sky does. A stray click while following something
   keeps it followed.
 - **Tonight** (press `U`): sunset, the twilights, the dark hours and

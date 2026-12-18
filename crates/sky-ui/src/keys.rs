@@ -29,6 +29,7 @@ pub const GROUPS: [(&str, &[(&str, &str)]); 5] = [
             ("/ | Ctrl+F", "Search"),
             ("T", "Track the selected object"),
             ("V", "Visit: go close to it"),
+            ("S", "Spin a visited planet"),
             ("Esc", "Close a panel, or let go"),
         ],
     ),

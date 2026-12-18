@@ -336,7 +336,9 @@ fn run() -> Result<()> {
         }
     }
     if let (Some((x, y)), Some(sky_render::Selection::Body(body))) = (args.turn, view.selected) {
-        // As a drag of that many radians across the disc.
+        // As a drag of that many radians across the disc, of a planet
+        // followed, as one is when it is turned by hand.
+        view.tracking = true;
         let r = 1.0;
         let height = 2.0 / view.camera.proj_scale();
         view.turn_by(body, r, x.to_radians(), y.to_radians(), height);

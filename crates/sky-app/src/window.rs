@@ -467,6 +467,11 @@ impl App {
             KeyCode::Slash if !ev.repeat => self.interface.search.focus(),
             KeyCode::KeyT if !ev.repeat => self.toggle_tracking(),
             KeyCode::KeyV if !ev.repeat => self.visit(),
+            KeyCode::KeyS if !ev.repeat => {
+                let frame = self.view.sky_frame(&self.sky);
+                let bodies = self.view.bodies(&self.sky, &frame);
+                self.view.toggle_spin(&bodies, Instant::now());
+            }
             KeyCode::Space if !ev.repeat => clock.toggle_pause(),
             KeyCode::BracketRight if !ev.repeat => clock.faster(),
             KeyCode::BracketLeft if !ev.repeat => clock.slower(),
@@ -748,6 +753,10 @@ impl App {
         }
         if actions.real_view {
             self.view.turn = None;
+            self.view.spin = None;
+        }
+        if actions.spin {
+            self.view.toggle_spin(&bodies, now);
         }
         if actions.deselect {
             self.view.selected = None;
@@ -1012,7 +1021,8 @@ impl ApplicationHandler for App {
             self.ui_repaint =
                 Some(self.ui_repaint.map_or(Instant::now() + UPDATES_POLL, |t| t.min(Instant::now() + UPDATES_POLL)));
         }
-        let animating = self.view.clock.is_fast() || !self.held.is_empty() || self.view.glide.is_some();
+        let animating =
+            self.view.clock.is_fast() || !self.held.is_empty() || self.view.glide.is_some() || self.view.spin.is_some();
         if animating {
             event_loop.set_control_flow(ControlFlow::Poll);
             self.request_redraw();
