@@ -13,9 +13,13 @@ use sky_core::frames::enu_from_altaz;
 use sky_core::{Mat3, SkyFrame, Vec3};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-/// The narrowest field: ten arcseconds, so that even a small Mars (it can
-/// be under 4″ across) fills much of the screen, and Jupiter overflows it.
+/// The narrowest field for the sky: ten arcseconds, so that even a small
+/// Mars (it can be under 4″ across) fills much of the screen, and Jupiter
+/// overflows it. Closer than this only for a smaller planet, to its disc.
 pub const MIN_FOV_DEG: f64 = 10.0 / 3600.0;
+/// The narrowest field there is: a twentieth of an arcsecond, with room
+/// for Pluto's disc, a tenth of an arcsecond across, to fill the view.
+pub const CLOSEST_FOV_DEG: f64 = 0.05 / 3600.0;
 pub const MAX_FOV_DEG: f64 = 200.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -38,7 +42,7 @@ impl Camera {
     pub fn set(&mut self, azimuth: f64, altitude: f64, fov: f64) {
         self.azimuth = azimuth.rem_euclid(TAU);
         self.altitude = altitude.clamp(-FRAC_PI_2, FRAC_PI_2);
-        self.fov = fov.clamp(MIN_FOV_DEG.to_radians(), MAX_FOV_DEG.to_radians());
+        self.fov = fov.clamp(CLOSEST_FOV_DEG.to_radians(), MAX_FOV_DEG.to_radians());
     }
 
     /// Rotation from ENU to view space.

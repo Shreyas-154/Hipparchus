@@ -34,7 +34,7 @@ pub struct SurfaceMap {
 pub type SurfaceMaps = HashMap<Body, SurfaceMap>;
 
 /// The bodies that can have a map, with the file each one's is in.
-pub const MAPPED: [(Body, &str); 8] = [
+pub const MAPPED: [(Body, &str); 9] = [
     (Body::Moon, "moon.png"),
     (Body::Mercury, "mercury.png"),
     (Body::Venus, "venus.png"),
@@ -43,6 +43,7 @@ pub const MAPPED: [(Body, &str); 8] = [
     (Body::Saturn, "saturn.png"),
     (Body::Uranus, "uranus.png"),
     (Body::Neptune, "neptune.png"),
+    (Body::Pluto, "pluto.png"),
 ];
 
 /// Every map in `dir/maps`, and a warning for each one that could not be

@@ -358,20 +358,28 @@ def fetch_maps() -> None:
             log(f"maps: {src.name}: not pinned yet; sha256 {got}")
         write_atomic(dest, data)
         write_source_note(dest, src.url, data, credit=src.credit, licence=src.licence)
-    mars = folder / "mars.png"
-    if mars.exists():
-        log("maps: mars: already sampled")
-        return
-    log(f"maps: mars: reading {maps.MARS_WIDTH // 2} bands of {maps.MARS_URL} (about 0.6 GB of 12.7)")
-    data = maps.png_bytes(maps.mars_sampled(USER_AGENT, log))
-    got = hashlib.sha256(data).hexdigest()
-    if maps.MARS_SHA256 and got != maps.MARS_SHA256:
-        raise SystemExit(f"maps: mars: the sampled map's checksum {got} is not the pinned {maps.MARS_SHA256}")
-    if not maps.MARS_SHA256:
-        log(f"maps: mars: not pinned yet; sha256 {got}")
-    write_atomic(mars, data)
-    write_source_note(mars, maps.MARS_URL, data, credit=maps.MARS_CREDIT, licence="public domain (NASA/USGS)",
-                      sampled=f"{maps.MARS_ROWS_PER_BAND} rows per band, averaged in linear light")
+    # Mars and Pluto are read in part from mosaics too large to download.
+    sampled = [
+        ("mars", maps.MARS_URL, "about 0.6 GB of 12.7", lambda: maps.mars_sampled(USER_AGENT, log),
+         maps.MARS_SHA256, maps.MARS_CREDIT, maps.MARS_ROWS_PER_BAND),
+        ("pluto", maps.PLUTO_URL, "about 50 MB of 310", lambda: maps.pluto_sampled(USER_AGENT, log),
+         maps.PLUTO_SHA256, maps.PLUTO_CREDIT, maps.PLUTO_ROWS_PER_BAND),
+    ]
+    for name, url, share, read, pinned, credit, rows in sampled:
+        dest = folder / f"{name}.png"
+        if dest.exists():
+            log(f"maps: {name}: already sampled")
+            continue
+        log(f"maps: {name}: reading {url} in part ({share})")
+        data = maps.png_bytes(read())
+        got = hashlib.sha256(data).hexdigest()
+        if pinned and got != pinned:
+            raise SystemExit(f"maps: {name}: the sampled map's checksum {got} is not the pinned {pinned}")
+        if not pinned:
+            log(f"maps: {name}: not pinned yet; sha256 {got}")
+        write_atomic(dest, data)
+        write_source_note(dest, url, data, credit=credit, licence="public domain (NASA/USGS)",
+                          sampled=f"{rows} rows per band, averaged in linear light")
 
 
 def fetch_milky_way() -> None:
@@ -890,10 +898,13 @@ def build_maps() -> dict | None:
         return None
     folder = RAW_DIR / "maps"
     out = {}
-    for src in maps.WHOLE + [None]:
-        if src is None:
+    for src in maps.WHOLE + ["mars", "pluto"]:
+        if src == "mars":
             name, path, credit, licence, width = ("mars", folder / "mars.png", maps.MARS_CREDIT,
                                                   "public domain (NASA/USGS)", maps.MARS_WIDTH)
+        elif src == "pluto":
+            name, path, credit, licence, width = ("pluto", folder / "pluto.png", maps.PLUTO_CREDIT,
+                                                  "public domain (NASA/USGS)", maps.PLUTO_WIDTH)
         else:
             name, credit, licence, width = src.name, src.credit, src.licence, src.width
             path = folder / Path(urllib.parse.urlsplit(src.url).path).name
@@ -905,6 +916,13 @@ def build_maps() -> dict | None:
         if name == "jupiter":
             rgb, west = maps.jupiter_centred(rgb)
             extra["great_red_spot_west_in_source"] = round(west, 2)
+        if name == "pluto":
+            east = maps.sputnik_east(rgb)
+            lo, hi = maps.SPUTNIK_EXPECTED_EAST
+            if not lo <= east <= hi:
+                raise SystemExit(f"Pluto map: Sputnik Planitia was found at {east:.1f}° E, not near 175° E; "
+                                 "has the source changed?")
+            extra["sputnik_planitia_east"] = round(east, 2)
         if rgb.shape[1] != width or rgb.shape[0] * 2 != rgb.shape[1]:
             rgb = maps.resize_linear(rgb, width)
         data = maps.png_bytes(rgb)
@@ -1022,7 +1040,7 @@ def main(argv=None) -> None:
         generate_nutation(args)
     if args.cmd == "maps":
         fetch_maps()
-        build_maps()
+        update_manifest("maps", build_maps())
     if args.cmd == "milkyway":
         fetch_milky_way()
         build_milky_way()

@@ -196,13 +196,32 @@ fn extent(found: Found, sky: &Sky, bodies: &[BodyView]) -> Option<f64> {
 
 /// A disc fills this share of a close-up's height.
 const CLOSE_UP_DISC: f64 = 0.4;
+/// Zoomed all the way in to a planet smaller than the sky's narrowest
+/// field, its disc fills this share of the view's height.
+const CLOSEST_DISC: f64 = 0.8;
+
+/// The narrowest field zooming in reaches: the sky's ten arcseconds, or,
+/// with a smaller planet selected, as close as its disc filling most of the
+/// view: Pluto's, a tenth of an arcsecond across, then shows its New
+/// Horizons map.
+fn zoom_floor(selected: Option<Selection>, bodies: &[BodyView]) -> f64 {
+    use sky_render::camera::{CLOSEST_FOV_DEG, MIN_FOV_DEG};
+    let sky = MIN_FOV_DEG.to_radians();
+    match selected {
+        Some(Selection::Body(body)) => bodies
+            .iter()
+            .find(|v| v.body() == body)
+            .map_or(sky, |v| (2.0 * v.angular_radius / CLOSEST_DISC).clamp(CLOSEST_FOV_DEG.to_radians(), sky)),
+        _ => sky,
+    }
+}
 /// A star's close-up: itself among its near neighbours.
 const CLOSE_UP_STAR_DEG: f64 = 1.0;
 
 /// The field of view, radians, that shows `found` close up: a disc (with
 /// Saturn's rings) across 40% of the view, a galaxy, cluster, nebula or
 /// constellation filling it, a star among its neighbours, and a planet's
-/// moon at the closest the view goes.
+/// moon at the sky's narrowest field.
 fn close_up(found: Found, sky: &Sky, bodies: &[BodyView]) -> f64 {
     let star = CLOSE_UP_STAR_DEG.to_radians();
     let fov = match found {
@@ -213,7 +232,13 @@ fn close_up(found: Found, sky: &Sky, bodies: &[BodyView]) -> f64 {
             extent(found, sky, bodies).filter(|&e| e > 0.0).map_or(star, |e| 1.4 * e)
         }
     };
-    fov.clamp(sky_render::camera::MIN_FOV_DEG.to_radians(), 120f64.to_radians())
+    // A planet smaller than the sky's narrowest field is framed as the
+    // others are: Pluto across 40% of the view.
+    let closest = match found {
+        Found::Body(_) => sky_render::camera::CLOSEST_FOV_DEG,
+        _ => sky_render::camera::MIN_FOV_DEG,
+    };
+    fov.clamp(closest.to_radians(), 120f64.to_radians())
 }
 
 /// Julian dates outside this range are refused: the calendar code needs
@@ -359,6 +384,9 @@ pub struct ViewState {
     pub glide: Option<Glide>,
     /// The view keeps the selected object in the middle as the sky turns.
     pub tracking: bool,
+    /// The narrowest field zooming in reaches now, radians: see
+    /// `zoom_floor`.
+    pub zoom_floor: f64,
 }
 
 impl ViewState {
@@ -372,6 +400,7 @@ impl ViewState {
             zone,
             glide: None,
             tracking: false,
+            zoom_floor: sky_render::camera::MIN_FOV_DEG.to_radians(),
         };
         view.camera = view.start_camera();
         view
@@ -420,6 +449,7 @@ impl ViewState {
         if self.tracking && self.selected.is_none() {
             self.tracking = false;
         }
+        self.zoom_floor = zoom_floor(self.selected, bodies);
         if let Some(glide) = self.glide {
             match seen(glide.target, sky, frame, bodies) {
                 Some(to) => {
@@ -447,8 +477,12 @@ impl ViewState {
         self.tracking = false;
     }
 
-    /// Zooms by `factor`, during a glide too.
+    /// Zooms by `factor`, during a glide too. Zooming in stops at the
+    /// floor; a field already narrower (the selection has changed since)
+    /// stays until zooming out.
     pub fn zoom(&mut self, factor: f64) {
+        let floor = self.zoom_floor.min(self.camera.fov);
+        let factor = factor.max(floor / self.camera.fov);
         self.camera.zoom(factor);
         if let Some(glide) = &mut self.glide {
             glide.zoom(factor);
@@ -1700,6 +1734,45 @@ mod tests {
         let frame = view.sky_frame(&sky);
         assert!(!view.visit(Found::Body(Body::Mars), &sky, &frame, &[], now));
         assert!(!view.tracking);
+    }
+
+    /// Zooming in stops at ten arcseconds, or nearer for a small planet
+    /// selected: Pluto's disc then fills most of the view.
+    #[test]
+    fn zooming_in_goes_as_far_as_a_small_planet_needs() {
+        let (mut sky, _) = small_sky();
+        sky.ephemeris = Some(Spk::parse(include_bytes!("../../../tests/golden/de440_excerpt.bsp")).unwrap());
+        let mut view = ViewState::new(Settings::default());
+        view.clock = Clock::starting_at(2_461_383.875);
+        view.clock.toggle_pause();
+        let frame = view.sky_frame(&sky);
+        let bodies = view.bodies(&sky, &frame);
+        let sky_floor = sky_render::camera::MIN_FOV_DEG.to_radians();
+        view.steer(&sky, &frame, &bodies, Instant::now());
+        view.zoom(1e-6);
+        assert!((view.camera.fov - sky_floor).abs() < 1e-15);
+        // Jupiter is larger than the floor already: it changes nothing.
+        view.selected = Some(Selection::Body(Body::Jupiter));
+        view.steer(&sky, &frame, &bodies, Instant::now());
+        assert_eq!(view.zoom_floor, sky_floor);
+        // Pluto, a tenth of an arcsecond across.
+        view.selected = Some(Selection::Body(Body::Pluto));
+        view.steer(&sky, &frame, &bodies, Instant::now());
+        view.zoom(1e-6);
+        let pluto = bodies.iter().find(|v| v.body() == Body::Pluto).unwrap().angular_radius;
+        assert!((2.0 * pluto / view.camera.fov - CLOSEST_DISC).abs() < 1e-9, "{}", view.camera.fov);
+        assert!(view.camera.fov < 0.2 * ARCSEC && view.camera.fov > 0.08 * ARCSEC);
+        // With nothing selected the field stays, until zooming out.
+        view.selected = None;
+        view.steer(&sky, &frame, &bodies, Instant::now());
+        let held = view.camera.fov;
+        view.zoom(0.5);
+        assert_eq!(view.camera.fov, held);
+        view.zoom(2.0);
+        assert!((view.camera.fov - 2.0 * held).abs() < 1e-18);
+        // Visit frames Pluto as the other planets, across 40% of the view.
+        let visit = close_up(Found::Body(Body::Pluto), &sky, &bodies);
+        assert!((2.0 * pluto / visit - CLOSE_UP_DISC).abs() < 1e-9);
     }
 
     /// Jupiter's moons from Greenwich on 2026-12-09 at 21:00 UTC, from the

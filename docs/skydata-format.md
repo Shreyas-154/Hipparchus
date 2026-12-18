@@ -270,14 +270,19 @@ file each object is a chart symbol.
 ## maps/
 
 Surface maps of the Moon and planets, one PNG each (`moon.png`,
-`mars.png`, `jupiter.png`, `saturn.png`; a body without one is drawn as a
-plain shaded disc). All share one layout, whatever their source: simple
+`mars.png`, `jupiter.png`, `saturn.png`, `pluto.png`; a body without one
+is drawn as a plain shaded disc). All share one layout, whatever their source: simple
 cylindrical, twice as wide as tall (64 to 8192 pixels wide), 8-bit sRGB,
 rows from planetocentric latitude +90° at the top to −90° at the bottom,
 east longitude increasing to the right from −180° at the left edge (0° in
 the middle). The pipeline (`tools/pipeline/maps.py`) turns, resizes (in
 linear light) and checks each source, and records its credit, licence and
 SHA-256 in `manifest.json`.
+
+Pluto's map is New Horizons' grey global mosaic, tinted with Pluto's
+overall colour; what New Horizons did not see (most of the south) has
+Pluto's average brightness. The pipeline finds Sputnik Planitia in it and
+stops if the plain is not near 175° E.
 
 Longitudes follow the IAU 2015 rotation models, with one exception:
 Jupiter's clouds drift against its interior's rotation, so its map is

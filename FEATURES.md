@@ -18,6 +18,9 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
 - The Sun, Moon, planets and the dwarf planet Pluto from NASA JPL's DE440 ephemeris, checked against
   JPL Horizons: true sizes, phases lit from the right side, magnitudes, and
   discs flattened by refraction near the horizon.
+- Pluto up close: with Pluto selected, zoom in until its disc, a tenth of an
+  arcsecond across, fills the view and shows New Horizons' map of it, the
+  bright heart of Sputnik Planitia turning into sight every 6.4 days.
 - Zoom to a telescope's view, down to ten arcseconds across: the Moon's seas and
   craters turned with its libration, Mars's markings, Jupiter's belts with
   the Great Red Spot where it is today, and Saturn with its rings, the

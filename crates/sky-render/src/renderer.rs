@@ -7,15 +7,17 @@
 //! screenshots.
 
 use crate::atmosphere::{SkyGpu, SkyLighting};
+use crate::camera::Projector;
 use crate::labels::{GlyphInstance, LabelSet};
 use crate::photos::{PhotoInstance, Photos};
 use crate::scene::{FrameUniforms, Scene, SkyLight, build_uniforms};
 use crate::surfaces::Surfaces;
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::{SkyData, SurfaceMaps, Symbol};
-use sky_core::Body;
 use sky_core::color::bv_to_rgb;
+use sky_core::refraction::Refraction;
 use sky_core::scattering::SUNLIGHT;
+use sky_core::{Body, Vec3};
 use sky_ephem::physical::tint;
 use wgpu::util::DeviceExt;
 
@@ -118,6 +120,48 @@ struct BodyInstance {
     casters: [[f32; 4]; CASTERS],
     /// The Sun's angular radius seen from it, radians, then spare.
     sun: [f32; 4],
+    /// Where its centre is drawn, in pixels of the target (x right, y
+    /// down); 1 if it can be drawn, 0 if it is behind the viewer; and
+    /// pixels per radian there.
+    pixel: [f32; 4],
+    /// How the true direction (local frame, radians) moves for a pixel to
+    /// the right of its centre, and for a pixel down. See `on_screen`.
+    per_px_right: [f32; 4],
+    per_px_down: [f32; 4],
+}
+
+/// Where a disc whose centre is the true direction `c` (local frame) is
+/// drawn: its centre in pixels, whether it can be, the pixels per radian
+/// there, and how the true direction moves per pixel right and per pixel
+/// down, through the projection and refraction both. All in double
+/// precision: a single-precision unit vector is good to about 0.01″, too
+/// coarse for a disc as small as Pluto's (0.1″) seen up close, so the
+/// shader draws small discs from these and its pixel's offset alone.
+fn on_screen(proj: &Projector, refraction: &Refraction, c: Vec3) -> ([f32; 4], [f32; 4], [f32; 4]) {
+    const NOWHERE: ([f32; 4], [f32; 4], [f32; 4]) = ([0.0; 4], [0.0; 4], [0.0; 4]);
+    // A step small enough that the map from directions to pixels is
+    // straight over it, even at the horizon.
+    const STEP: f64 = 1e-6;
+    let seen = |t: Vec3| proj.enu_to_pixels(refraction.refract(t.normalize()));
+    let Some(centre) = seen(c) else { return NOWHERE };
+    let e1 = if c.z.abs() < 0.9 { Vec3::new(0.0, 0.0, 1.0) } else { Vec3::new(1.0, 0.0, 0.0) }.cross(c).normalize();
+    let e2 = c.cross(e1);
+    let slope = |e: Vec3| match (seen(c + e * STEP), seen(c - e * STEP)) {
+        (Some(a), Some(b)) => Some(((a.0 - b.0) / (2.0 * STEP), (a.1 - b.1) / (2.0 * STEP))),
+        _ => None,
+    };
+    // Pixels moved for a step along e1, and along e2: the columns of the
+    // map's matrix, which is inverted to go from pixels back to the sky.
+    let (Some(j1), Some(j2)) = (slope(e1), slope(e2)) else { return NOWHERE };
+    let det = j1.0 * j2.1 - j2.0 * j1.1;
+    if det.abs() < 1e-12 {
+        return NOWHERE;
+    }
+    let right = (e1 * j2.1 - e2 * j1.1) * (1.0 / det);
+    let down = (e2 * j1.0 - e1 * j2.0) * (1.0 / det);
+    let per_rad = proj.angle_to_pixels(refraction.refract(c), 1.0);
+    let gpu = |v: Vec3| [v.x as f32, v.y as f32, v.z as f32, 0.0];
+    ([centre.0 as f32, centre.1 as f32, 1.0, per_rad as f32], gpu(right), gpu(down))
 }
 
 /// Room for every body and major moon in the sky.
@@ -371,7 +415,8 @@ impl Renderer {
         ];
         let body_attrs = wgpu::vertex_attr_array![
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4,
-            6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4, 10 => Float32x4
+            6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4, 10 => Float32x4,
+            11 => Float32x4, 12 => Float32x4, 13 => Float32x4
         ];
         let deepsky_attrs = wgpu::vertex_attr_array![
             0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Uint32, 4 => Float32, 5 => Unorm8x4
@@ -1044,6 +1089,7 @@ fn body_instances(
         }
         let sun_km = v.sighting.from_sun.length() * sky_core::astrometry::AU_KM;
         let air = through(v.topocentric);
+        let (pixel, per_px_right, per_px_down) = on_screen(&proj, &frame.refraction, v.topocentric);
         out.discs.push((
             Some(body),
             v.sighting.distance(),
@@ -1062,6 +1108,9 @@ fn body_instances(
                 map_scale,
                 casters,
                 sun: [if sun_km > 0.0 { (SUN_RADIUS_KM / sun_km) as f32 } else { 0.0 }, 0.0, 0.0, 0.0],
+                pixel,
+                per_px_right,
+                per_px_down,
             },
         ));
     }
@@ -1082,6 +1131,7 @@ fn body_instances(
         let disc = std::f64::consts::PI * m.angular_radius * m.angular_radius;
         let per_area = sky_core::scattering::illuminance_of_magnitude(m.magnitude) / (disc * lit.max(0.02)) * m.sunlit;
         let air = through(m.topocentric);
+        let (pixel, per_px_right, per_px_down) = on_screen(&proj, &frame.refraction, m.topocentric);
         out.discs.push((
             None,
             m.geometric.length(),
@@ -1100,6 +1150,9 @@ fn body_instances(
                 map_scale: 0.0,
                 casters: [[0.0; 4]; CASTERS],
                 sun: [0.0; 4],
+                pixel,
+                per_px_right,
+                per_px_down,
             },
         ));
     }
@@ -1229,4 +1282,42 @@ pub async fn open_device(
         .await
         .map_err(|e| format!("could not open the graphics device: {e}"))?;
     Ok((adapter, device, queue))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::camera::Camera;
+    use sky_core::frames::enu_from_altaz;
+    use sky_core::refraction::Atmosphere;
+    use sky_core::{Observer, SkyFrame};
+
+    /// The CPU's map from pixels back to the sky is right to a small part
+    /// of a pixel at Pluto's closest, low in the sky where refraction
+    /// squashes, and a step of one pixel right lands one pixel right.
+    #[test]
+    fn small_discs_are_placed_to_a_fraction_of_a_pixel() {
+        let eop = sky_core::time::EarthOrientation::default();
+        let frame = SkyFrame::new(2_451_545.0, &Observer::from_degrees(0.0, 0.0), &eop, None, None);
+        let air = Refraction::new(&Atmosphere::standard(0.0));
+        let c = enu_from_altaz(3f64.to_radians(), 100f64.to_radians());
+        let seen = air.refract(c);
+        let (alt, az) = sky_core::frames::altaz_from_enu(seen);
+        let camera = Camera::from_degrees(az.to_degrees(), alt.to_degrees(), 0.12 / 3600.0);
+        let proj = Projector::new(&camera, &frame, (1600, 1000), 0.0);
+        let (pixel, right, down) = on_screen(&proj, &air, c);
+        assert_eq!(pixel[2], 1.0);
+        assert!((f64::from(pixel[0]) - 800.0).abs() < 0.05 && (f64::from(pixel[1]) - 500.0).abs() < 0.05, "{pixel:?}");
+        let vec = |a: [f32; 4]| Vec3::new(f64::from(a[0]), f64::from(a[1]), f64::from(a[2]));
+        for (step, want) in
+            [((300.0, 0.0), (1100.0, 500.0)), ((0.0, -400.0), (800.0, 100.0)), ((-250.0, 350.0), (550.0, 850.0))]
+        {
+            let moved = c + vec(right) * step.0 + vec(down) * step.1;
+            let at = proj.enu_to_pixels(air.refract(moved.normalize())).unwrap();
+            let miss = ((at.0 - want.0).powi(2) + (at.1 - want.1).powi(2)).sqrt();
+            assert!(miss < 0.5, "{step:?}: {at:?}, not {want:?}");
+        }
+        // Behind the viewer, nothing is drawn.
+        assert_eq!(on_screen(&proj, &air, -c).0[2], 0.0);
+    }
 }

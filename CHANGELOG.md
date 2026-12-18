@@ -12,6 +12,17 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Pluto up close: its surface from New Horizons (the USGS global mosaic of
+  2017, public domain), tinted with Pluto's colour, turned as the IAU's
+  rotation model says. With a planet selected that is smaller than ten
+  arcseconds, zooming in goes on until its disc fills 80% of the view:
+  for Pluto, a field of about 0.12″. Visit frames Pluto across 40% of the
+  view, as it frames the other planets. Small discs (under 20″) are now
+  drawn from each pixel's offset from their centre, which the CPU places
+  in double precision with the projection and refraction: single
+  precision, good to about 0.01″, smeared a disc this small. The pipeline
+  reads the 310 MB mosaic in part (about 50 MB), as it does Mars's, and
+  checks that Sputnik Planitia lies near 175° E.
 - Six small galaxies round the Milky Way that OpenNGC leaves out: the
   Canis Major and Sagittarius dwarf galaxies, the nearest to ours, and the
   Draco, Ursa Minor and Carina dwarfs and Leo II. Their places, sizes and
