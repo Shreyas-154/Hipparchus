@@ -134,7 +134,9 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 
 There is no release yet. The first one will be on the
 [Releases page](https://github.com/Shreyas-154/Hipparchus/releases) as an
-installer (no administrator rights needed) and a portable zip.
+installer (no administrator rights needed) and a portable zip. They are
+not code-signed, so the first time you run one Windows SmartScreen may say
+it does not recognise the app: choose **More info**, then **Run anyway**.
 
 **Needs**: Windows 10 or 11, 64-bit, and graphics with Direct3D 12 or
 Vulkan; the graphics built into the processor are enough. Settings live in `%APPDATA%\Hipparchus`.

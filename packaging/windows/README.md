@@ -57,15 +57,10 @@ copy LICENSE dist\Hipparchus\ & copy README.md dist\Hipparchus\ & copy CREDITS.m
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.1.0 /DSourceDir=%CD%\dist\Hipparchus /DOutputDir=%CD%\dist packaging\windows\hipparchus.iss
 ```
 
-## Code signing
+## Not code-signed
 
-Releases are to be signed through the [SignPath Foundation](https://signpath.org/), which signs
-open-source projects for free. Steps, once:
-
-1. Apply at signpath.org with the repository link.
-2. When accepted, add the SignPath GitHub Action to the release workflow, after the installer
-   step, using the organisation and project IDs SignPath provides. The API token goes into the
-   repository's Actions secrets, never into the repository.
-3. Sign both `hipparchus.exe` (before the installer and zip are built) and the installer.
-
-The signature names the SignPath Foundation as publisher.
+The installer and the zip on the Releases page are not code-signed. The first time one is
+run, Windows SmartScreen may say it does not recognise the app: choose **More info**, then
+**Run anyway**. The Microsoft Store copy is signed by the Store, shows no warning and is kept
+up to date by the Store; the copy from the Releases page can check for new versions itself, if
+the user agrees in the setup.
