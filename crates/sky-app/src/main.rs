@@ -11,6 +11,7 @@
 mod aim;
 mod bench;
 mod console;
+mod cursor;
 mod headless;
 mod interface;
 mod location;

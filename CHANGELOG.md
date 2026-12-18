@@ -12,6 +12,11 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- A red mouse pointer in red night mode. The red filter covers what the
+  app draws, but the pointer was the system's, white. In red mode the
+  app now gives egui its own: the arrow, or the text beam over text, in
+  red mode's brightest red with a thin black edge, sized to the
+  display's scaling (`sky-app/src/cursor.rs`).
 - The Microsoft Store package: `packaging/msix/` holds its manifest and
   `build.ps1`, which builds `Hipparchus-<version>-x64.msix` from the same
   folder as the portable zip, with logos and tiles drawn by

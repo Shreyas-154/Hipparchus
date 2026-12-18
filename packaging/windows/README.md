@@ -35,7 +35,7 @@ packs = ["extended"]
 ```
 
 The release workflow writes it with `packs = []`; add a pack's key there once its
-download is part of the release. The check works only while the repository is public.
+download is part of the release.
 
 ## The icon
 
@@ -69,10 +69,3 @@ open-source projects for free. Steps, once:
 3. Sign both `hipparchus.exe` (before the installer and zip are built) and the installer.
 
 The signature names the SignPath Foundation as publisher.
-
-## Still to do before the first release
-
-- The Microsoft Store comes first (see `packaging/msix/README.md`): reserve the name in Partner
-  Center, set the Store identity variables, and publish a privacy policy page.
-- Make the repository public, so the GitHub releases, the update check and SignPath signing
-  can follow.

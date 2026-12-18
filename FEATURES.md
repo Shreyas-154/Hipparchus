@@ -133,7 +133,8 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
 - **Red night mode** (press `R`, or the Red key at the top): the whole
   screen, sky, panels and photographs alike, in dim red by its brightness,
   to keep your eyes dark-adapted at the telescope. Its brightness is a
-  setting; the title bar turns dark with it. Screenshots stay in colour.
+  setting; the title bar turns dark and the mouse pointer red with it.
+  Screenshots stay in colour.
 - A settings panel in three tabs (Sky, Profile, App) with search, live
   preview, and a switch for everything on the sky.
 - Experience levels: Beginner explains each setting and keeps readouts

@@ -376,6 +376,9 @@ stars by brightness, deep-sky objects, constellation names.
 - Red mode overrides custom colours and themes. Only `M` can be
   changed.
 - Images (logos, planet textures) are mapped the same way.
+- The mouse pointer, which is the system's and outside the frame, is
+  replaced by the app's own: the arrow, or the text beam over text, in
+  red `M` with a thin black edge, at the display's scale.
 
 ## 7. Accessibility
 
