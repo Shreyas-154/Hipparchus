@@ -10,6 +10,7 @@
 
 pub mod about;
 pub mod chrome;
+pub mod credits;
 pub mod fonts;
 pub mod format;
 pub mod panel;

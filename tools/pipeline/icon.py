@@ -8,9 +8,10 @@ full mark (assets/brand/) are left out, as they blur away when small.
     python tools/pipeline/icon.py
 
 Writes assets/brand/hipparchus.ico (every size Windows asks for, each
-drawn at four times its size and scaled down) and the window's icons,
-assets/brand/hipparchus-icon-32.png and -64.png. Needs Pillow. Not part
-of the app.
+drawn at four times its size and scaled down), the window's icons,
+assets/brand/hipparchus-icon-32.png and -64.png, and the Microsoft Store
+package's logos and tiles in assets/brand/msix/ (packaging/msix/). Needs
+Pillow. Not part of the app.
 """
 from __future__ import annotations
 
@@ -34,6 +35,21 @@ CENTRE = 360
 ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
 WINDOW_SIZES = [32, 64]
 SUPERSAMPLE = 4
+
+# The Store package's images, named as Windows looks them up: the app
+# list and taskbar icon at each scale and at the exact sizes the taskbar
+# and Start ask for (plated and unplated alike: the icon has its own navy
+# disc), the Store's logo, and the medium and wide tiles with the icon in
+# the middle. (name, width, height, icon size)
+MSIX = BRAND / "msix"
+MSIX_IMAGES = (
+    [(f"Square44x44Logo.scale-{s}.png", 44 * s // 100, 44 * s // 100, 44 * s // 100) for s in (100, 200, 400)]
+    + [(f"Square44x44Logo.targetsize-{t}{alt}.png", t, t, t)
+       for t in (16, 24, 32, 48, 256) for alt in ("", "_altform-unplated")]
+    + [(f"StoreLogo.scale-{s}.png", 50 * s // 100, 50 * s // 100, 50 * s // 100) for s in (100, 200, 400)]
+    + [(f"Square150x150Logo.scale-{s}.png", 150 * s // 100, 150 * s // 100, 100 * s // 100) for s in (100, 200)]
+    + [(f"Wide310x150Logo.scale-{s}.png", 310 * s // 100, 150 * s // 100, 100 * s // 100) for s in (100, 200)]
+)
 
 
 def draw(size: int) -> Image.Image:
@@ -89,6 +105,12 @@ def main() -> None:
         png = BRAND / f"hipparchus-icon-{size}.png"
         images[size].save(png, optimize=True)
         print(f"icon: {png}")
+    MSIX.mkdir(exist_ok=True)
+    for name, width, height, icon in MSIX_IMAGES:
+        canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        canvas.alpha_composite(draw(icon), ((width - icon) // 2, (height - icon) // 2))
+        canvas.save(MSIX / name, optimize=True)
+    print(f"icon: {len(MSIX_IMAGES)} Store images in {MSIX}")
 
 
 if __name__ == "__main__":

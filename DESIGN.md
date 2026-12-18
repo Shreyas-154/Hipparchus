@@ -324,7 +324,10 @@ selects the object and glides the view to it (section 5).
   is ready) is said once, on a card under the top strip, centred, 420
   wide: the news, a line more, a "What's new" key that opens its
   release page, and a close cross. Nothing is downloaded or installed
-  by the app. About says what the last check found.
+  by the app. About says what the last check found. A copy installed
+  from the Microsoft Store leaves the check out (its question, its
+  setting and the card): the Store keeps it up to date, and About says
+  so.
 - Choices are rows with a square marker, filled when chosen (shape, not
   only colour). The foot: Skip setup at the left; Back and Next (Start
   at the last step) at the right. Every answer goes into the settings

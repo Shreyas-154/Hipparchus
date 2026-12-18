@@ -72,4 +72,7 @@ The signature names the SignPath Foundation as publisher.
 
 ## Still to do before the first release
 
-- Make the repository public, so the releases and the update check can be reached.
+- The Microsoft Store comes first (see `packaging/msix/README.md`): reserve the name in Partner
+  Center, set the Store identity variables, and publish a privacy policy page.
+- Make the repository public, so the GitHub releases, the update check and SignPath signing
+  can follow.

@@ -60,9 +60,11 @@ jiff = "1.1.1"
 # Windows' location service, to find where the computer is when asked;
 # attaching to the console of a terminal the program is started from; and
 # Windows' own HTTP client, for the update check (sky-net only), so the
-# program links no HTTP or TLS code of its own.
+# program links no HTTP or TLS code of its own; and whether it runs from
+# a Microsoft Store package, where the Store delivers updates.
 # The same version the graphics stack already uses.
 windows = { version = "0.62.2", features = [
+    "ApplicationModel",
     "Devices_Geolocation",
     "Foundation",
     "Win32_System_Console",

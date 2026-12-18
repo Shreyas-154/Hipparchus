@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Hipparchus is built on the work of many people and institutions: the
 catalogues, measurements, maps, photographs, methods, software and fonts
-below. This file credits every one, with the licence it is used under.
+below. This list credits every one, with the licence it is used under.
 
 Hipparchus is licensed under GPL-3.0-or-later. The software and fonts
 below are used under licences compatible with that. Some star data are

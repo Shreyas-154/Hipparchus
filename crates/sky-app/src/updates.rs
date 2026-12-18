@@ -25,6 +25,8 @@ pub struct Updates {
     dir: PathBuf,
     memory: Memory,
     current: Version,
+    /// Installed from the Microsoft Store, which updates it.
+    store: bool,
     pending: Option<Receiver<Result<Latest, updates::Error>>>,
     /// A check was started this run, so a failure is not retried until
     /// the next start.
@@ -35,6 +37,20 @@ pub struct Updates {
     pub card: Option<Card>,
 }
 
+/// True when this copy was installed from the Microsoft Store: it runs
+/// inside an MSIX package, and the Store delivers its updates, so the
+/// update check is not offered.
+pub fn from_store() -> bool {
+    #[cfg(windows)]
+    {
+        windows::ApplicationModel::Package::Current().is_ok()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
@@ -43,7 +59,16 @@ impl Updates {
     /// Reads what earlier checks learnt from the settings folder.
     pub fn new(dir: PathBuf) -> Self {
         let memory = std::fs::read_to_string(dir.join(MEMORY_FILE)).map(|t| Memory::parse(&t)).unwrap_or_default();
-        Self { dir, memory, current: Version::current(), pending: None, tried: false, failed: None, card: None }
+        Self {
+            dir,
+            memory,
+            current: Version::current(),
+            store: from_store(),
+            pending: None,
+            tried: false,
+            failed: None,
+            card: None,
+        }
     }
 
     pub fn busy(&self) -> bool {
@@ -54,7 +79,7 @@ impl Updates {
     /// can, and the last one is a day old or more. Called every frame; it
     /// starts at most one check a run.
     pub fn start_if_due(&mut self, allowed: bool) {
-        if !allowed || !updates::SUPPORTED || self.tried || !self.memory.due(now()) {
+        if !allowed || !updates::SUPPORTED || self.store || self.tried || !self.memory.due(now()) {
             return;
         }
         self.tried = true;
@@ -112,6 +137,9 @@ impl Updates {
     /// A line for the About panel: what the last check found, or why
     /// there is none.
     pub fn status(&self, allowed: bool) -> String {
+        if self.store {
+            return "Installed from the Microsoft Store, which keeps it up to date.".into();
+        }
         if !updates::SUPPORTED {
             return "This build does not check for updates; the releases are listed below.".into();
         }

@@ -67,6 +67,25 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
           & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\dist\Hipparchus" "/DOutputDir=$PWD\dist" packaging\windows\hipparchus.iss
+      - name: Microsoft Store package
+        # Built once the app's Store identity is set as repository variables
+        # (Settings, Secrets and variables, Actions, Variables), copied from
+        # Partner Center's Product identity page. Kept as a download of this
+        # run, not attached to the release: it is uploaded to Partner Center
+        # by hand, and the Store signs it.
+        if: ${{ vars.STORE_IDENTITY_NAME != '' }}
+        shell: pwsh
+        run: >-
+          packaging/msix/build.ps1 -SourceDir dist/Hipparchus -OutDir dist/store
+          -IdentityName "${{ vars.STORE_IDENTITY_NAME }}"
+          -Publisher "${{ vars.STORE_PUBLISHER }}"
+          -PublisherDisplayName "${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}"
+      - if: ${{ vars.STORE_IDENTITY_NAME != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: microsoft-store-package
+          path: dist/store/*.msix
+          if-no-files-found: error
       - name: What the update check reads
         # The app's opt-in update check reads latest.toml from the newest
         # published release (drafts are never "latest"). List a star pack

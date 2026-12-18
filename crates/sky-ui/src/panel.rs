@@ -214,6 +214,9 @@ pub struct PanelContext<'a> {
     pub system_zone: Option<&'a str>,
     /// Where finding the computer's location has got to.
     pub location: &'a LocationStatus,
+    /// Settings this build does not offer, by path ("interface.updates"):
+    /// left out of the panel and its search.
+    pub hidden: &'a [&'a str],
 }
 
 /// What the user asked for that the panel cannot do itself.
@@ -342,7 +345,10 @@ impl SettingsPanel {
             ui.set_max_width(ui.available_width() - 8.0);
             let mut first = true;
             for section in sections {
-                let specs: Vec<&Spec> = SPECS.iter().filter(|s| s.section == section && s.matches(&query)).collect();
+                let specs: Vec<&Spec> = SPECS
+                    .iter()
+                    .filter(|s| s.section == section && s.matches(&query) && !cx.hidden.contains(&s.path().as_str()))
+                    .collect();
                 let asked = |words: &str| {
                     section == Section::Location
                         && !query.trim().is_empty()
@@ -971,6 +977,7 @@ mod tests {
                     save_error: Some("disk full"),
                     system_zone: Some("Europe/London"),
                     location: &statuses[i % statuses.len()],
+                    hidden: &["interface.updates"],
                 };
                 let before = settings.clone();
                 for _ in 0..2 {

@@ -12,6 +12,19 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The Microsoft Store package: `packaging/msix/` holds its manifest and
+  `build.ps1`, which builds `Hipparchus-<version>-x64.msix` from the same
+  folder as the portable zip, with logos and tiles drawn by
+  `tools/pipeline/icon.py` into `assets/brand/msix/`. It asks only to run
+  as a desktop program and to use the location. The release workflow
+  builds it when the Store identity is set as repository variables. A
+  copy installed from the Store knows it and leaves out the update check
+  (the setup's question, the setting and the card): the Store keeps it up
+  to date, and About says so.
+- Every credit in About: "Read every credit" shows CREDITS.md in full
+  inside the program, as the licence's full text is shown, since a copy
+  from the Store keeps its files where people cannot easily open them.
+  `--open credits` opens About with it showing.
 - An update check, off until the user allows it, in the first-run
   setup's last step ("Tell me when updates are out") or in Settings,
   Interface. At most once a day, at start, `sky-net` asks github.com for

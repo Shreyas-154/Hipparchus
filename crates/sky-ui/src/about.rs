@@ -7,6 +7,7 @@
 //! It shares the right dock with the settings panel; opening one closes the
 //! other.
 
+use crate::credits::{self, Block};
 use crate::theme::{Role, palette, size};
 use crate::widgets::{self, Icon};
 use egui::{RichText, Stroke, Ui, vec2};
@@ -92,8 +93,9 @@ const DATA: [(&str, &str); 8] = [
     ("Milky Way", "NASA/Goddard, Deep Star Maps 2020, from ESA's Gaia data"),
     ("Fonts", "Marcellus SC, Archivo and Noto Sans (SIL Open Font License 1.1)"),
 ];
-const EVERY_SOURCE: &str = "CREDITS.md, beside the program, names every source and its \
-     licence; LICENSE holds the licence's full text.";
+const EVERY_SOURCE: &str = "Every source, each with its licence, is under Read every credit. \
+     The same list is in CREDITS.md, and the licence's full text in LICENSE, in the program's \
+     folder.";
 
 /// Where the source is.
 const SOURCE: &str = "github.com/Shreyas-154/Hipparchus";
@@ -122,6 +124,8 @@ pub struct AboutPanel {
     pub open: bool,
     /// The licence's full text is shown.
     pub full_licence: bool,
+    /// Every credit is shown, from CREDITS.md.
+    pub full_credits: bool,
     /// What the update check last found, or why it is not checking.
     pub updates: String,
 }
@@ -248,8 +252,55 @@ impl AboutPanel {
                 paragraph(ui, whose, false);
             }
             paragraph(ui, EVERY_SOURCE, true);
+            let label = if self.full_credits { "Hide every credit" } else { "Read every credit" };
+            if widgets::text_button(ui, label).clicked() {
+                self.full_credits = !self.full_credits;
+            }
+            if self.full_credits {
+                egui::Frame::new().fill(p.surface_inset).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                    every_credit(ui);
+                });
+            }
             ui.add_space(8.0);
         });
+    }
+}
+
+/// CREDITS.md in full: its sections as captions, its tables a row at a
+/// time (what is credited, then the rest in a line).
+fn every_credit(ui: &mut Ui) {
+    let p = palette();
+    let text = |ui: &mut Ui, text: &str, font: f32, colour| {
+        ui.add(egui::Label::new(RichText::new(text).font(Role::Body.font(font)).color(colour)).wrap().selectable(true));
+    };
+    for block in credits::blocks() {
+        match block {
+            Block::Heading(2, title) => {
+                ui.add_space(10.0);
+                widgets::caption(ui, title);
+            }
+            Block::Heading(_, title) => {
+                ui.add_space(6.0);
+                text(ui, title, size::MD, p.text);
+            }
+            Block::Paragraph(words) => text(ui, words, size::SM, p.text_dim),
+            Block::Item(words) => {
+                ui.horizontal_top(|ui| {
+                    ui.label(RichText::new("·").font(Role::Body.font(size::SM)).color(p.text_dim));
+                    text(ui, words, size::SM, p.text_dim);
+                });
+            }
+            Block::Row(cells) => {
+                ui.add_space(2.0);
+                if let Some((what, rest)) = cells.split_first() {
+                    text(ui, what, size::SM, p.text);
+                    let rest: Vec<&str> = rest.iter().map(String::as_str).filter(|c| !c.is_empty()).collect();
+                    if !rest.is_empty() {
+                        text(ui, &rest.join(" \u{b7} "), size::XS, p.text_dim);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -271,7 +322,8 @@ mod tests {
             );
             for engraving in [Some(&texture), None] {
                 let updates = "Checked for updates today: this is the newest version.".to_string();
-                let mut panel = AboutPanel { open: true, full_licence: engraving.is_some(), updates };
+                let full = engraving.is_some();
+                let mut panel = AboutPanel { open: true, full_licence: full, full_credits: full, updates };
                 for _ in 0..2 {
                     let input = egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 800.0))),
