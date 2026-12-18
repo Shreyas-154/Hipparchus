@@ -315,8 +315,7 @@ impl App {
         let radius = PICK_RADIUS * self.scale();
         let moons = crate::state::moon_views(&self.sky, &frame, &bodies);
         let picked = pick(&self.view.scene(&self.sky, &frame, &bodies, &moons), self.size(), at, radius);
-        self.view.selected = picked;
-        self.view.take_view();
+        self.view.clicked(picked);
         self.last_title = long_ago();
     }
 
@@ -747,6 +746,9 @@ impl App {
         if actions.visit {
             self.visit();
         }
+        if actions.real_view {
+            self.view.turn = None;
+        }
         if actions.deselect {
             self.view.selected = None;
             self.view.tracking = false;
@@ -950,8 +952,17 @@ impl ApplicationHandler for App {
                         drag.moved = true;
                     }
                     if drag.moved {
-                        self.view.take_view();
-                        self.view.camera.drag(dx, dy, height);
+                        // A followed planet large in the view turns under the
+                        // drag; otherwise the sky moves, and following stops.
+                        let frame = self.view.sky_frame(&self.sky);
+                        let bodies = self.view.bodies(&self.sky, &frame);
+                        match self.view.turnable(&bodies) {
+                            Some((body, radius)) => self.view.turn_by(body, radius, dx, dy, height),
+                            None => {
+                                self.view.take_view();
+                                self.view.camera.drag(dx, dy, height);
+                            }
+                        }
                         self.request_redraw();
                     }
                 }

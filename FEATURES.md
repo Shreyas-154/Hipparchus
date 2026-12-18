@@ -54,7 +54,10 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   to it, opening the view to show all of it. **Track** keeps it in the
   middle as the sky turns. **Visit** (`V`) goes close: a planet's disc
   across much of the view, a galaxy or nebula filling it, a star among its
-  neighbours, and keeps it there.
+  neighbours, and keeps it there. A visited planet, or the Moon, turns under
+  a drag, lit from the front, to see its far side and poles; **Real view**
+  shows it again as the sky does. A stray click while following something
+  keeps it followed.
 - **Tonight** (press `U`): sunset, the twilights, the dark hours and
   sunrise for your place, and the Moon's phase, rise and set. Then the Moon
   and planets, the best galaxies, clusters and nebulae, and the

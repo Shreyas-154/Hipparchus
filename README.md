@@ -114,7 +114,7 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 
 | Input | Does |
 |---|---|
-| Drag, arrow keys | look around |
+| Drag, arrow keys | look around; dragging a visited planet turns it |
 | Scroll, PgUp, PgDn | zoom |
 | Click | identify a star, planet, galaxy, cluster or nebula |
 | `/`, Ctrl+F | search: arrow keys to choose, Enter to go |

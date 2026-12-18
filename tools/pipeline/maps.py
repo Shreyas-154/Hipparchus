@@ -21,6 +21,13 @@ Sources (all free to use and redistribute; credits go in CREDITS.md):
   date; the clouds have drifted since, so the map is centred on the Great
   Red Spot and the app turns it with System II, placing the spot at its
   current longitude.
+- Mercury: MESSENGER's MDIS global basemap at low incidence angles (LOI, 166 m
+  a pixel), NASA/Johns Hopkins University Applied Physics Laboratory/
+  Carnegie Institution of Washington and the USGS Astrogeology Science
+  Center (public domain): its brightness, not shadows, so it is even
+  across the images it is made of (the BDR basemap's mix of lighting shows
+  as strips), and the app does the shading. Grey, tinted with Mercury's
+  overall colour; read in part, like Mars.
 - Pluto: the New Horizons LORRI and MVIC global mosaic of July 2017, 300 m
   a pixel, NASA/JHUAPL/SwRI and the USGS Astrogeology Science Center
   (public domain). It is grey: the app's map is it tinted with Pluto's
@@ -93,6 +100,19 @@ MARS_CREDIT = "NASA/JPL/USGS Astrogeology Science Center (Viking MDIM 2.1 colori
 MARS_ROWS_PER_BAND = 2
 # The sampled map, as written by this module from the source above.
 MARS_SHA256 = "639864d760592807f6e9982e609a5aaa014667fdf0394bbe94800d4fd462fb01"
+
+MERCURY_URL = ("https://planetarymaps.usgs.gov/mosaic/"
+               "Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif")
+MERCURY_BYTES = 4_247_471_083
+MERCURY_SIZE = (92_160, 46_080)
+MERCURY_WIDTH = 2048
+MERCURY_CREDIT = ("NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of "
+                  "Washington (MESSENGER MDIS); USGS Astrogeology Science Center (global basemap, low incidence)")
+MERCURY_ROWS_PER_BAND = 2
+# Mercury's overall colour, as sky-ephem's physical::tint gives it.
+MERCURY_TINT = (1.0, 0.92, 0.84)
+# The sampled map, as written by this module from the source above.
+MERCURY_SHA256 = "b3f3c2b8c44c7300132e4dfc7e6e2080182cd64264185118847cdd83aa7cdf95"
 
 PLUTO_URL = "https://planetarymaps.usgs.gov/mosaic/Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif"
 PLUTO_BYTES = 309_806_463
@@ -277,25 +297,38 @@ def mars_sampled(user_agent: str, log) -> "object":
 
 
 def tiff_strips(reader: RangeReader, what: str) -> tuple[list[int], tuple[int, int]]:
-    """Strip offsets and the image size of a classic little-endian TIFF
+    """Strip offsets and the image size of a little-endian TIFF or BigTIFF
     that stores an uncompressed 8-bit grey image one row per strip."""
-    head = reader.read(0, 8)
-    if head[:4] != b"II*\x00":
-        raise SystemExit(f"{what}: not a little-endian TIFF")
-    ifd = struct.unpack("<I", head[4:8])[0]
-    count = struct.unpack("<H", reader.read(ifd, 2))[0]
-    raw = reader.read(ifd + 2, count * 12)
+    head = reader.read(0, 16)
     tags = {}
-    for i in range(count):
-        tag, typ, n, val = struct.unpack("<HHII", raw[i * 12:(i + 1) * 12])
-        tags[tag] = (typ, n, val)
+    if head[:4] == b"II*\x00":
+        ifd = struct.unpack("<I", head[4:8])[0]
+        count = struct.unpack("<H", reader.read(ifd, 2))[0]
+        raw = reader.read(ifd + 2, count * 12)
+        for i in range(count):
+            tag, typ, n, val = struct.unpack("<HHII", raw[i * 12:(i + 1) * 12])
+            tags[tag] = (typ, n, val)
+    elif head[:4] == b"II+\x00":
+        ifd = struct.unpack("<Q", head[8:16])[0]
+        count = struct.unpack("<Q", reader.read(ifd, 8))[0]
+        raw = reader.read(ifd + 8, count * 20)
+        for i in range(count):
+            tag, typ, n = struct.unpack("<HHQ", raw[i * 20:i * 20 + 12])
+            val = raw[i * 20 + 12:i * 20 + 20]
+            # A value that fits is stored in place: a short or long, or an
+            # offset to the values.
+            tags[tag] = (typ, n, struct.unpack("<Q", val)[0] if typ == 16 or n > 1 else
+                         struct.unpack("<I", val[:4])[0] if typ == 4 else struct.unpack("<H", val[:2])[0])
+    else:
+        raise SystemExit(f"{what}: not a little-endian TIFF")
     width, height = tags[256][2], tags[257][2]
     if (tags[258][2], tags[259][2], tags[277][2], tags[278][2]) != (8, 1, 1, 1):
         raise SystemExit(f"{what}: expected 8-bit, uncompressed, one plane, one row per strip")
     typ, n, at = tags[273]
-    if typ != 4 or n != height:
-        raise SystemExit(f"{what}: expected one 32-bit strip offset per row")
-    offsets = list(struct.unpack(f"<{n}I", reader.read(at, n * 4)))
+    size = {4: 4, 16: 8}.get(typ)
+    if size is None or n != height:
+        raise SystemExit(f"{what}: expected one strip offset per row")
+    offsets = list(struct.unpack(f"<{n}{'I' if size == 4 else 'Q'}", reader.read(at, n * size)))
     return offsets, (width, height)
 
 
@@ -313,22 +346,24 @@ def sputnik_east(rgb) -> float:
     return ((x + 0.5) / w * 360.0 - 180.0) % 360.0
 
 
-def pluto_sampled(user_agent: str, log) -> "object":
-    """The Pluto mosaic at PLUTO_WIDTH x PLUTO_WIDTH / 2, in this module's
-    layout: each output pixel the mean, in linear light, of the imaged
-    source pixels in its cell (PLUTO_ROWS_PER_BAND rows of it). The source
-    is a linear stretch of reflectance, 0 where nothing was imaged, with
-    0° east at its left edge."""
+def grey_sampled(what: str, url: str, length: int, size: tuple[int, int], out_w: int, rows_per_band: int,
+                 tint: tuple[float, float, float], east_at_left: float, user_agent: str, log):
+    """A grey global mosaic, read in part, at out_w x out_w / 2 in this
+    module's layout: each output pixel the mean, in linear light, of the
+    imaged source pixels in its cell (rows_per_band rows of it), tinted.
+    The source is a linear stretch of reflectance, 0 where nothing was
+    imaged, with `east_at_left` degrees east at its left edge. What was
+    never imaged is given the mean of what was."""
     import numpy as np
-    reader = RangeReader(PLUTO_URL, user_agent)
-    if reader.length != PLUTO_BYTES:
-        raise SystemExit(f"Pluto mosaic: {reader.length} bytes, not the expected {PLUTO_BYTES}; check the source")
-    offsets, (width, height) = tiff_strips(reader, "Pluto mosaic")
-    if (width, height) != PLUTO_SIZE:
-        raise SystemExit(f"Pluto mosaic: {width} x {height}; expected {PLUTO_SIZE}")
-    out_w, out_h = PLUTO_WIDTH, PLUTO_WIDTH // 2
-    picks = [(j, min(height - 1, int((j + (k + 0.5) / PLUTO_ROWS_PER_BAND) * height / out_h)))
-             for j in range(out_h) for k in range(PLUTO_ROWS_PER_BAND)]
+    reader = RangeReader(url, user_agent)
+    if reader.length != length:
+        raise SystemExit(f"{what} mosaic: {reader.length} bytes, not the expected {length}; check the source")
+    offsets, (width, height) = tiff_strips(reader, f"{what} mosaic")
+    if (width, height) != size:
+        raise SystemExit(f"{what} mosaic: {width} x {height}; expected {size}")
+    out_h = out_w // 2
+    picks = [(j, min(height - 1, int((j + (k + 0.5) / rows_per_band) * height / out_h)))
+             for j in range(out_h) for k in range(rows_per_band)]
     edges = np.round(np.arange(out_w) * width / out_w).astype(np.int64)
     total = np.zeros((out_h, out_w))
     count = np.zeros((out_h, out_w))
@@ -345,17 +380,29 @@ def pluto_sampled(user_agent: str, log) -> "object":
             count[j] += ns
             done[0] += 1
             if done[0] % 256 == 0:
-                log(f"Pluto: {done[0]} of {len(picks)} rows read")
+                log(f"{what}: {done[0]} of {len(picks)} rows read")
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(row, picks))
     seen = count > 0
     if seen.mean() < 0.5:
-        raise SystemExit(f"Pluto mosaic: only {seen.mean():.0%} of the map was imaged; check the source")
+        raise SystemExit(f"{what} mosaic: only {seen.mean():.0%} of the map was imaged; check the source")
     grey = np.where(seen, total / np.maximum(count, 1), (total[seen] / count[seen]).mean())
-    # 0° east from the left edge to -180°: turn by half the width.
-    grey = np.roll(grey, out_w // 2, axis=1)
-    return to_srgb(grey[..., None] * np.array(PLUTO_TINT)[None, None, :])
+    # Turned so that -180° east is at the left edge.
+    grey = np.roll(grey, int(round((east_at_left + 180.0) / 360.0 * out_w)) % out_w, axis=1)
+    return to_srgb(grey[..., None] * np.array(tint)[None, None, :])
+
+
+def pluto_sampled(user_agent: str, log):
+    """The Pluto mosaic, whose left edge is 0° east."""
+    return grey_sampled("Pluto", PLUTO_URL, PLUTO_BYTES, PLUTO_SIZE, PLUTO_WIDTH, PLUTO_ROWS_PER_BAND,
+                        PLUTO_TINT, 0.0, user_agent, log)
+
+
+def mercury_sampled(user_agent: str, log):
+    """The Mercury basemap, whose left edge is -180° east."""
+    return grey_sampled("Mercury", MERCURY_URL, MERCURY_BYTES, MERCURY_SIZE, MERCURY_WIDTH,
+                        MERCURY_ROWS_PER_BAND, MERCURY_TINT, -180.0, user_agent, log)
 
 
 def sha256(data: bytes) -> str:

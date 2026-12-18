@@ -48,6 +48,8 @@ usage: hipparchus [options]
   --az <deg>            initial view azimuth, from north through east
   --alt <deg>           initial view altitude
   --fov <deg>           initial vertical field of view
+  --turn <x,y>          with --look on a planet: turn it by hand, degrees
+                        right and down, as a drag would
   --look <target>       centre on the Sun, Moon or a planet, a star (IAU
                         name, designation such as 'alf Ori', 'alpha
                         Orionis' or '61 Cyg', or HIP number), a galaxy,
@@ -106,6 +108,7 @@ struct Args {
     az: Option<f64>,
     alt: Option<f64>,
     fov: Option<f64>,
+    turn: Option<(f64, f64)>,
     look: Option<String>,
     search: Option<String>,
     place: Option<String>,
@@ -151,6 +154,12 @@ fn parse_args() -> Result<Option<Args>> {
             "--az" => args.az = Some(number(value()?)?),
             "--alt" => args.alt = Some(number(value()?)?),
             "--fov" => args.fov = Some(number(value()?)?),
+            "--turn" => {
+                let v = value()?;
+                let parts: Vec<f64> = v.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+                let [x, y] = parts[..] else { bail!("--turn: give degrees right and down, as 90,20") };
+                args.turn = Some((x, y));
+            }
             "--look" => args.look = Some(value()?),
             "--search" => args.search = Some(value()?),
             "--place" => args.place = Some(value()?),
@@ -325,6 +334,12 @@ fn run() -> Result<()> {
         if alt < 0.0 {
             eprintln!("note: {target} is {:.0}° below the horizon at this time and place", -alt);
         }
+    }
+    if let (Some((x, y)), Some(sky_render::Selection::Body(body))) = (args.turn, view.selected) {
+        // As a drag of that many radians across the disc.
+        let r = 1.0;
+        let height = 2.0 / view.camera.proj_scale();
+        view.turn_by(body, r, x.to_radians(), y.to_radians(), height);
     }
 
     let mut interface = interface::Interface::new(&config_dir, loaded.problems.clone());

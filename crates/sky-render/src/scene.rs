@@ -10,7 +10,7 @@ use crate::camera::{Camera, Projector};
 use bytemuck::{Pod, Zeroable};
 use sky_catalog::SkyData;
 use sky_core::sky_quality::SkyQuality;
-use sky_core::{Body, Moon, SkyFrame, Vec3};
+use sky_core::{Body, Mat3, Moon, SkyFrame, Vec3};
 use sky_ephem::{BodyView, MoonView};
 
 pub const FLAG_GROUND: u32 = 1;
@@ -110,6 +110,10 @@ pub struct Scene<'a> {
     /// Magnitudes added to the faintest star given a name: negative names
     /// fewer stars, positive more.
     pub name_depth: f64,
+    /// A body turned by hand to look round it: the turn, in view space
+    /// (x right, y up, z toward the viewer). It is drawn turned so, and lit
+    /// from the front.
+    pub turn: Option<(Body, Mat3)>,
 }
 
 impl Scene<'_> {
@@ -519,6 +523,7 @@ mod tests {
             selected: None,
             sky_quality: SkyQuality::NATURAL,
             name_depth: 0.0,
+            turn: None,
         };
         let size = (1000, 800);
         let centre = scene(true).projector(size).enu_to_pixels(frame.observed(overhead)).unwrap();
