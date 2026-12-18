@@ -115,6 +115,16 @@ choice!(
 );
 
 choice!(
+    /// The star pack wanted: Base comes with Hipparchus; the others are
+    /// downloads, offered once they exist.
+    StarPack {
+        Base = "base": "Base",
+        Extended = "extended": "Extended",
+        Deep = "deep": "Deep",
+    } default Base
+);
+
+choice!(
     /// Which graphics to draw with, from the next start.
     Graphics {
         Auto = "auto": "Automatic",
@@ -339,6 +349,11 @@ pub struct Interface {
     pub red_brightness: f32,
     /// Which graphics to draw with, from the next start.
     pub graphics: Graphics,
+    /// The star pack wanted.
+    pub star_pack: StarPack,
+    /// Once a day, ask github.com whether a newer version or the star pack
+    /// wanted is out. Off until the user turns it on.
+    pub updates: bool,
     /// How much detail the sky is drawn with.
     pub quality: Quality,
     /// The frame-time readout, top right.
@@ -356,6 +371,8 @@ impl Default for Interface {
             red: false,
             red_brightness: 0.6,
             graphics: Graphics::default(),
+            star_pack: StarPack::default(),
+            updates: false,
             quality: Quality::default(),
             frame_times: false,
         }
@@ -890,6 +907,18 @@ pub static SPECS: &[Spec] = &[
     spec!(Interface."reduced_motion", "Reduced motion",
         "Interface changes happen at once instead of easing in.",
         Kind::Toggle, bool interface.reduced_motion),
+    spec!(Interface."star_pack", "Star pack",
+        "How many stars you would like. Base, 118,000 stars, comes with Hipparchus. Extended \
+         (about 30 million stars, about 600 MB) and Deep (about 300 million, about 6 GB) are \
+         downloads that arrive in a later update; Hipparchus will offer the one chosen here when \
+         they do.",
+        choice StarPack, interface.star_pack),
+    spec!(Interface."updates", "Tell me when updates are out",
+        "Once a day, when Hipparchus starts, ask github.com whether a newer version is out, or \
+         the star pack chosen above, and say so with a link to what is new. The request carries \
+         only the version you have; nothing is downloaded or installed unless you do it. Off \
+         until you turn it on. Windows only for now.",
+        Kind::Toggle, bool interface.updates),
     spec!(Interface."graphics", "Graphics",
         "What draws the sky. Automatic takes the fastest graphics this computer has, and draws \
          in software if no graphics driver works. Built-in graphics run cooler and save a \

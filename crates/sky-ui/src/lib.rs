@@ -15,6 +15,7 @@ pub mod format;
 pub mod panel;
 pub mod search;
 pub mod settings;
+pub mod setup;
 pub mod store;
 pub mod theme;
 pub mod timebar;

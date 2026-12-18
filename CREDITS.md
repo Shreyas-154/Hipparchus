@@ -3,7 +3,11 @@ Copyright (C) 2026 Shreyas
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
-# Third-party software, data and fonts
+# Credits and licences
+
+Hipparchus is built on the work of many people and institutions: the
+catalogues, measurements, maps, photographs, methods, software and fonts
+below. This file credits every one, with the licence it is used under.
 
 Hipparchus is licensed under GPL-3.0-or-later. The software and fonts
 below are used under licences compatible with that. Some star data are
@@ -30,7 +34,7 @@ Direct dependencies:
 | egui | 0.38.0 | MIT OR Apache-2.0 | the interface's widgets and layout (no bundled fonts) |
 | egui-winit | 0.38.0 | MIT OR Apache-2.0 | keyboard, mouse, clipboard and text input into egui |
 | jiff | 1.1.1 | Unlicense OR MIT | time zones and their daylight-saving rules |
-| windows | 0.62.2 | MIT OR Apache-2.0 | Windows' location service, for Find my location (Windows builds only) |
+| windows | 0.62.2 | MIT OR Apache-2.0 | Windows' location service, for Find my location, and its HTTP client, for the update check (Windows builds only) |
 | rodio | 0.23.0 | MIT OR Apache-2.0 | plays the background music, with the lewton Ogg Vorbis decoder (Windows builds only for now) |
 | toml_edit | 0.25.21 | MIT OR Apache-2.0 | reads and writes the settings files, keeping comments |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | error types in library crates |
@@ -166,6 +170,13 @@ a common scale, written as PNG; the app unstretches it and scales it to its
 object's surface brightness. `photos.tsv` carries each credit, licence and
 archive page, and the app shows the credit in the object's nameplate.
 
+Not yet used, and on record for the photo pack: the Pan-STARRS1 survey's
+images are distributed under CC BY 4.0. The Pan-STARRS team in Hawai'i
+confirmed this through the MAST archive help desk at STScI on
+17 December 2026 (ticket INC0229193). Pan-STARRS1 and STScI will be
+credited here, in the README and in each photo's nameplate when its images
+are added.
+
 | Object | Image | Credit |
 |---|---|---|
 | M42, the Orion Nebula | [heic0601a](https://esahubble.org/images/heic0601a/) (ESA/Hubble) | NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team |
@@ -239,7 +250,9 @@ The app draws it in the theme's text colour, its light parts opaque.
 
 ## Logo
 
-The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas.
+The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas, as is
+the program's icon made from the logo (`hipparchus.ico` and the window's
+`hipparchus-icon-*.png`, drawn by `tools/pipeline/icon.py`).
 Terms for reusing the logo outside the project are to be set by the
 author.
 

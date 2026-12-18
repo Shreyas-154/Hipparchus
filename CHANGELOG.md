@@ -12,6 +12,46 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- An update check, off until the user allows it, in the first-run
+  setup's last step ("Tell me when updates are out") or in Settings,
+  Interface. At most once a day, at start, `sky-net` asks github.com for
+  `latest.toml` of the newest published release (the version, and the
+  star packs ready), through Windows' own HTTP client: https only, 15
+  seconds and 16 KB at most, no cookies, nothing cached, and only the
+  version in the request. Each new version, and the star pack chosen once
+  it is ready, is said once on a card under the top strip with a link to
+  its release page; nothing is downloaded or installed. `updates.toml` in
+  the settings folder remembers when it last asked and what it has told.
+  About says what the last check found and links every release; its
+  privacy line says the app connects only for this. The release workflow
+  attaches `latest.toml` to each release. `--open news` shows a sample
+  card. Windows builds only, like the releases.
+- A first-run setup (DESIGN.md section 4.2c), in place of the offer to
+  find the location: a card over the dimmed sky, in four steps, asking
+  the user's name, where they watch from (Find my location, or a town or
+  city by name), their experience, and the star pack they would like,
+  with the one that suits their experience and graphics recommended
+  (Base for beginners or software drawing, Extended for observers or
+  built-in graphics, Deep for experts with a graphics card). The new
+  setting "Star pack" keeps the choice, to be offered once the packs can
+  be downloaded. Skip at any step; finishing or skipping writes the
+  profile so it is not shown again. `--open setup` (or `setup:1` to
+  `setup:4`) opens it. The place search and the location key are now
+  shared by the settings panel and the setup.
+- The program's icon: the mark simplified to stay clear from 16 to 256
+  pixels (a thicker ring with its ticks, the H and the Sun), drawn by
+  `tools/pipeline/icon.py`. It is built into `hipparchus.exe` with the
+  program's version details, which Explorer shows, by a build script
+  using the Windows SDK's resource compiler; the window and the taskbar
+  show it, and it is the installer's icon. The release build fails
+  rather than ship without it.
+- About says more of the app: what it shows, how its positions are
+  checked, and what it keeps private (it connects to nothing). A Licence
+  part gives the notice the GNU GPL asks an interactive program to show,
+  the licence in plain words, and its full text on request; a Data and
+  credits part names the main sources with their own licences. Links in
+  the interface (the source, gnu.org) open in the browser; only https
+  addresses are opened.
 - Every galaxy, globular cluster and nebula without a photograph now
   glows as it would in a telescope, instead of being only an outline:
   its catalogue magnitude spread over its ellipse at its size and tilt,
@@ -392,6 +432,18 @@ follow [Semantic Versioning](https://semver.org/).
   writes the licence and credit into the star file's manifest entry.
 
 ### Changed
+- THIRD_PARTY.md is now CREDITS.md, "Credits and licences": the same
+  list, under a name that says what it is, the people and institutions
+  whose work Hipparchus is built on. It records that the Pan-STARRS1
+  images are CC BY 4.0, as the Pan-STARRS team confirmed through STScI,
+  for the photo pack. The release zip and installer carry it under the
+  new name.
+- On Windows the release program is a windowed one: starting it from
+  the Start menu or a shortcut no longer opens a console window behind
+  it. Started from a terminal it attaches to that terminal, so `--help`,
+  screenshots, `--bench` and errors still print there (the program's
+  only unsafe code, one call to Windows' AttachConsole). Debug builds
+  keep their console.
 - The speeds are now 1, 2, 4 and 8 of each pace (seconds, minutes, hours,
   days, years) each second, for the time bar and the `[` `]` keys, in
   place of steps from real time straight to a minute a second; the

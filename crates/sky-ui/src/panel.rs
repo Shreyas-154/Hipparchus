@@ -115,10 +115,91 @@ pub struct SettingsPanel {
     zone_query: String,
     zones: Option<Vec<String>>,
     confirm_reset: bool,
-    place_query: String,
+    places: PlaceSearch,
+}
+
+/// The search for a town or city to observe from, shared by the settings
+/// panel and the first-run setup.
+#[derive(Default)]
+pub struct PlaceSearch {
+    pub query: String,
     /// The query the answer is for, and the answer.
-    place_answer: Option<(String, PlaceAnswer)>,
-    place_focus: bool,
+    answer: Option<(String, PlaceAnswer)>,
+    /// Put the cursor in the field next frame.
+    pub focus: bool,
+}
+
+impl PlaceSearch {
+    /// The field and, under it, what it finds, each line `gutter` in from
+    /// the left. Returns the place chosen: its position in what
+    /// `find_place` returned.
+    pub fn show(&mut self, ui: &mut Ui, gutter: f32, find_place: &mut dyn FnMut(&str) -> PlaceAnswer) -> Option<usize> {
+        let p = palette();
+        let id = ui.scope_id().with("place search");
+        let mut enter = false;
+        ui.horizontal(|ui| {
+            ui.add_space(gutter);
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut self.query)
+                    .id(id)
+                    .hint_text("Search towns and cities")
+                    .char_limit(80)
+                    .desired_width(f32::INFINITY)
+                    .font(Role::Body.font(size::MD))
+                    .margin(egui::Margin { left: 26, right: 8, top: 5, bottom: 5 }),
+            );
+            widgets::paint_icon(ui, pos2(field.rect.left() + 14.0, field.rect.center().y), Icon::Search, p.text_dim);
+            if std::mem::take(&mut self.focus) {
+                field.request_focus();
+                field.scroll_to_me(Some(egui::Align::TOP));
+            }
+            enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            if field.has_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
+                self.query.clear();
+            }
+        });
+        let query = self.query.trim().to_string();
+        if query.is_empty() {
+            self.answer = None;
+            ui.add_space(6.0);
+            return None;
+        }
+        let stale = self.answer.as_ref().is_none_or(|(q, a)| *q != query || *a == PlaceAnswer::Reading);
+        if stale {
+            self.answer = Some((query.clone(), find_place(&query)));
+        }
+        let answer = self.answer.as_ref().map(|(_, a)| a.clone());
+        let line = |ui: &mut Ui, text: &str| {
+            ui.horizontal_top(|ui| {
+                ui.add_space(gutter);
+                ui.add(egui::Label::new(RichText::new(text).font(Role::Body.font(size::SM)).color(p.text_dim)).wrap());
+            });
+        };
+        let mut picked = None;
+        match answer {
+            Some(PlaceAnswer::Reading) | None => {
+                line(ui, "Reading the list of towns and cities\u{2026}");
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+            }
+            Some(PlaceAnswer::Unavailable(why)) => line(ui, &why),
+            Some(PlaceAnswer::Rows(rows)) if rows.is_empty() => {
+                line(ui, "No town or city of that name. Check the spelling, or type the coordinates in Settings.");
+            }
+            Some(PlaceAnswer::Rows(rows)) => {
+                for (i, row) in rows.iter().enumerate() {
+                    if place_row(ui, row, gutter) || (enter && i == 0) {
+                        picked = Some(i);
+                    }
+                }
+            }
+        }
+        if picked.is_some() {
+            self.query.clear();
+            self.answer = None;
+        }
+        ui.add_space(6.0);
+        picked
+    }
 }
 
 /// What the panel needs to know from the app.
@@ -156,12 +237,12 @@ impl SettingsPanel {
         self.open = true;
         self.tab = Tab::Profile;
         self.query.clear();
-        self.place_focus = true;
+        self.places.focus = true;
     }
 
     /// Starts the place search with `text` typed into it.
     pub fn prefill_place(&mut self, text: &str) {
-        self.place_query = text.to_string();
+        self.places.query = text.to_string();
     }
 
     /// Draws the panel if it is open. Edits go straight into `settings`;
@@ -279,7 +360,9 @@ impl SettingsPanel {
                 });
                 ui.add_space(2.0);
                 if section == Section::Location && (query.trim().is_empty() || finder_matches) {
-                    finder(ui, cx.location, actions);
+                    let asked = location_finder(ui, cx.location, GUTTER);
+                    actions.find_location |= asked.find;
+                    actions.open_location_settings |= asked.open_settings;
                 }
                 if section == Section::Location && (query.trim().is_empty() || places_match) {
                     self.place_finder(ui, actions, find_place);
@@ -583,72 +666,10 @@ impl SettingsPanel {
         actions: &mut PanelActions,
         find_place: &mut dyn FnMut(&str) -> PlaceAnswer,
     ) {
-        let p = palette();
         actions.wants_places = true;
-        let id = egui::Id::unique("place search");
-        let mut enter = false;
-        ui.horizontal(|ui| {
-            ui.add_space(GUTTER);
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut self.place_query)
-                    .id(id)
-                    .hint_text("Search towns and cities")
-                    .char_limit(80)
-                    .desired_width(f32::INFINITY)
-                    .font(Role::Body.font(size::MD))
-                    .margin(egui::Margin { left: 26, right: 8, top: 5, bottom: 5 }),
-            );
-            widgets::paint_icon(ui, pos2(field.rect.left() + 14.0, field.rect.center().y), Icon::Search, p.text_dim);
-            if std::mem::take(&mut self.place_focus) {
-                field.request_focus();
-                field.scroll_to_me(Some(egui::Align::TOP));
-            }
-            enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            if field.has_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
-                self.place_query.clear();
-            }
-        });
-        let query = self.place_query.trim().to_string();
-        if query.is_empty() {
-            self.place_answer = None;
-            ui.add_space(6.0);
-            return;
+        if let Some(i) = self.places.show(ui, GUTTER, find_place) {
+            actions.place = Some(i);
         }
-        let stale = self.place_answer.as_ref().is_none_or(|(q, a)| *q != query || *a == PlaceAnswer::Reading);
-        if stale {
-            self.place_answer = Some((query.clone(), find_place(&query)));
-        }
-        let answer = self.place_answer.as_ref().map(|(_, a)| a.clone());
-        let line = |ui: &mut Ui, text: &str| {
-            ui.horizontal_top(|ui| {
-                ui.add_space(GUTTER);
-                ui.add(egui::Label::new(RichText::new(text).font(Role::Body.font(size::SM)).color(p.text_dim)).wrap());
-            });
-        };
-        let mut picked = None;
-        match answer {
-            Some(PlaceAnswer::Reading) | None => {
-                line(ui, "Reading the list of towns and cities\u{2026}");
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-            }
-            Some(PlaceAnswer::Unavailable(why)) => line(ui, &why),
-            Some(PlaceAnswer::Rows(rows)) if rows.is_empty() => {
-                line(ui, "No town or city of that name. Check the spelling, or type the coordinates below.");
-            }
-            Some(PlaceAnswer::Rows(rows)) => {
-                for (i, row) in rows.iter().enumerate() {
-                    if place_row(ui, row) || (enter && i == 0) {
-                        picked = Some(i);
-                    }
-                }
-            }
-        }
-        if picked.is_some() {
-            actions.place = picked;
-            self.place_query.clear();
-            self.place_answer = None;
-        }
-        ui.add_space(6.0);
     }
 
     fn zone_finder(&mut self, ui: &mut Ui, value: &mut String) {
@@ -715,22 +736,34 @@ impl SettingsPanel {
     }
 }
 
-/// The key that finds the computer's location, and what came of it.
-fn finder(ui: &mut Ui, status: &LocationStatus, actions: &mut PanelActions) {
+/// What the location key asks for.
+#[derive(Debug, Default)]
+pub struct FinderResponse {
+    /// Ask Windows where the computer is.
+    pub find: bool,
+    /// Open Windows' location settings.
+    pub open_settings: bool,
+}
+
+/// The key that finds the computer's location, and what came of it, each
+/// line `gutter` in from the left. Shared by the settings panel and the
+/// first-run setup.
+pub fn location_finder(ui: &mut Ui, status: &LocationStatus, gutter: f32) -> FinderResponse {
+    let mut out = FinderResponse::default();
     let p = palette();
     let finding = *status == LocationStatus::Finding;
     let unsupported = *status == LocationStatus::Unsupported;
     ui.horizontal(|ui| {
-        ui.add_space(GUTTER);
+        ui.add_space(gutter);
         let label = if finding { "Finding\u{2026}" } else { "Find my location" };
         let key = ui.add_enabled_ui(!finding && !unsupported, |ui| widgets::key(ui, label, false)).inner;
         if key.on_hover_text(FIND_HELP).clicked() {
-            actions.find_location = true;
+            out.find = true;
         }
     });
     let line = |ui: &mut Ui, state: Option<State>, text: &str, colour| {
         ui.horizontal_top(|ui| {
-            ui.add_space(GUTTER);
+            ui.add_space(gutter);
             if let Some(state) = state {
                 let (rect, _) = ui.allocate_exact_size(vec2(12.0, 16.0), Sense::hover());
                 widgets::state_square(ui, rect.center(), state);
@@ -750,9 +783,9 @@ fn finder(ui: &mut Ui, status: &LocationStatus, actions: &mut PanelActions) {
             line(ui, Some(State::NoGo), text, p.text);
             if *settings {
                 ui.horizontal(|ui| {
-                    ui.add_space(GUTTER);
+                    ui.add_space(gutter);
                     if widgets::text_button(ui, "Open Windows location settings").clicked() {
-                        actions.open_location_settings = true;
+                        out.open_settings = true;
                     }
                 });
             }
@@ -768,13 +801,14 @@ fn finder(ui: &mut Ui, status: &LocationStatus, actions: &mut PanelActions) {
         }
     }
     ui.add_space(6.0);
+    out
 }
 
 /// One town or city in the place search's list; true when clicked.
-fn place_row(ui: &mut Ui, row: &PlaceRow) -> bool {
+fn place_row(ui: &mut Ui, row: &PlaceRow, gutter: f32) -> bool {
     let p = palette();
     ui.horizontal(|ui| {
-        ui.add_space(GUTTER);
+        ui.add_space(gutter);
         let width = ui.available_width();
         let (rect, response) = ui.allocate_exact_size(vec2(width, PLACE_ROW), Sense::click());
         let hovered = response.hovered();
@@ -913,7 +947,7 @@ mod tests {
                     tab,
                     query: query.into(),
                     zone_open: true,
-                    place_query: "spring".into(),
+                    places: PlaceSearch { query: "spring".into(), ..Default::default() },
                     ..Default::default()
                 };
                 // Each kind of answer the place search can have.

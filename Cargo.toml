@@ -34,7 +34,7 @@ sky-ephem = { path = "crates/sky-ephem" }
 sky-plan = { path = "crates/sky-plan" }
 sky-render = { path = "crates/sky-render" }
 sky-ui = { path = "crates/sky-ui" }
-# sky-plan and sky-net join this list when they have code.
+sky-net = { path = "crates/sky-net" }
 
 # Every dependency is listed here with the reason it is needed.
 # GPU access on Vulkan, Direct3D 12 and Metal.
@@ -57,9 +57,19 @@ egui = { version = "0.38.0", default-features = false }
 egui-winit = { version = "0.38.0", default-features = false, features = ["clipboard", "wayland", "x11"] }
 # Time zones: the user's zone, its daylight-saving rules and abbreviation.
 jiff = "1.1.1"
-# Windows' location service, to find where the computer is when asked.
+# Windows' location service, to find where the computer is when asked;
+# attaching to the console of a terminal the program is started from; and
+# Windows' own HTTP client, for the update check (sky-net only), so the
+# program links no HTTP or TLS code of its own.
 # The same version the graphics stack already uses.
-windows = { version = "0.62.2", features = ["Devices_Geolocation", "Foundation"] }
+windows = { version = "0.62.2", features = [
+    "Devices_Geolocation",
+    "Foundation",
+    "Win32_System_Console",
+    "Web_Http",
+    "Web_Http_Filters",
+    "Web_Http_Headers",
+] }
 # Plays the background music: playback only, and the pure-Rust lewton
 # decoder for Ogg Vorbis (MIT or Apache) rather than the default decoders.
 rodio = { version = "0.23.0", default-features = false, features = ["playback", "lewton"] }

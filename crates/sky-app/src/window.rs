@@ -11,11 +11,13 @@ use crate::music::Music;
 use crate::painter::{Painter, Target, ui_format};
 use crate::state::{Sky, ViewState, nameplate, search_rows, seen, selection_of, site, time_bar, title};
 use crate::tonight::Planner;
+use crate::updates::Updates;
 use anyhow::{Context, Result, anyhow};
 use sky_catalog::Found;
 use sky_render::{GpuChoice, NightFilter, Renderer, Rescale, open_device, pick, scaled_size};
 use sky_ui::egui;
 use sky_ui::settings::{Settings, StartView, carry_changes, round_to};
+use sky_ui::setup::Graphics;
 use sky_ui::store;
 use sky_ui::timebar::TimeAction;
 use std::collections::HashSet;
@@ -40,6 +42,8 @@ const IDLE_REDRAW: Duration = Duration::from_millis(500);
 const SAVE_DELAY: Duration = Duration::from_millis(800);
 /// How often to look for Windows' answer while it finds the location.
 const LOCATION_POLL: Duration = Duration::from_millis(200);
+/// How often to look for the update check's answer while it runs.
+const UPDATES_POLL: Duration = Duration::from_millis(500);
 
 pub fn run(
     view: ViewState,
@@ -53,6 +57,7 @@ pub fn run(
     let mut app = App {
         last: view.settings.clone(),
         saved: loaded.settings,
+        updates: Updates::new(config_dir.clone()),
         files: Files {
             dir: config_dir,
             written: loaded.texts,
@@ -157,6 +162,8 @@ struct App {
     ui_repaint: Option<Instant>,
     /// Asks Windows where the computer is, when the user wants that.
     locator: Locator,
+    /// Asks github.com what the newest version is, if the user allows it.
+    updates: Updates,
     /// The background music, kept in step with the settings each frame.
     music: Music,
     /// The window is minimised (zero size) or hidden from view.
@@ -180,7 +187,16 @@ impl App {
         let attrs = Window::default_attributes()
             .with_title("Hipparchus")
             .with_inner_size(LogicalSize::new(1280.0, 800.0))
-            .with_min_inner_size(LogicalSize::new(1024.0, 640.0));
+            .with_min_inner_size(LogicalSize::new(1024.0, 640.0))
+            // Windows draws this one small, in the title bar; other systems
+            // use it for the taskbar too.
+            .with_window_icon(icon(if cfg!(windows) { ICON_SMALL } else { ICON_LARGE }));
+        // The taskbar and Alt+Tab show the larger one.
+        #[cfg(windows)]
+        let attrs = {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attrs.with_taskbar_icon(icon(ICON_LARGE))
+        };
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| format!("cannot open a window: {e}"))?);
         let surface =
             self.instance.create_surface(window.clone()).map_err(|e| format!("cannot draw into the window: {e}"))?;
@@ -411,6 +427,10 @@ impl App {
 
     fn key(&mut self, ev: &KeyEvent) {
         let PhysicalKey::Code(code) = ev.physical_key else { return };
+        // The first-run setup has the keyboard; the sky's keys wait.
+        if self.interface.setup.open && code != KeyCode::F11 {
+            return;
+        }
         let held_kind = matches!(
             code,
             KeyCode::ArrowLeft
@@ -597,7 +617,6 @@ impl App {
         let home = &mut self.view.settings.profile.home;
         crate::places::move_to(home, &place, self.interface.system_zone());
         let name = home.name.clone();
-        self.interface.offer_location = false;
         self.notify(format!("Showing the sky from {name}"));
     }
 
@@ -609,9 +628,29 @@ impl App {
         if let Ok(fix) = &answer {
             let nearby = crate::places::nearby_name(&self.sky.places, fix.latitude, fix.longitude);
             location::apply(&mut self.view.settings.profile.home, fix, nearby);
-            self.interface.offer_location = false;
         }
         self.notify(location::notice(&answer, &formats));
+    }
+
+    /// Runs the update check when it is allowed and due (never while the
+    /// setup is open, which may yet turn it on), takes its answer, and
+    /// keeps the news card and About in step.
+    fn check_updates(&mut self, open: bool, close: bool) {
+        if open && let Some(card) = &self.updates.card {
+            open_link(&card.url);
+        }
+        if open || close {
+            self.updates.told();
+        }
+        let allowed = self.view.settings.interface.updates;
+        if !self.interface.setup.open {
+            self.updates.start_if_due(allowed);
+        }
+        self.updates.poll(self.view.settings.interface.star_pack);
+        self.interface.news = self.updates.card.as_ref().map(|card| card.shown.clone());
+        if self.interface.about.open {
+            self.interface.about.updates = self.updates.status(allowed);
+        }
     }
 
     fn redraw(&mut self) {
@@ -667,6 +706,7 @@ impl App {
             timeline: timeline.as_ref(),
             time: time.as_ref(),
             frame_times: readout.as_deref(),
+            graphics: self.gpu.as_ref().map_or(Graphics::Unknown, |g| crate::quality::graphics_of(g.kind)),
         };
         let (mut output, actions) =
             self.interface.run(input, &mut self.view.settings, &shown, &mut find, &mut find_place);
@@ -710,12 +750,12 @@ impl App {
         if actions.open_location_settings {
             location::open_settings();
         }
-        if actions.dismiss_offer {
-            self.interface.offer_location = false;
-            // Writing the profile now means the offer is not made again.
+        if actions.setup_done {
+            // Writing the profile now means the setup is not shown again.
             self.files.due = Some(Instant::now());
         }
         self.take_location();
+        self.check_updates(actions.news_open, actions.news_close);
         let sound = &self.view.settings.sound;
         self.music.update(sound.music, sound.volume, self.minimised || self.occluded);
         if actions.use_current_view {
@@ -725,6 +765,11 @@ impl App {
                 altitude: round_to(c.altitude.to_degrees(), 1),
                 fov: round_to(c.fov.to_degrees(), 1),
             };
+        }
+        for command in &output.platform_output.commands {
+            if let egui::OutputCommand::OpenUrl(link) = command {
+                open_link(&link.url);
+            }
         }
         if let Some(state) = &mut self.egui {
             state.handle_platform_output(&window, std::mem::take(&mut output.platform_output));
@@ -934,6 +979,10 @@ impl ApplicationHandler for App {
             self.ui_repaint =
                 Some(self.ui_repaint.map_or(Instant::now() + LOCATION_POLL, |t| t.min(Instant::now() + LOCATION_POLL)));
         }
+        if self.updates.busy() {
+            self.ui_repaint =
+                Some(self.ui_repaint.map_or(Instant::now() + UPDATES_POLL, |t| t.min(Instant::now() + UPDATES_POLL)));
+        }
         let animating = self.view.clock.is_fast() || !self.held.is_empty() || self.view.glide.is_some();
         if animating {
             event_loop.set_control_flow(ControlFlow::Poll);
@@ -955,6 +1004,43 @@ impl ApplicationHandler for App {
     }
 }
 
+/// Opens a web address from the interface in the browser. Only https
+/// addresses are opened: the interface has no others.
+fn open_link(url: &str) {
+    if !url.starts_with("https://") || url.contains(char::is_whitespace) {
+        return;
+    }
+    #[cfg(windows)]
+    let opener = "explorer.exe";
+    #[cfg(target_os = "macos")]
+    let opener = "open";
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let opener = "xdg-open";
+    if let Err(e) = std::process::Command::new(opener).arg(url).spawn() {
+        eprintln!("could not open {url}: {e}");
+    }
+}
+
+/// The program's icon, for the window's title bar and the taskbar; made
+/// by tools/pipeline/icon.py, like the icon in hipparchus.exe.
+const ICON_SMALL: &[u8] = include_bytes!("../../../assets/brand/hipparchus-icon-32.png");
+const ICON_LARGE: &[u8] = include_bytes!("../../../assets/brand/hipparchus-icon-64.png");
+
+/// An icon from a PNG, or None if it cannot be read (the window then
+/// has the system's).
+fn icon(png_bytes: &[u8]) -> Option<winit::window::Icon> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    if info.color_type != png::ColorType::Rgba {
+        return None;
+    }
+    buf.truncate(info.buffer_size());
+    winit::window::Icon::from_rgba(buf, info.width, info.height).ok()
+}
+
 fn screenshot_dir() -> PathBuf {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
     match home.map(|h| PathBuf::from(h).join("Pictures")) {
@@ -966,4 +1052,21 @@ fn screenshot_dir() -> PathBuf {
 /// An instant far enough back that the next title update happens at once.
 fn long_ago() -> Instant {
     Instant::now().checked_sub(TITLE_INTERVAL).unwrap_or_else(Instant::now)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Both window icons decode, at their sizes, and nothing else does.
+    #[test]
+    fn the_icons_decode() {
+        for (png_bytes, size) in [(ICON_SMALL, 32), (ICON_LARGE, 64)] {
+            assert!(icon(png_bytes).is_some(), "{size} px");
+            let decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+            let info = decoder.read_info().map(|r| (r.info().width, r.info().height)).ok();
+            assert_eq!(info, Some((size, size)));
+        }
+        assert!(icon(b"not a png").is_none());
+    }
 }

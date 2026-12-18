@@ -117,6 +117,7 @@ pub fn screenshot(
             timeline: timeline.as_ref(),
             time: time.as_ref(),
             frame_times: None,
+            graphics: sky_ui::setup::Graphics::Unknown,
         };
         let mut find = |query: &str| search_rows(sky, &frame, &bodies, query).1;
         if interface.panel.open {

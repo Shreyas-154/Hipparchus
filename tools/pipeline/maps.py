@@ -9,7 +9,7 @@ the left edge (0° in the middle), as an 8-bit sRGB PNG twice as wide as it
 is tall. Resizing is done in linear light, so fine detail averages to the
 right brightness.
 
-Sources (all free to use and redistribute; credits go in THIRD_PARTY.md):
+Sources (all free to use and redistribute; credits go in CREDITS.md):
 
 - Moon: LRO LROC WAC colour, from the CGI Moon Kit of NASA's Scientific
   Visualization Studio (public domain).

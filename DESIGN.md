@@ -302,6 +302,36 @@ selects the object and glides the view to it (section 5).
   the time of day in the site's zone, and Go. Clicking a day goes there
   at the same time of day. A press outside it, or Esc, closes it.
 
+### 4.2c First-run setup
+
+- The first time Hipparchus starts (no profile yet, and no place given
+  on the command line), a card 500 wide over the sky dimmed to 60%, its
+  top about 270 above the middle. Four steps, named in a row at its top,
+  the one showing lit with a bar under it, those done in full text,
+  those to come dim: You, Place, Experience, Stars.
+- You: a welcome, and the name (optional; kept on this computer).
+  Place: Find my location, and the town search, as in the settings;
+  under them the place the sky is shown from. Experience: three choices
+  in plain words, each saying what it changes. Stars: the three packs
+  with what each holds and its size, the one that suits the experience
+  and the graphics marked "recommended for you" and chosen until the
+  user picks; a line says the downloads come in a later update. Under
+  them, "Tell me when updates are out", unticked: what it asks of
+  github.com, how often, and that it sends only the version.
+- The update check, if ticked (or turned on later in Settings,
+  Interface): at most once a day, at start, never while the setup is
+  open. Anything new (a newer version, or the star pack chosen once it
+  is ready) is said once, on a card under the top strip, centred, 420
+  wide: the news, a line more, a "What's new" key that opens its
+  release page, and a close cross. Nothing is downloaded or installed
+  by the app. About says what the last check found.
+- Choices are rows with a square marker, filled when chosen (shape, not
+  only colour). The foot: Skip setup at the left; Back and Next (Start
+  at the last step) at the right. Every answer goes into the settings
+  at once and can be changed there; finishing or skipping writes the
+  profile, so the setup is not shown again. The sky's keys wait while
+  it is open.
+
 ### 4.3 Sky marks
 
 | Mark | Alidade | Plate | Console |

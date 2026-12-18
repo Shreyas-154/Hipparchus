@@ -37,6 +37,13 @@ hipparchus --look M31 --ui --open sky --screenshot settings.png
 hipparchus --help
 ```
 
+On Windows a release build is a windowed program, so no console window
+opens behind it. Started from a terminal it prints there all the same,
+but Command Prompt does not wait for a windowed program: its prompt
+comes back first. `start /wait hipparchus --help` waits; PowerShell and
+Git Bash wait when the output is piped (`hipparchus --help | more`). A
+debug build keeps its own console.
+
 To measure a change's cost, draw frames without a window, on each kind of
 graphics the computer has:
 
@@ -66,7 +73,7 @@ hipparchus --gpu software --bench 10 --quality low
   or sky-culture data from Stellarium or any other project. Studying how
   others solved a problem is fine; copying is not. Every new dataset
   needs a licence compatible with GPL-3.0 and an entry in
-  [THIRD_PARTY.md](THIRD_PARTY.md).
+  [CREDITS.md](CREDITS.md).
 - **Copy**: short, plain and specific, as in DESIGN.md section 9.
 - **Settings**: a new setting is one declaration in
   `crates/sky-ui/src/settings.rs` (key, label, help, kind, range). The
