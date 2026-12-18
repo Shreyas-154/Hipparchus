@@ -462,6 +462,9 @@ impl App {
             KeyCode::Comma if ctrl && !ev.repeat => self.interface.panel.open = !self.interface.panel.open,
             KeyCode::KeyF if ctrl && !ev.repeat => self.interface.search.focus(),
             _ if ctrl => return,
+            // ? (shift and /) or F1: every shortcut.
+            KeyCode::Slash if shift && !ev.repeat => self.interface.keys.open = !self.interface.keys.open,
+            KeyCode::F1 if !ev.repeat => self.interface.keys.open = !self.interface.keys.open,
             KeyCode::Slash if !ev.repeat => self.interface.search.focus(),
             KeyCode::KeyT if !ev.repeat => self.toggle_tracking(),
             KeyCode::KeyV if !ev.repeat => self.visit(),
@@ -517,7 +520,9 @@ impl App {
                 self.view.camera = self.view.start_camera();
             }
             KeyCode::Escape if !ev.repeat => {
-                if self.interface.time.open {
+                if self.interface.keys.open {
+                    self.interface.keys.open = false;
+                } else if self.interface.time.open {
                     self.interface.time.open = false;
                 } else if self.interface.panel.open {
                     self.interface.panel.open = false;

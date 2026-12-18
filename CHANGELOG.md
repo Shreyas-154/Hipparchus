@@ -12,6 +12,11 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The Keys key in the top strip (and F1 or `?`): every shortcut in a card
+  over the sky, in five groups, with the keys drawn as keycaps. Esc or a
+  click outside closes it. `--open keys` opens it. The search box now
+  narrows, and moves into the gap, when the strip's keys leave less room,
+  instead of covering the Tonight key on narrow windows.
 - "Run the setup again", under You in Settings, Profile: the first-run
   setup from its first step, for anyone who skipped it or wants to answer
   again. Searching the settings for "setup" finds it.

@@ -274,7 +274,9 @@ log.
 
 ### 4.2a Search
 
-A field in the middle of the top strip, 320 wide, with the search icon
+A field in the middle of the top strip, 320 wide (narrower when the
+strip's keys leave less room, and moved into the gap between the name
+and the keys rather than covering either), with the search icon
 and, while empty, the `/` key that opens it. Below it, while a query is
 typed, a list 400 wide of up to eight rows: the name (`body` `md`) with
 where it is now on the right ("37° up", or "below the horizon" in
@@ -301,6 +303,17 @@ selects the object and glides the view to it (section 5).
   15 October 1582 the dates are Julian, and a line says so. Under it,
   the time of day in the site's zone, and Go. Clicking a day goes there
   at the same time of day. A press outside it, or Esc, closes it.
+
+### 4.2d Keys
+
+- A Keys key in the top strip, between Red and About, and F1 or `?`,
+  open a card over the sky dimmed to half: every shortcut in five groups
+  (look around, find and follow, time, show and hide, panels and
+  windows), three columns on a wide window, two or one on narrower ones.
+  Each row: the keys as small keycaps (data face, `surface.inset`, a rule
+  and a darker line under, like a key's edge), "or" between
+  alternatives, then what it does in the words the settings use.
+- Esc, the close cross, or a click outside the card closes it.
 
 ### 4.2c First-run setup
 

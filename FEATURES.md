@@ -136,6 +136,7 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   to keep your eyes dark-adapted at the telescope. Its brightness is a
   setting; the title bar turns dark and the mouse pointer red with it.
   Screenshots stay in colour.
+- **Every shortcut in one card**: the Keys key at the top, or F1 or `?`.
 - A settings panel in three tabs (Sky, Profile, App) with search, live
   preview, and a switch for everything on the sky.
 - Experience levels: Beginner explains each setting and keeps readouts

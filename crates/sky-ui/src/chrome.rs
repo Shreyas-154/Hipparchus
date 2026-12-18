@@ -25,6 +25,8 @@ pub struct StripResponse {
     pub toggle_red: bool,
     /// The About key was pressed.
     pub toggle_about: bool,
+    /// The Keys key was pressed.
+    pub toggle_keys: bool,
     /// A search result was chosen: its place in what `find` returned.
     pub picked: Option<usize>,
 }
@@ -35,12 +37,13 @@ pub struct StripKeys {
     pub tonight: bool,
     pub red: bool,
     pub about: bool,
+    pub keys: bool,
     pub settings: bool,
 }
 
 /// The top strip: the mark and name at the left, the search box in the
-/// middle, the Tonight, red night mode, About and settings keys at the
-/// right. Mode keys join it as they are built.
+/// middle, the Tonight, red night mode, Keys, About and settings keys at
+/// the right. Mode keys join it as they are built.
 pub fn top_strip(
     ui: &mut Ui,
     mark: Option<&egui::TextureHandle>,
@@ -57,27 +60,40 @@ pub fn top_strip(
             [pos2(strip.left() - 12.0, strip.bottom() + 4.0), pos2(strip.right() + 12.0, strip.bottom() + 4.0)],
             Stroke::new(1.0, p.rule),
         );
+        // Where the name ends and the keys begin: the search box fits
+        // between them.
+        let (mut name_right, mut keys_left) = (strip.left(), strip.right());
         ui.horizontal_centered(|ui| {
             if let Some(mark) = mark {
                 ui.add(egui::Image::new((mark.id(), vec2(20.0, 20.0)))).on_hover_text("Hipparchus");
             }
             ui.add_space(2.0);
             ui.label(egui::RichText::new("Hipparchus").font(Role::Display.font(size::LG)).color(p.text));
+            name_right = ui.min_rect().right();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let key = widgets::key(ui, "Settings", keys.settings).on_hover_text("Settings and profile (Ctrl+,)");
                 out.toggle_settings = key.clicked();
                 let key =
                     widgets::key(ui, "About", keys.about).on_hover_text("About Hipparchus, the astronomer and the app");
                 out.toggle_about = key.clicked();
+                let key = widgets::key(ui, "Keys", keys.keys).on_hover_text("Every keyboard shortcut (F1)");
+                out.toggle_keys = key.clicked();
                 let key = widgets::key(ui, "Red", keys.red)
                     .on_hover_text("Red night mode, to keep your eyes dark-adapted (R)");
                 out.toggle_red = key.clicked();
                 let key = widgets::key(ui, "Tonight", keys.tonight)
                     .on_hover_text("What is worth seeing tonight, and when (U)");
                 out.toggle_tonight = key.clicked();
+                keys_left = ui.min_rect().left();
             });
         });
-        let field = Rect::from_center_size(strip.center(), vec2(SEARCH_WIDTH, CONTROL_HEIGHT));
+        // Centred in the window if there is room, else in the gap, and no
+        // wider than the gap allows.
+        let (gap_left, gap_right) = (name_right + 16.0, keys_left - 16.0);
+        let width = SEARCH_WIDTH.min(gap_right - gap_left).max(120.0);
+        let centre =
+            strip.center().x.clamp(gap_left + width / 2.0, (gap_right - width / 2.0).max(gap_left + width / 2.0));
+        let field = Rect::from_center_size(pos2(centre, strip.center().y), vec2(width, CONTROL_HEIGHT));
         out.picked = search.show(ui, field, find);
     });
     out

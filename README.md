@@ -128,6 +128,7 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 | M | music on or off |
 | Home, Ctrl+, | starting view, settings |
 | F3, F11, F12, Esc | frame times, fullscreen, screenshot, close or let go |
+| F1, `?`, the Keys key | every shortcut, in one card |
 
 ## Install
 
