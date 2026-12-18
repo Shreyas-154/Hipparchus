@@ -27,6 +27,7 @@ pub fn equatorial_radius_km(body: Body) -> f64 {
         Body::Saturn => 60_268.0,
         Body::Uranus => 25_559.0,
         Body::Neptune => 24_764.0,
+        Body::Pluto => 1188.3,
     }
 }
 
@@ -43,6 +44,7 @@ pub fn tint(body: Body) -> [f32; 3] {
         Body::Saturn => [1.0, 0.91, 0.74],
         Body::Uranus => [0.78, 0.95, 1.0],
         Body::Neptune => [0.62, 0.78, 1.0],
+        Body::Pluto => [1.0, 0.9, 0.78],
     }
 }
 
@@ -151,6 +153,11 @@ pub fn magnitude(s: &Sighting, jd_tdb: f64, with_rings: bool) -> (f64, bool) {
                 v += 7.944e-3 * alpha.min(133.0) + 9.617e-5 * alpha.min(133.0).powi(2);
             }
             (distance_term + v, alpha <= 133.0)
+        }
+        Body::Pluto => {
+            // V(1,0) and the phase coefficient the Astronomical Almanac uses;
+            // Pluto's phase angle never passes 2°.
+            (distance_term - 1.01 + 0.041 * alpha, alpha <= 2.0)
         }
     }
 }

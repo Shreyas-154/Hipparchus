@@ -43,7 +43,7 @@ pub struct Toggles {
     /// Photographs of galaxies, clusters and nebulae, where the sky data
     /// has them.
     pub photos: bool,
-    /// Mercury to Neptune.
+    /// Mercury to Neptune, and the dwarf planet Pluto.
     pub planets: bool,
     pub sun_and_moon: bool,
     pub star_names: bool,

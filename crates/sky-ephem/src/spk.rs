@@ -265,13 +265,16 @@ impl Spk {
             Body::Saturn => (6, 699),
             Body::Uranus => (7, 799),
             Body::Neptune => (8, 899),
+            Body::Pluto => (9, 999),
         };
         // DE440 gives the planets' system barycentres; the centre offset is
         // in the file for Mercury and Venus (where it is zero) and in the
         // satellite files for the others. Without it the barycentre stands
         // in: within 300 km of the centre for Jupiter and Saturn, and within
         // 1000 km of JPL's newer orbits for Uranus and Neptune, which is
-        // under 0.06″ on the sky (checked against Horizons).
+        // under 0.06″ on the sky (checked against Horizons). Pluto's centre
+        // is about 2100 km from the barycentre it shares with Charon, under
+        // 0.1″ at its distance.
         if self.has(center, bary) { vec![(bary, 0), (center, bary)] } else { vec![(bary, 0)] }
     }
 }

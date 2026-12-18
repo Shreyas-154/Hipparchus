@@ -812,14 +812,15 @@ pub(crate) fn phase_name(lit: f64, waxing: bool) -> &'static str {
     }
 }
 
-/// "planet in Gemini", "our star in Sagittarius", "waxing crescent in
-/// Aquarius".
+/// "planet in Gemini", "dwarf planet in Capricornus", "our star in
+/// Sagittarius", "waxing crescent in Aquarius".
 fn body_kind(v: &BodyView, frame: &SkyFrame, data: &SkyData, bodies: &[BodyView]) -> String {
     let place =
         data.constellation_at(v.sighting.geometric.normalize()).map(|c| format!(" in {}", c.name)).unwrap_or_default();
     match v.body() {
         Body::Sun => format!("our star{place}"),
         Body::Moon => format!("{}{place}", moon_phase(v, frame, bodies)),
+        Body::Pluto => format!("dwarf planet{place}"),
         _ => format!("planet{place}"),
     }
 }
@@ -1735,7 +1736,7 @@ mod tests {
         assert!(shown.subtitle.contains("Greenwich"));
         let before = shown.times.clone();
         let titles = |s: usize| shown.sections[s].rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>();
-        assert_eq!(titles(0), ["Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"]);
+        assert_eq!(titles(0), ["Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"]);
         // Mercury is lost in the Sun's glare; Jupiter is up late.
         let mercury = &shown.sections[0].rows[1];
         assert!(mercury.hidden && mercury.detail.contains("Sun"), "{mercury:?}");

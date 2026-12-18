@@ -13,9 +13,9 @@ use sky_core::frames::enu_from_altaz;
 use sky_core::{Mat3, SkyFrame, Vec3};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-/// The narrowest field: one arcminute, a high-power telescope's view, in
-/// which Jupiter fills most of the screen.
-pub const MIN_FOV_DEG: f64 = 1.0 / 60.0;
+/// The narrowest field: ten arcseconds, so that even a small Mars (it can
+/// be under 4″ across) fills much of the screen, and Jupiter overflows it.
+pub const MIN_FOV_DEG: f64 = 10.0 / 3600.0;
 pub const MAX_FOV_DEG: f64 = 200.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -67,7 +67,7 @@ impl Camera {
 
     /// Faintest magnitude drawn, deeper as the field narrows: 15 at the
     /// narrowest, as a telescope at high power shows, so the moons of
-    /// Uranus and Neptune appear.
+    /// Uranus and Neptune appear, and Pluto (about 14.4).
     pub fn magnitude_limit(&self) -> f64 {
         (6.3 + 2.4 * (60.0 / self.fov.to_degrees()).log10()).clamp(5.6, 15.0)
     }

@@ -205,7 +205,7 @@ def earth_orbit() -> None:
 
 # NAIF codes Horizons and the ephemeris use.
 BODIES = [("Sun", "10"), ("Moon", "301"), ("Mercury", "199"), ("Venus", "299"), ("Mars", "499"),
-          ("Jupiter", "599"), ("Saturn", "699"), ("Uranus", "799"), ("Neptune", "899")]
+          ("Jupiter", "599"), ("Saturn", "699"), ("Uranus", "799"), ("Neptune", "899"), ("Pluto", "999")]
 
 # UTC dates with measured Earth orientation, chosen for variety: Venus
 # crossing the Sun (2004), a total solar eclipse (2017), the Jupiter-Saturn
@@ -586,7 +586,12 @@ if __name__ == "__main__":
     import sys
 
     GOLDEN.mkdir(parents=True, exist_ok=True)
-    # `golden.py orientation` or `golden.py moons` writes only those files.
+    # `golden.py orientation`, `golden.py planets` or `golden.py moons`
+    # writes only those files.
+    if sys.argv[1:] == ["planets"]:
+        sun_moon_planets()
+        orientation()
+        sys.exit()
     if sys.argv[1:] == ["orientation"]:
         orientation()
         sys.exit()

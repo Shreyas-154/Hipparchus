@@ -15,10 +15,10 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   parallax, the bending of starlight by the Sun, aberration and Earth
   orientation, all applied on the graphics card. Refraction for the air at
   your height, which you can turn off to see the airless sky.
-- The Sun, Moon and planets from NASA JPL's DE440 ephemeris, checked against
+- The Sun, Moon, planets and the dwarf planet Pluto from NASA JPL's DE440 ephemeris, checked against
   JPL Horizons: true sizes, phases lit from the right side, magnitudes, and
   discs flattened by refraction near the horizon.
-- Zoom to a telescope's view, one arcminute across: the Moon's seas and
+- Zoom to a telescope's view, down to ten arcseconds across: the Moon's seas and
   craters turned with its libration, Mars's markings, Jupiter's belts with
   the Great Red Spot where it is today, and Saturn with its rings, the
   Cassini Division and the shadows of globe and rings, all turned as the

@@ -982,7 +982,19 @@ fn body_instances(
         let planet = !matches!(body, Body::Sun | Body::Moon);
         let fade = if planet { smoothstep(1.5, 4.0, disc_px) } else { smoothstep(4.0, 16.0, disc_px) };
         if fade < 1.0 {
-            out.points.push(point(v.sighting.astrometric(), v.magnitude, fade, rgb));
+            // A body the user has selected is always drawn, a little brighter
+            // than the faintest the field shows: once you know exactly where
+            // to look, as for Pluto in a large telescope, you find it.
+            // The shaders dim it by the air it is seen through, as for a star.
+            let selected = scene.selected == Some(crate::scene::Selection::Body(body));
+            let shown = if selected {
+                let up = v.observed.z.max(0.0);
+                let extinction = 0.25 * (1.0 / (up + 0.025 * (-11.0 * up).exp()) - 1.0);
+                v.magnitude.min(scene.camera.magnitude_limit() - 2.0 - extinction)
+            } else {
+                v.magnitude
+            };
+            out.points.push(point(v.sighting.astrometric(), shown, fade, rgb));
         }
         if fade <= 0.0 && planet {
             continue;

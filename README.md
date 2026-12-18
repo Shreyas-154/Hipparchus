@@ -85,7 +85,7 @@ every star.
 ## Features
 
 - **An accurate sky.** Stars within 0.02″ of the IAU's reference software;
-  the Sun, Moon and planets from NASA JPL's DE440; any date from 4713 BC to
+  the Sun, Moon, planets and Pluto from NASA JPL's DE440; any date from 4713 BC to
   AD 9999.
 - **118,000 stars, 88 constellations, 12,000 galaxies, clusters and
   nebulae**, with photographs of thirty-one of the finest laid on the sky.

@@ -65,7 +65,7 @@ pub fn polar_ratio(body: Body) -> f64 {
         Body::Saturn => 54_364.0,
         Body::Uranus => 24_973.0,
         Body::Neptune => 24_341.0,
-        Body::Sun | Body::Moon | Body::Venus => return 1.0,
+        Body::Sun | Body::Moon | Body::Venus | Body::Pluto => return 1.0,
     };
     polar / crate::physical::equatorial_radius_km(body)
 }
@@ -178,6 +178,7 @@ pub fn elements(body: Body, d: f64) -> Option<(f64, f64, f64)> {
             let n = (357.85 + 52.316 * t).to_radians();
             (299.36 + 0.70 * n.sin(), 43.46 - 0.51 * n.cos(), 249.978 + 541.139_775_7 * d - 0.48 * n.sin())
         }
+        Body::Pluto => (132.993, -6.163, 302.695 + 56.362_522_5 * d),
     })
 }
 

@@ -111,7 +111,8 @@ pub struct Tonight {
     /// The darkest the night gets, and when.
     pub darkness: Option<(Twilight, (f64, f64))>,
     pub moon: Option<MoonTonight>,
-    /// The Moon and the planets, Mercury to Neptune, in that order.
+    /// The Moon, the planets, Mercury to Neptune, and the dwarf planet
+    /// Pluto, in that order.
     pub bodies: Vec<Entry>,
     /// Best first.
     pub deep_sky: Vec<Entry>,
@@ -229,7 +230,16 @@ pub fn plan_in(sky: &NightSky, inputs: &Inputs) -> Tonight {
     let mut bodies = Vec::new();
     if night.kind != NightKind::SunUp {
         bodies.push(cx.body_entry(Body::Moon, moon, span));
-        for body in [Body::Mercury, Body::Venus, Body::Mars, Body::Jupiter, Body::Saturn, Body::Uranus, Body::Neptune] {
+        for body in [
+            Body::Mercury,
+            Body::Venus,
+            Body::Mars,
+            Body::Jupiter,
+            Body::Saturn,
+            Body::Uranus,
+            Body::Neptune,
+            Body::Pluto,
+        ] {
             if let Some(track) = timeline.body(inputs.ephemeris, body) {
                 bodies.push(cx.body_entry(body, &track, civil));
             }

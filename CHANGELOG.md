@@ -12,6 +12,19 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- A deeper zoom: the narrowest field is ten arcseconds instead of one
+  arcminute, so Mars fills the screen even when it is small and far, and
+  Visit frames it as it frames the other planets. A selected body is
+  always drawn inside its ring, a little brighter than the faintest the
+  field shows, so Pluto can be found once it is chosen.
+- Pluto, the dwarf planet: in search ("dwarf planet in Sagittarius"),
+  the nameplate, Visit, labels and Tonight, which says it takes a large
+  telescope. Its place is DE440's barycentre of Pluto and Charon, already
+  in the shipped `de440s.bsp` (within 0.1″ of Pluto's centre); its
+  magnitude follows the Astronomical Almanac (V(1,0) = -1.01, 0.041 a
+  degree of phase); its radius and pole are the IAU's. About magnitude
+  14.4, it shows at the narrowest fields, where the drawn stars reach
+  14.8. Checked against JPL Horizons at the planets' 20 dates and places.
 - The Keys key in the top strip (and F1 or `?`): every shortcut in a card
   over the sky, in five groups, with the keys drawn as keycaps. Esc or a
   click outside closes it. `--open keys` opens it. The search box now
