@@ -82,6 +82,8 @@ pub const FIND_HELP: &str = "Asks Windows where this computer is: by GPS if it h
      service; Hipparchus sends nothing itself.";
 
 /// Words that bring the location finder up in a search.
+/// Words that find the key to run the first-run setup again.
+const SETUP_WORDS: &str = "run the setup again first-run welcome onboarding start over";
 const FIND_WORDS: &str = "find my location detect gps wi-fi wifi where am i";
 /// Words that bring the place search up in a search.
 const PLACE_WORDS: &str = "place search town city village country move";
@@ -214,6 +216,9 @@ pub struct PanelContext<'a> {
     pub system_zone: Option<&'a str>,
     /// Where finding the computer's location has got to.
     pub location: &'a LocationStatus,
+    /// Settings this build does not offer, by path ("interface.updates"):
+    /// left out of the panel and its search.
+    pub hidden: &'a [&'a str],
 }
 
 /// What the user asked for that the panel cannot do itself.
@@ -229,6 +234,8 @@ pub struct PanelActions {
     pub place: Option<usize>,
     /// The place search is showing, so its list will be wanted.
     pub wants_places: bool,
+    /// Open the first-run setup again.
+    pub run_setup: bool,
 }
 
 impl SettingsPanel {
@@ -342,14 +349,20 @@ impl SettingsPanel {
             ui.set_max_width(ui.available_width() - 8.0);
             let mut first = true;
             for section in sections {
-                let specs: Vec<&Spec> = SPECS.iter().filter(|s| s.section == section && s.matches(&query)).collect();
+                let specs: Vec<&Spec> = SPECS
+                    .iter()
+                    .filter(|s| s.section == section && s.matches(&query) && !cx.hidden.contains(&s.path().as_str()))
+                    .collect();
                 let asked = |words: &str| {
                     section == Section::Location
                         && !query.trim().is_empty()
                         && words.contains(query.trim().to_lowercase().as_str())
                 };
                 let (finder_matches, places_match) = (asked(FIND_WORDS), asked(PLACE_WORDS));
-                if specs.is_empty() && !finder_matches && !places_match {
+                let setup_matches = section == Section::You
+                    && !query.trim().is_empty()
+                    && SETUP_WORDS.contains(query.trim().to_lowercase().as_str());
+                if specs.is_empty() && !finder_matches && !places_match && !setup_matches {
                     continue;
                 }
                 ui.add_space(if first { 8.0 } else { 18.0 });
@@ -369,6 +382,19 @@ impl SettingsPanel {
                 }
                 for spec in specs {
                     self.row(ui, spec, settings, cx, inline_help);
+                }
+                if section == Section::You && (query.trim().is_empty() || setup_matches) {
+                    ui.horizontal(|ui| {
+                        ui.add_space(GUTTER);
+                        if widgets::text_button(ui, "Run the setup again")
+                            .on_hover_text(
+                                "Your name, your place, how well you know the sky and the stars you want, step by step",
+                            )
+                            .clicked()
+                        {
+                            actions.run_setup = true;
+                        }
+                    });
                 }
                 if section == Section::View {
                     ui.horizontal(|ui| {
@@ -971,6 +997,7 @@ mod tests {
                     save_error: Some("disk full"),
                     system_zone: Some("Europe/London"),
                     location: &statuses[i % statuses.len()],
+                    hidden: &["interface.updates"],
                 };
                 let before = settings.clone();
                 for _ in 0..2 {

@@ -11,6 +11,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   the portable zip and the installer, and attaches them to a draft GitHub release, with
   `latest.toml` for the update check.
 
+## Making a release
+
+1. Set `version` in the root `Cargo.toml` (for example `0.1.0`, without `-dev`), move the
+   changelog's Unreleased entries under that version, and commit.
+2. Tag that commit `v0.1.0` and push the tag. The workflow stops if the tag and `Cargo.toml`
+   disagree, if the icon cannot be built into the exe, or if any part of the data is missing.
+3. Check the draft release it makes, then publish it. Only then does the update check see it.
+4. Set the version to the next one with `-dev` (`0.2.0-dev`) and commit.
+
 ## The update check
 
 When the user allows it, the app reads
@@ -26,7 +35,7 @@ packs = ["extended"]
 ```
 
 The release workflow writes it with `packs = []`; add a pack's key there once its
-download is part of the release. The check works only while the repository is public.
+download is part of the release.
 
 ## The icon
 
@@ -44,7 +53,7 @@ python tools\pipeline\skydata.py all
 mkdir dist\Hipparchus
 copy target\release\hipparchus.exe dist\Hipparchus\
 xcopy /E /I skydata dist\Hipparchus\skydata
-copy LICENSE dist\Hipparchus\ & copy README.md dist\Hipparchus\ & copy CREDITS.md dist\Hipparchus\
+copy LICENSE dist\Hipparchus\ & copy README.md dist\Hipparchus\ & copy CREDITS.md dist\Hipparchus\ & copy PRIVACY.md dist\Hipparchus\
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.1.0 /DSourceDir=%CD%\dist\Hipparchus /DOutputDir=%CD%\dist packaging\windows\hipparchus.iss
 ```
 
@@ -60,7 +69,3 @@ open-source projects for free. Steps, once:
 3. Sign both `hipparchus.exe` (before the installer and zip are built) and the installer.
 
 The signature names the SignPath Foundation as publisher.
-
-## Still to do before the first release
-
-- Make the repository public, so the releases and the update check can be reached.

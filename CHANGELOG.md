@@ -12,6 +12,33 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- "Run the setup again", under You in Settings, Profile: the first-run
+  setup from its first step, for anyone who skipped it or wants to answer
+  again. Searching the settings for "setup" finds it.
+- PRIVACY.md, the privacy policy the Microsoft Store asks for: what the
+  app keeps (its settings, in plain text on the computer), when it asks
+  Windows for the location, and what the update check sends (the version,
+  once a day, only when turned on; never in the Store copy). The release
+  zip, installer and Store package carry it, and the README links it.
+- `packaging/msix/listing.md`: the Store page's text, field by field.
+- A red mouse pointer in red night mode. The red filter covers what the
+  app draws, but the pointer was the system's, white. In red mode the
+  app now gives egui its own: the arrow, or the text beam over text, in
+  red mode's brightest red with a thin black edge, sized to the
+  display's scaling (`sky-app/src/cursor.rs`).
+- The Microsoft Store package: `packaging/msix/` holds its manifest and
+  `build.ps1`, which builds `Hipparchus-<version>-x64.msix` from the same
+  folder as the portable zip, with logos and tiles drawn by
+  `tools/pipeline/icon.py` into `assets/brand/msix/`. It asks only to run
+  as a desktop program and to use the location. The release workflow
+  builds it when the Store identity is set as repository variables. A
+  copy installed from the Store knows it and leaves out the update check
+  (the setup's question, the setting and the card): the Store keeps it up
+  to date, and About says so.
+- Every credit in About: "Read every credit" shows CREDITS.md in full
+  inside the program, as the licence's full text is shown, since a copy
+  from the Store keeps its files where people cannot easily open them.
+  `--open credits` opens About with it showing.
 - An update check, off until the user allows it, in the first-run
   setup's last step ("Tell me when updates are out") or in Settings,
   Interface. At most once a day, at start, `sky-net` asks github.com for
@@ -415,6 +442,28 @@ follow [Semantic Versioning](https://semver.org/).
   length checks, rejection of impossible values; fuzz targets.
 
 ### Fixed
+- The release would have shipped without the surface maps, the Milky
+  Way, the planets' moons and the photographs: its workflow installed no
+  numpy, Pillow or OpenEXR, and the pipeline skips what needs them. It
+  now installs the pinned versions (`tools/pipeline/requirements-release.txt`,
+  on Python 3.14) and sets `HIPPARCHUS_REQUIRE_ALL`, with which any part
+  of the data that would be left out stops the build instead.
+- A release tag whose version is not the one in `Cargo.toml` stops the
+  release workflow: the program shows its version, and the update check
+  compares it with the newest release, so a v0.1.0 tag building a
+  "0.1.0-dev" program would tell every user that 0.1.0 is out.
+  `packaging/windows/README.md` lists the steps of a release.
+- NASA moved its Scientific Visualization Studio's files: the Moon map's
+  old address now answers with a small JPEG preview (its pinned checksum
+  caught it). The Moon map and the Milky Way are fetched from
+  assets.science.nasa.gov directly.
+- The Gaia stars each photograph is checked against now come from ESA's
+  Gaia archive first, which answers in seconds. VizieR's mirrors stop a
+  sorted request after a minute, which crowded fields such as Omega
+  Centauri and 47 Tucanae need, so a build from scratch refused their
+  photos; VizieR is now asked unsorted, as the fallback. M33's frame,
+  0.74° across from its centre, is checked against Gaia, as when the
+  data were built.
 - Centre, from a field narrower than the Sun, the Moon or a planet,
   left the view inside its disc; it now opens the field to show all of
   it (Saturn with its rings), as it already did for galaxies, nebulae
@@ -432,6 +481,10 @@ follow [Semantic Versioning](https://semver.org/).
   writes the licence and credit into the star file's manifest entry.
 
 ### Changed
+- The installer's publisher link (shown in Windows' list of apps) is
+  https://hipparchus.app. CREDITS.md credits Inno Setup, whose setup and
+  uninstall code is part of every installer, and the Windows SDK tools
+  that build the Store package.
 - THIRD_PARTY.md is now CREDITS.md, "Credits and licences": the same
   list, under a name that says what it is, the people and institutions
   whose work Hipparchus is built on. It records that the Pan-STARRS1

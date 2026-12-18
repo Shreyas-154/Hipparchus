@@ -19,6 +19,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - name: The tag matches the version in Cargo.toml
+        # The program shows its version in About and the exe's details, and
+        # the update check compares it with the newest release: a v0.2.0
+        # tag must build a program that says 0.2.0.
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $line = Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1
+          $version = $line.Matches[0].Groups[1].Value
+          if ($tag -ne $version) { throw "The tag says $tag but Cargo.toml says $version. Set the version, commit, then tag." }
       - name: Install the toolchain pinned in rust-toolchain.toml
         run: rustup install
       - name: Tests
@@ -30,11 +40,16 @@ jobs:
         run: cargo build --release
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
-      - name: Build the base star data
+          python-version: "3.14"
+      - name: Install the data pipeline's packages
+        run: python -m pip install --disable-pip-version-check -r tools/pipeline/requirements-release.txt
+      - name: Build the data shipped with the app
+        # Every part must be built: fail rather than ship without the
+        # surfaces, the Milky Way, the moons, the photos or the places.
         env:
           HIPPARCHUS_RAW_DIR: build/raw
           HIPPARCHUS_DATA_DIR: build/skydata
+          HIPPARCHUS_REQUIRE_ALL: "1"
         run: python tools/pipeline/skydata.py all
       - name: Portable zip
         shell: pwsh
@@ -43,7 +58,7 @@ jobs:
           New-Item -ItemType Directory -Force dist/Hipparchus | Out-Null
           Copy-Item target/release/hipparchus.exe dist/Hipparchus/
           Copy-Item -Recurse build/skydata dist/Hipparchus/skydata
-          Copy-Item LICENSE, README.md, CREDITS.md dist/Hipparchus/
+          Copy-Item LICENSE, README.md, CREDITS.md, PRIVACY.md dist/Hipparchus/
           Compress-Archive -Path dist/Hipparchus -DestinationPath "dist/Hipparchus-$v-windows-x64-portable.zip"
       - name: Installer
         shell: pwsh
@@ -52,6 +67,25 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
           & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\dist\Hipparchus" "/DOutputDir=$PWD\dist" packaging\windows\hipparchus.iss
+      - name: Microsoft Store package
+        # Built once the app's Store identity is set as repository variables
+        # (Settings, Secrets and variables, Actions, Variables), copied from
+        # Partner Center's Product identity page. Kept as a download of this
+        # run, not attached to the release: it is uploaded to Partner Center
+        # by hand, and the Store signs it.
+        if: ${{ vars.STORE_IDENTITY_NAME != '' }}
+        shell: pwsh
+        run: >-
+          packaging/msix/build.ps1 -SourceDir dist/Hipparchus -OutDir dist/store
+          -IdentityName "${{ vars.STORE_IDENTITY_NAME }}"
+          -Publisher "${{ vars.STORE_PUBLISHER }}"
+          -PublisherDisplayName "${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}"
+      - if: ${{ vars.STORE_IDENTITY_NAME != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: microsoft-store-package
+          path: dist/store/*.msix
+          if-no-files-found: error
       - name: What the update check reads
         # The app's opt-in update check reads latest.toml from the newest
         # published release (drafts are never "latest"). List a star pack

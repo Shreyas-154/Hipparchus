@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Hipparchus is built on the work of many people and institutions: the
 catalogues, measurements, maps, photographs, methods, software and fonts
-below. This file credits every one, with the licence it is used under.
+below. This list credits every one, with the licence it is used under.
 
 Hipparchus is licensed under GPL-3.0-or-later. The software and fonts
 below are used under licences compatible with that. Some star data are
@@ -50,6 +50,14 @@ licence texts is generated for each release with `cargo about` and shipped
 in the installer.
 
 Fuzzing only (not shipped): libfuzzer-sys (MIT OR Apache-2.0 OR NCSA).
+
+## Installer
+
+The Windows installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php), by
+Jordan Russell and Martijn Laan, under the Inno Setup License (free to use and
+redistribute, keeping its copyright notice); its setup and uninstall code is part of
+every installer. The Microsoft Store package is built with the Windows SDK's
+MakeAppx and MakePri.
 
 ## Python (data pipeline, not shipped)
 
@@ -100,7 +108,7 @@ for the tests. Built data packs carry these credits in their
 | Hipparcos main catalogue | ESA 1997, ESA SP-1200, via CDS VizieR (I/239) | CC BY-NC 3.0 IGO, credit ESA; see [ESA's star catalogues](#esas-star-catalogues) | in use |
 | IAU Catalog of Star Names | IAU Working Group on Star Names | CC BY 4.0 | in use |
 | Tycho-2 | Høg and others 2000, via CDS VizieR (I/259) | no licence of its own; CDS asks for credit; may fall under ESA's CC BY-NC 3.0 IGO; see [ESA's star catalogues](#esas-star-catalogues) | planned |
-| Gaia DR3 | ESA/Gaia/DPAC; Gaia Collaboration, Vallenari and others 2023, A&A 674, A1; via CDS VizieR (I/355) | CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC; see [ESA's star catalogues](#esas-star-catalogues) | in use by the pipeline only, to check where each photograph lies (the brightest stars over each, kept in `raw/`, never shipped); planned as star packs |
+| Gaia DR3 | ESA/Gaia/DPAC; Gaia Collaboration, Vallenari and others 2023, A&A 674, A1; via ESA's Gaia archive (gea.esac.esa.int), or CDS VizieR (I/355) | CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC; see [ESA's star catalogues](#esas-star-catalogues) | in use by the pipeline only, to check where each photograph lies (the brightest stars over each, kept in `raw/`, never shipped); planned as star packs |
 | IAU constellation boundaries (Delporte 1930) | Roman 1987, via CDS VizieR (VI/42); checked against Davenhall and Leggett 1989 (VI/49) | free use with credit | in use |
 | Bayer and Flamsteed designations | Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index, via CDS VizieR (IV/27A) | free use with credit | in use |
 | OpenNGC (release v20260501) | Mattia Verga and contributors, github.com/mattiaverga/OpenNGC | CC BY-SA 4.0; the derived `deepsky.tsv` is under the same licence and carries the credit | in use |

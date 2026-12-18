@@ -58,6 +58,7 @@ pub fn run(
         last: view.settings.clone(),
         saved: loaded.settings,
         updates: Updates::new(config_dir.clone()),
+        red_pointers: crate::cursor::RedPointers::default(),
         files: Files {
             dir: config_dir,
             written: loaded.texts,
@@ -164,6 +165,8 @@ struct App {
     locator: Locator,
     /// Asks github.com what the newest version is, if the user allows it.
     updates: Updates,
+    /// The mouse pointers drawn for red night mode.
+    red_pointers: crate::cursor::RedPointers,
     /// The background music, kept in step with the settings each frame.
     music: Music,
     /// The window is minimised (zero size) or hidden from view.
@@ -653,7 +656,7 @@ impl App {
         }
     }
 
-    fn redraw(&mut self) {
+    fn redraw(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
         let dt = (now - self.last_frame).as_secs_f64().min(0.1);
         self.last_frame = now;
@@ -771,8 +774,18 @@ impl App {
                 open_link(&link.url);
             }
         }
+        // In red night mode the pointer is drawn red too.
+        let interface = &self.view.settings.interface;
+        if interface.red {
+            let (icon, scale) = (output.platform_output.cursor_icon, self.interface.ctx.pixels_per_point());
+            output.platform_output.cursor_image = self.red_pointers.get(icon, interface.red_brightness, scale);
+        }
         if let Some(state) = &mut self.egui {
-            state.handle_platform_output(&window, std::mem::take(&mut output.platform_output));
+            state.handle_platform_output_with_event_loop(
+                &window,
+                event_loop,
+                std::mem::take(&mut output.platform_output),
+            );
         }
         self.ui_repaint = output
             .viewport_output
@@ -967,7 +980,7 @@ impl ApplicationHandler for App {
                 self.held.clear();
                 self.drag = None;
             }
-            WindowEvent::RedrawRequested => self.redraw(),
+            WindowEvent::RedrawRequested => self.redraw(event_loop),
             _ => {}
         }
     }

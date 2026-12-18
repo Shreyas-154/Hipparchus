@@ -1,0 +1,10 @@
+# Copyright (C) 2026 Shreyas
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The packages the release workflow installs to build the data shipped with
+# Hipparchus: the surface maps, the Milky Way, the planets' moons and the
+# deep-sky photos need them. Pinned to the versions the data is built and
+# checked with. Used only to build the data; none of it is shipped.
+numpy==2.5.5
+pillow==13.0.0
+OpenEXR==3.5.5

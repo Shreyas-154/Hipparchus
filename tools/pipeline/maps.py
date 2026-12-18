@@ -53,7 +53,7 @@ class Source:
 
 MOON = Source(
     name="moon",
-    url="https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_4k.tif",
+    url="https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_poles_4k.tif",
     sha256="918649a7f8ed2f1329b2cd95bb0d25483befdcb60ae1a66db681a637cc21344f",
     width=4096,
     credit="NASA's Scientific Visualization Studio, CGI Moon Kit (LRO LROC WAC colour)",

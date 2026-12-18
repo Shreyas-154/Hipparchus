@@ -11,6 +11,7 @@
 mod aim;
 mod bench;
 mod console;
+mod cursor;
 mod headless;
 mod interface;
 mod location;
@@ -60,6 +61,7 @@ usage: hipparchus [options]
                         refraction, atmosphere; prefix
                         an item with no- to turn it off
   --open <panel>        start with a panel open: tonight, about,
+                        credits (About with every credit shown),
                         calendar (the time bar's), setup (the first-run
                         setup; setup:1 to setup:4 at a step), news (a
                         sample of the update card), or settings at a
@@ -117,6 +119,7 @@ struct Args {
     open_settings: Option<sky_ui::panel::Tab>,
     open_tonight: bool,
     open_about: bool,
+    open_credits: bool,
     open_calendar: bool,
     open_setup: Option<usize>,
     open_news: bool,
@@ -180,14 +183,18 @@ fn parse_args() -> Result<Option<Args>> {
                 "profile" => args.open_settings = Some(sky_ui::panel::Tab::Profile),
                 "app" => args.open_settings = Some(sky_ui::panel::Tab::App),
                 "about" => args.open_about = true,
+                "credits" => {
+                    args.open_about = true;
+                    args.open_credits = true;
+                }
                 "calendar" => args.open_calendar = true,
                 "setup" => args.open_setup = Some(0),
                 "news" => args.open_news = true,
                 other => match other.strip_prefix("setup:").and_then(|n| n.parse::<usize>().ok()) {
                     Some(n) if (1..=4).contains(&n) => args.open_setup = Some(n - 1),
                     _ => bail!(
-                        "--open: unknown panel '{other}' (try tonight, about, calendar, setup, setup:1 to setup:4, \
-                         news, sky, profile or app)"
+                        "--open: unknown panel '{other}' (try tonight, about, credits, calendar, setup, setup:1 to \
+                         setup:4, news, sky, profile or app)"
                     ),
                 },
             },
@@ -331,6 +338,7 @@ fn run() -> Result<()> {
     }
     interface.tonight.open = args.open_tonight;
     interface.about.open = args.open_about && !interface.panel.open;
+    interface.about.full_credits = args.open_credits;
     interface.time.open = args.open_calendar;
     interface.about.updates = updates::Updates::new(config_dir.clone()).status(view.settings.interface.updates);
     if args.open_news {

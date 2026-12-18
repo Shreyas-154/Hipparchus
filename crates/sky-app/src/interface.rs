@@ -100,6 +100,9 @@ pub struct Interface {
     pub setup: Setup,
     /// News from the update check, until closed.
     pub news: Option<chrome::News>,
+    /// This copy offers the update check: a Windows build not installed
+    /// from the Microsoft Store, which delivers its own updates.
+    pub updates_offered: bool,
     folder: String,
     system_zone: Option<String>,
     mark: Option<(egui::TextureHandle, f32)>,
@@ -128,6 +131,7 @@ impl Interface {
             location: if crate::location::SUPPORTED { LocationStatus::Idle } else { LocationStatus::Unsupported },
             setup: Setup::default(),
             news: None,
+            updates_offered: sky_net::updates::SUPPORTED && !crate::updates::from_store(),
             folder: folder.display().to_string(),
             system_zone: sky_ui::format::Zone::from_setting(sky_ui::settings::SYSTEM_ZONE).name().map(str::to_string),
             mark: None,
@@ -217,8 +221,14 @@ impl Interface {
                 save_error: self.save_error.as_deref(),
                 system_zone: self.system_zone.as_deref(),
                 location: &self.location,
+                hidden: if self.updates_offered { &[] } else { &["interface.updates"] },
             };
             let panel = self.panel.show(ui, settings, &cx, find_place);
+            // The setup again, from the panel: it takes the panel's place.
+            if panel.run_setup {
+                self.panel.open = false;
+                self.setup.start(0);
+            }
             if self.about.open {
                 let engraving = self.engraving(ui.ctx());
                 self.about.show(ui, engraving.as_ref());
@@ -264,11 +274,8 @@ impl Interface {
             }
             // The first-run setup, over everything.
             if self.setup.open {
-                let cx = SetupContext {
-                    location: &self.location,
-                    graphics: shown.graphics,
-                    updates: sky_net::updates::SUPPORTED,
-                };
+                let cx =
+                    SetupContext { location: &self.location, graphics: shown.graphics, updates: self.updates_offered };
                 let asked = self.setup.show(ui, settings, &cx, find_place);
                 actions.find_location |= asked.find_location;
                 actions.open_location_settings |= asked.open_location_settings;

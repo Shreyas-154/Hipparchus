@@ -324,13 +324,18 @@ selects the object and glides the view to it (section 5).
   is ready) is said once, on a card under the top strip, centred, 420
   wide: the news, a line more, a "What's new" key that opens its
   release page, and a close cross. Nothing is downloaded or installed
-  by the app. About says what the last check found.
+  by the app. About says what the last check found. A copy installed
+  from the Microsoft Store leaves the check out (its question, its
+  setting and the card): the Store keeps it up to date, and About says
+  so.
 - Choices are rows with a square marker, filled when chosen (shape, not
   only colour). The foot: Skip setup at the left; Back and Next (Start
   at the last step) at the right. Every answer goes into the settings
   at once and can be changed there; finishing or skipping writes the
-  profile, so the setup is not shown again. The sky's keys wait while
-  it is open.
+  profile, so the setup is not shown again by itself. "Run the setup
+  again", under You in Settings, Profile (and found by searching for
+  "setup"), opens it from the first step and closes the panel. The
+  sky's keys wait while it is open.
 
 ### 4.3 Sky marks
 
@@ -373,6 +378,9 @@ stars by brightness, deep-sky objects, constellation names.
 - Red mode overrides custom colours and themes. Only `M` can be
   changed.
 - Images (logos, planet textures) are mapped the same way.
+- The mouse pointer, which is the system's and outside the frame, is
+  replaced by the app's own: the arrow, or the text beam over text, in
+  red `M` with a thin black edge, at the display's scale.
 
 ## 7. Accessibility
 
