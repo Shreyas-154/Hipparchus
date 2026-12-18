@@ -90,7 +90,8 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   how well you know the sky, and how many stars you would like, with
   the star pack that suits you and your computer recommended, and
   whether to be told when updates are out. Skip it at any step; every
-  answer can be changed in Settings.
+  answer can be changed in Settings, and "Run the setup again" (Settings,
+  Profile) goes through it once more.
 - **Told when updates are out**, only if you allow it: once a day it asks
   github.com which version is newest and which star packs are ready, and
   says so once, with a link to what is new. It sends only the version you

@@ -224,6 +224,11 @@ impl Interface {
                 hidden: if self.updates_offered { &[] } else { &["interface.updates"] },
             };
             let panel = self.panel.show(ui, settings, &cx, find_place);
+            // The setup again, from the panel: it takes the panel's place.
+            if panel.run_setup {
+                self.panel.open = false;
+                self.setup.start(0);
+            }
             if self.about.open {
                 let engraving = self.engraving(ui.ctx());
                 self.about.show(ui, engraving.as_ref());

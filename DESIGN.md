@@ -332,8 +332,10 @@ selects the object and glides the view to it (section 5).
   only colour). The foot: Skip setup at the left; Back and Next (Start
   at the last step) at the right. Every answer goes into the settings
   at once and can be changed there; finishing or skipping writes the
-  profile, so the setup is not shown again. The sky's keys wait while
-  it is open.
+  profile, so the setup is not shown again by itself. "Run the setup
+  again", under You in Settings, Profile (and found by searching for
+  "setup"), opens it from the first step and closes the panel. The
+  sky's keys wait while it is open.
 
 ### 4.3 Sky marks
 

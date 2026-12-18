@@ -12,6 +12,9 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- "Run the setup again", under You in Settings, Profile: the first-run
+  setup from its first step, for anyone who skipped it or wants to answer
+  again. Searching the settings for "setup" finds it.
 - PRIVACY.md, the privacy policy the Microsoft Store asks for: what the
   app keeps (its settings, in plain text on the computer), when it asks
   Windows for the location, and what the update check sends (the version,
