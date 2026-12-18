@@ -7,6 +7,8 @@ lists every NGC and IC object with modern positions, sizes, magnitudes and
 cross-identifications, plus an addendum of famous objects outside those
 catalogues (the Pleiades, M40, Caldwell and Melotte objects). It is under
 CC BY-SA 4.0; the file this module writes carries that licence and credit.
+A few small galaxies round the Milky Way that OpenNGC does not list come
+from data/local_group.tsv (McConnachie 2012).
 
 Pure functions; skydata.py does the downloading and writing.
 """
@@ -191,7 +193,64 @@ def parse(rows: list[dict], star_names: set[str] = frozenset()) -> tuple[list[De
     return kept, problems
 
 
-def tsv(objects: list[DeepSky], source_note: str) -> str:
+# Galaxies are about this much brighter in V than in B, as the app takes
+# them (sky-catalog's GALAXY_B_MINUS_V).
+GALAXY_B_MINUS_V = 0.8
+
+LOCAL_GROUP_COLUMNS = ["id", "ra", "dec", "v", "r_half", "mu_v", "pa", "ell", "hubble",
+                       "constellation", "names", "aliases"]
+
+
+def local_group(text: str) -> tuple[list[DeepSky], list[str]]:
+    """The galaxies in data/local_group.tsv (McConnachie 2012), in the
+    shape of deepsky.tsv: across twice the half-light radius, and the
+    central surface brightness made a blue one, as OpenNGC's are."""
+    problems: list[str] = []
+    out: list[DeepSky] = []
+    lines = [line for line in text.splitlines() if line and not line.startswith("#")]
+    if not lines or lines[0].split("\t") != LOCAL_GROUP_COLUMNS:
+        return [], ["local_group.tsv: the header is not " + " ".join(LOCAL_GROUP_COLUMNS)]
+    for line in lines[1:]:
+        cells = line.split("\t")
+        if len(cells) != len(LOCAL_GROUP_COLUMNS):
+            problems.append(f"local_group.tsv: {cells[0]}: {len(cells)} columns")
+            continue
+        row = dict(zip(LOCAL_GROUP_COLUMNS, cells))
+        try:
+            ra = sexagesimal(row["ra"].replace(" ", ":"), hours=True)
+            dec = sexagesimal(row["dec"].replace(" ", ":"), hours=False)
+            r_half, ell, mu_v = number(row["r_half"]), number(row["ell"]), number(row["mu_v"])
+            pa = number(row["pa"])
+            v = number(row["v"])
+        except ValueError as e:
+            problems.append(f"local_group.tsv: {row['id']}: {e}")
+            continue
+        major = None if r_half is None else 2 * r_half
+        minor = None if major is None or ell is None else major * (1 - ell)
+        out.append(DeepSky(
+            id=row["id"].strip(), kind="G", ra=ra, dec=dec, major=major, minor=minor,
+            pa=None if pa is None else pa % 180, vmag=v, bmag=None,
+            surface=None if mu_v is None else mu_v + GALAXY_B_MINUS_V,
+            hubble=row["hubble"].strip(), constellation=row["constellation"].strip(), messier=None,
+            names=[n.strip() for n in row["names"].split("|") if n.strip()],
+            aliases=[n.strip() for n in row["aliases"].split("|") if n.strip()],
+        ))
+    return out, problems
+
+
+def merge(objects: list[DeepSky], extra: list[DeepSky]) -> tuple[list[DeepSky], list[str]]:
+    """OpenNGC's objects with the extra ones, brightest first. An extra
+    one OpenNGC already has, by designation or name, is a problem: the
+    extra file should then lose it."""
+    known = {o.id for o in objects} | {n for o in objects for n in o.names + o.aliases}
+    problems = [f"local_group.tsv: {o.id} is already in OpenNGC" for o in extra
+                if o.id in known or any(n in known for n in o.names)]
+    merged = objects + [o for o in extra if o.id not in known]
+    merged.sort(key=lambda o: (o.brightness(), o.id))
+    return merged, problems
+
+
+def tsv(objects: list[DeepSky], source_note: str, extra_note: str = "") -> str:
     """The deepsky.tsv file (docs/skydata-format.md)."""
     def f(x: float | None, digits: int) -> str:
         return "" if x is None else f"{x:.{digits}f}"
@@ -202,6 +261,7 @@ def tsv(objects: list[DeepSky], source_note: str) -> str:
         "# under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is",
         "# derived from it and is under the same licence.",
         f"# {source_note}",
+        *([f"# {extra_note}"] if extra_note else []),
         "# ra, dec: J2000 degrees. major, minor: arcminutes. pa: degrees, north through east.",
         "# vmag, bmag: magnitudes. surface: magnitudes per square arcsecond. names, aliases:",
         "# separated by |. Brightest first. Empty fields are unknown.",

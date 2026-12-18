@@ -367,8 +367,8 @@ impl Context<'_> {
         let limit = limit_at(&self.inputs.sky, alt, moon_light);
         let m = f64::from(d.visual());
         let seen = m + EXTINCTION * (airmass(alt) - 1.0);
-        let instrument = Instrument::needed(seen, true, limit);
-        if instrument == Instrument::LargeTelescope {
+        let instrument = Instrument::needed_for_glow(seen, d.surface_visual().map(f64::from), limit);
+        if instrument >= Instrument::LargeTelescope {
             return None;
         }
         entry.magnitude = d.magnitude().map(|_| m);

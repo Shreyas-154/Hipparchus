@@ -865,12 +865,20 @@ def build_deepsky() -> dict:
     objects, problems = deepsky.parse(rows, star_names)
     if problems:
         raise SystemExit("OpenNGC: " + "; ".join(problems))
+    kept = len(objects)
+    # The small galaxies round the Milky Way that OpenNGC leaves out.
+    extra, problems = deepsky.local_group((REPO / "data" / "local_group.tsv").read_text(encoding="utf-8"))
+    objects, more = deepsky.merge(objects, extra)
+    if problems or more:
+        raise SystemExit("; ".join(problems + more))
     dest = DATA_DIR / "deepsky.tsv"
-    text = deepsky.tsv(objects, f"OpenNGC release {OPENNGC_TAG}; {len(rows)} rows read, {len(objects)} kept.")
+    text = deepsky.tsv(objects, f"OpenNGC release {OPENNGC_TAG}; {len(rows)} rows read, {kept} kept.",
+                       f"With {len(extra)} galaxies round the Milky Way from McConnachie 2012, AJ 144, 4.")
     write_atomic(dest, text.encode("utf-8"))
     log(f"deep sky: {len(objects)} objects -> {dest}")
     return {"file": "deepsky.tsv", "count": len(objects), "release": OPENNGC_TAG,
-            "licence": "CC BY-SA 4.0", "attribution": "OpenNGC, Mattia Verga and contributors",
+            "licence": "CC BY-SA 4.0",
+            "attribution": "OpenNGC, Mattia Verga and contributors; McConnachie 2012, AJ 144, 4",
             "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
 
 
@@ -1003,6 +1011,7 @@ def main(argv=None) -> None:
     sub.add_parser("milkyway", help="fetch and build only the Milky Way's glow")
     sub.add_parser("photos", help="fetch and build only the photographs of deep-sky objects")
     sub.add_parser("places", help="fetch and build only the towns and cities for place search")
+    sub.add_parser("deepsky", help="build only the deep-sky objects, from the OpenNGC already fetched")
     args = ap.parse_args(argv)
     log(f"raw folder:  {RAW_DIR}\ndata folder: {DATA_DIR}")
     if args.cmd in ("fetch", "all"):
@@ -1026,6 +1035,8 @@ def main(argv=None) -> None:
     if args.cmd == "places":
         fetch_places()
         update_manifest("places", build_places())
+    if args.cmd == "deepsky":
+        update_manifest("deep_sky", build_deepsky())
 
 
 if __name__ == "__main__":

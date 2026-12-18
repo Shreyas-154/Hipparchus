@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Galaxies, clusters and nebulae: deepsky.tsv, made by the pipeline from
-//! OpenNGC (docs/skydata-format.md).
+//! OpenNGC, with a few small galaxies round the Milky Way it leaves out
+//! (docs/skydata-format.md).
 
 /// The file in the sky-data folder.
 pub const DEEPSKY_FILE: &str = "deepsky.tsv";
@@ -214,6 +215,14 @@ impl DeepSky {
             (None, Some(b)) => from_blue(b),
             (None, None) => 15.0,
         }
+    }
+
+    /// The surface brightness of its glow in visual light, magnitudes per
+    /// square arcsecond: the catalogue's is blue, and only galaxies have
+    /// one.
+    pub fn surface_visual(&self) -> Option<f32> {
+        let galaxy = self.kind.symbol() == Symbol::Galaxy;
+        self.surface.map(|s| if galaxy { s - Self::GALAXY_B_MINUS_V } else { s })
     }
 
     /// The name it is best known by on a chart: "M31", else its catalogue

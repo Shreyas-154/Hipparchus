@@ -12,6 +12,20 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Six small galaxies round the Milky Way that OpenNGC leaves out: the
+  Canis Major and Sagittarius dwarf galaxies, the nearest to ours, and the
+  Draco, Ursa Minor and Carina dwarfs and Leo II. Their places, sizes and
+  brightness are from McConnachie (2012, AJ 144, 4), kept as published in
+  `data/local_group.tsv`; search finds them by their names and catalogue
+  numbers. Canis Major's nameplate calls it disputed: whether it is a
+  galaxy at all is still argued.
+- Glows too faint for any eye: a galaxy whose surface is fainter than
+  25 visual magnitudes a square arcsecond, three below the darkest night
+  sky, now says "Too faint and spread out to see, even in a telescope; it
+  shows only in long-exposure photographs", and stays out of Tonight. The
+  Sagittarius dwarf galaxy's light all told is that of a star of 3.6, but
+  it is spread over 11°. Of OpenNGC's objects only the Sextans dwarf and a
+  few faint galaxies already beyond a large telescope are affected.
 - A deeper zoom: the narrowest field is ten arcseconds instead of one
   arcminute, so Mars fills the screen even when it is small and far, and
   Visit frames it as it frames the other planets. A selected body is

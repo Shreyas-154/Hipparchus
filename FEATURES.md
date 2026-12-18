@@ -36,8 +36,11 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
 - All 88 constellations, with figures drawn for Hipparchus, the official IAU
   boundaries, and the Bayer and Flamsteed designations of their stars
   ("α Ori", "61 Cyg").
-- 12,162 galaxies, star clusters and nebulae from OpenNGC, including all 110
-  Messier objects, drawn as chart symbols at their true size and tilt.
+- 12,168 galaxies, star clusters and nebulae, drawn as chart symbols at their
+  true size and tilt: OpenNGC's, including all 110 Messier objects, and six
+  small galaxies round the Milky Way that it leaves out, among them the
+  Canis Major and Sagittarius dwarf galaxies, the nearest to ours. Those too
+  faint and spread out for any eye say that only photographs show them.
 - **Search** at the top of the window, or press `/`: start typing any name,
   designation or catalogue number ("Betel", "alpha Orionis", "61 Cyg",
   "M31", "NGC 7000", "Orion Nebula", "Jupiter") and choose from a list that

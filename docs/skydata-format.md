@@ -141,6 +141,17 @@ them. The file is under OpenNGC's licence, CC BY-SA 4.0, and says so in
 its header. The reader refuses the whole file if any row is malformed or
 out of range.
 
+Six small galaxies round the Milky Way that OpenNGC leaves out (the
+Sagittarius, Canis Major, Draco, Ursa Minor and Carina dwarf galaxies,
+and Leo II) are added from `data/local_group.tsv`, which keeps
+McConnachie's values (AJ 144, 4, 2012) as published. Their size is twice
+the half-light radius along the major axis, and their surface brightness
+the central one, made blue by adding 0.8, the colour the app takes for
+galaxies, as OpenNGC's are blue. Canis Major has no size or magnitude: it
+is a thin crowd of stars behind the Milky Way's disc, and whether it is a
+galaxy is still argued. One the pipeline finds already in OpenNGC stops
+the build.
+
 ## earth_orientation.tsv
 
 UTF-8, tab-separated, `#` comments. From the IERS: `Leap_Second.dat` and

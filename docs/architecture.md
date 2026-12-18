@@ -48,7 +48,7 @@ The pipeline downloads raw catalogues into `raw/`, checks row counts and
 values, converts positions to J2000.0 unit vectors with proper motion,
 and writes versioned binary files (format in `skydata-format.md`):
 the stars, the constellations and boundaries, designations, deep-sky
-objects from OpenNGC, Earth orientation and the ephemeris. From
+objects from OpenNGC (and six dwarf galaxies it lacks), Earth orientation and the ephemeris. From
 v0.1 it also tiles stars by HEALPix cell and magnitude slice so the
 renderer can load only what is on screen.
 

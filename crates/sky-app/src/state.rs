@@ -935,9 +935,18 @@ fn place_readouts(observed: Vec3, of_date: (f64, f64), j2000: (f64, f64), f: &Fo
     out
 }
 
+/// What a point of light (a star or a planet) needs, or a `Glow` of a
+/// galaxy, cluster or nebula, with its surface brightness if known.
+#[derive(Clone, Copy)]
+enum Shape {
+    Point,
+    Glow(Option<f64>),
+}
+
 /// The nameplate's plain note: where it is, and how it can be seen from
-/// the user's sky. `extended` objects need about a magnitude more.
-fn visibility(observed: Vec3, magnitude: Option<f64>, extended: bool, sun_alt: Option<f64>, limit: f64) -> String {
+/// the user's sky. A glow needs about a magnitude more than a point, and
+/// one too faint for any eye shows only in photographs.
+fn visibility(observed: Vec3, magnitude: Option<f64>, shape: Shape, sun_alt: Option<f64>, limit: f64) -> String {
     let (alt, az) = altaz_from_enu(observed);
     if alt < 0.0 {
         return "Below the horizon now.".to_string();
@@ -957,11 +966,18 @@ fn visibility(observed: Vec3, magnitude: Option<f64>, extended: bool, sun_alt: O
             _ => "The sky is too bright to see it now.",
         }
     } else {
-        match Instrument::needed(m, extended, limit) {
+        let needed = match shape {
+            Shape::Point => Instrument::needed(m, false, limit),
+            Shape::Glow(surface) => Instrument::needed_for_glow(m, surface, limit),
+        };
+        match needed {
             Instrument::NakedEye => "Visible to the naked eye from your sky.",
             Instrument::Binoculars => "Visible in binoculars from your sky.",
             Instrument::SmallTelescope => "Needs a small telescope from your sky.",
             Instrument::LargeTelescope => "Needs a large telescope.",
+            Instrument::Photographs => {
+                "Too faint and spread out to see, even in a telescope; it shows only in long-exposure photographs."
+            }
         }
     };
     format!("{place} {how}")
@@ -1005,7 +1021,7 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
                         .with_hover("B−V: blue minus visual magnitude; the higher, the redder"),
                 );
             }
-            let note = visibility(observed, Some(f64::from(star.vmag)), false, sun_alt, limit);
+            let note = visibility(observed, Some(f64::from(star.vmag)), Shape::Point, sun_alt, limit);
             (title, line(&names, &star_kind(star, data), &[]), readouts, note)
         }
         Selection::Body(b) => {
@@ -1028,13 +1044,13 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
                 if diameter >= 60.0 { format!("{:.1}′", diameter / 60.0) } else { format!("{diameter:.1}″") };
             readouts.push(Readout::new("Apparent size", size));
             let note = if b == Body::Sun && altaz_from_enu(v.observed).0 >= 0.0 {
-                let place = visibility(v.observed, None, false, None, limit);
+                let place = visibility(v.observed, None, Shape::Point, None, limit);
                 format!(
                     "{place} Never look at it directly, or through binoculars or a telescope, \
                      without a proper solar filter."
                 )
             } else {
-                visibility(v.observed, v.magnitude_known.then_some(v.magnitude), false, sun_alt, limit)
+                visibility(v.observed, v.magnitude_known.then_some(v.magnitude), Shape::Point, sun_alt, limit)
             };
             (b.name().to_string(), line(&[], &body_kind(v, frame, data, bodies), &[]), readouts, note)
         }
@@ -1064,7 +1080,8 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
                 );
             }
             let magnitude = d.magnitude().map(|_| f64::from(d.visual()));
-            let note = visibility(observed, magnitude, true, sun_alt, limit);
+            let glow = Shape::Glow(d.surface_visual().map(f64::from));
+            let note = visibility(observed, magnitude, glow, sun_alt, limit);
             if view.settings.display.deep_sky_photos
                 && let Some(photo) = sky.photos.iter().find(|p| p.object == d.id)
             {
@@ -1149,7 +1166,7 @@ pub fn moon_nameplate(
     readouts.push(Readout::new("Apparent size", format!("{diameter:.2}″")));
     let sun_alt = bodies.iter().find(|b| b.body() == Body::Sun).map(|b| altaz_from_enu(b.observed).0);
     let limit = view.settings.sky_quality().limit();
-    let mut note = visibility(v.observed, Some(v.seen_magnitude()), false, sun_alt, limit);
+    let mut note = visibility(v.observed, Some(v.seen_magnitude()), Shape::Point, sun_alt, limit);
     if let Some(event) = moon_event(&v, planet) {
         note = format!("{event} {note}");
     }

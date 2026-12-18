@@ -112,6 +112,7 @@ for the tests. Built data packs carry these credits in their
 | IAU constellation boundaries (Delporte 1930) | Roman 1987, via CDS VizieR (VI/42); checked against Davenhall and Leggett 1989 (VI/49) | free use with credit | in use |
 | Bayer and Flamsteed designations | Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index, via CDS VizieR (IV/27A) | free use with credit | in use |
 | OpenNGC (release v20260501) | Mattia Verga and contributors, github.com/mattiaverga/OpenNGC | CC BY-SA 4.0; the derived `deepsky.tsv` is under the same licence and carries the credit | in use |
+| Six small galaxies round the Milky Way that OpenNGC leaves out (the Sagittarius, Canis Major, Draco, Ursa Minor and Carina dwarf galaxies, and Leo II) | A. W. McConnachie, *The observed properties of dwarf galaxies in and around the Local Group*, AJ 144, 4 (2012), via CDS VizieR (J/AJ/144/4); their catalogue names checked in SIMBAD (CDS) | free use with credit; the values, as published, are in `data/local_group.tsv`, and `deepsky.tsv` carries the credit | in use |
 | DE440 (`de440s.bsp`, 1849 to 2150) | NASA Jet Propulsion Laboratory; Park, Folkner, Williams and Boggs 2021 | US government work, public | in use |
 | DE441 (13,200 BC to AD 17,191) | NASA Jet Propulsion Laboratory | US government work, public | planned |
 | IERS leap seconds and Earth orientation (Bulletin A) | IERS | free use | in use |
