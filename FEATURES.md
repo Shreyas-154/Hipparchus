@@ -15,10 +15,13 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   parallax, the bending of starlight by the Sun, aberration and Earth
   orientation, all applied on the graphics card. Refraction for the air at
   your height, which you can turn off to see the airless sky.
-- The Sun, Moon and planets from NASA JPL's DE440 ephemeris, checked against
+- The Sun, Moon, planets and the dwarf planet Pluto from NASA JPL's DE440 ephemeris, checked against
   JPL Horizons: true sizes, phases lit from the right side, magnitudes, and
   discs flattened by refraction near the horizon.
-- Zoom to a telescope's view, one arcminute across: the Moon's seas and
+- Pluto up close: with Pluto selected, zoom in until its disc, a tenth of an
+  arcsecond across, fills the view and shows New Horizons' map of it, the
+  bright heart of Sputnik Planitia turning into sight every 6.4 days.
+- Zoom to a telescope's view, down to ten arcseconds across: the Moon's seas and
   craters turned with its libration, Mars's markings, Jupiter's belts with
   the Great Red Spot where it is today, and Saturn with its rings, the
   Cassini Division and the shadows of globe and rings, all turned as the
@@ -36,8 +39,11 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
 - All 88 constellations, with figures drawn for Hipparchus, the official IAU
   boundaries, and the Bayer and Flamsteed designations of their stars
   ("α Ori", "61 Cyg").
-- 12,162 galaxies, star clusters and nebulae from OpenNGC, including all 110
-  Messier objects, drawn as chart symbols at their true size and tilt.
+- 12,168 galaxies, star clusters and nebulae, drawn as chart symbols at their
+  true size and tilt: OpenNGC's, including all 110 Messier objects, and six
+  small galaxies round the Milky Way that it leaves out, among them the
+  Canis Major and Sagittarius dwarf galaxies, the nearest to ours. Those too
+  faint and spread out for any eye say that only photographs show them.
 - **Search** at the top of the window, or press `/`: start typing any name,
   designation or catalogue number ("Betel", "alpha Orionis", "61 Cyg",
   "M31", "NGC 7000", "Orion Nebula", "Jupiter") and choose from a list that
@@ -136,6 +142,7 @@ highlights; [docs/settings.md](docs/settings.md) lists every setting, and
   to keep your eyes dark-adapted at the telescope. Its brightness is a
   setting; the title bar turns dark and the mouse pointer red with it.
   Screenshots stay in colour.
+- **Every shortcut in one card**: the Keys key at the top, or F1 or `?`.
 - A settings panel in three tabs (Sky, Profile, App) with search, live
   preview, and a switch for everything on the sky.
 - Experience levels: Beginner explains each setting and keeps readouts

@@ -13,6 +13,7 @@ pub mod chrome;
 pub mod credits;
 pub mod fonts;
 pub mod format;
+pub mod keys;
 pub mod panel;
 pub mod search;
 pub mod settings;

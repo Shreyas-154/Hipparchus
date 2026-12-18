@@ -1,0 +1,17 @@
+# Small galaxies around the Milky Way that OpenNGC does not list.
+# From A. W. McConnachie, "The observed properties of dwarf galaxies in and around the
+# Local Group", AJ 144, 4 (2012), tables 1 to 4, via CDS VizieR (J/AJ/144/4): the values
+# as published. The pipeline (tools/pipeline/deepsky.py, local_group) adds them to
+# deepsky.tsv.
+# ra, dec: J2000, sexagesimal. v: total V magnitude. r_half: half-light radius along the
+# major axis, arcminutes. mu_v: central surface brightness, V magnitudes per square
+# arcsecond. pa: position angle of the major axis, degrees east of north. ell: 1 - b/a.
+# Canis Major's size and total brightness are left empty: it is a thin crowd of stars
+# behind the Milky Way's disc, and whether it is a galaxy at all is still argued.
+id	ra	dec	v	r_half	mu_v	pa	ell	hubble	constellation	names	aliases
+Sgr dSph	18 55 19.5	-30 32 43	3.6	342.00	25.2	102	0.64	dSph	Sgr	Sagittarius Dwarf Spheroidal Galaxy|Sagittarius Dwarf Galaxy	Sagittarius Dwarf|SagDEG|Sgr Dwarf|SDG
+UGC 10822	17 20 12.4	+57 54 55	10.6	10.00	25.0	89	0.31	dSph	Dra	Draco Dwarf Galaxy	Draco Dwarf|Draco dSph|DDO 208
+UGC 9749	15 09 08.5	+67 13 21	10.6	8.20	26.0	53	0.56	dSph	UMi	Ursa Minor Dwarf Galaxy	Ursa Minor Dwarf|UMi dSph|DDO 199
+PGC 19441	06 41 36.7	-50 57 58	11.0	8.20	25.5	65	0.33	dSph	Car	Carina Dwarf Galaxy	Carina Dwarf|Car dSph|ESO 206-20A|LEDA 19441
+UGC 6253	11 13 28.8	+22 09 06	12.0	2.60	24.2	12	0.13	dSph	Leo	Leo II	Leo II Dwarf|Leo B|DDO 93
+CMa Dwarf	07 12 35.0	-27 40 00			24.0	123	0.80	disputed	CMa	Canis Major Dwarf Galaxy	Canis Major Dwarf|CMa Dwarf Galaxy|Canis Major Galaxy

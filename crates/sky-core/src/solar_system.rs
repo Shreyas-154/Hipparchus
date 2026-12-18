@@ -22,11 +22,14 @@ pub enum Body {
     Saturn,
     Uranus,
     Neptune,
+    /// The dwarf planet: far too faint for the eye (about magnitude 14),
+    /// but photographed by many with a telescope.
+    Pluto,
 }
 
 impl Body {
     /// Everything that can be seen in the sky (all but the Earth).
-    pub const IN_THE_SKY: [Body; 9] = [
+    pub const IN_THE_SKY: [Body; 10] = [
         Body::Sun,
         Body::Moon,
         Body::Mercury,
@@ -36,6 +39,7 @@ impl Body {
         Body::Saturn,
         Body::Uranus,
         Body::Neptune,
+        Body::Pluto,
     ];
 
     pub fn name(self) -> &'static str {
@@ -50,6 +54,7 @@ impl Body {
             Body::Saturn => "Saturn",
             Body::Uranus => "Uranus",
             Body::Neptune => "Neptune",
+            Body::Pluto => "Pluto",
         }
     }
 
@@ -108,7 +113,7 @@ impl Sighting {
 
 impl SkyFrame {
     /// Where `body` is seen, corrected for the time its light takes to
-    /// arrive (1.3 s from the Moon, up to 4 hours from Neptune). None if the
+    /// arrive (1.3 s from the Moon, up to 7 hours from Pluto). None if the
     /// ephemeris does not cover the date.
     pub fn sight(&self, ephemeris: &dyn Ephemeris, body: Body) -> Option<Sighting> {
         let observer = self.astrometry.position;
@@ -137,7 +142,8 @@ mod tests {
             assert_eq!(Body::from_name(&b.name().to_uppercase()), Some(b));
         }
         assert_eq!(Body::from_name(" earth "), Some(Body::Earth));
-        assert_eq!(Body::from_name("Pluto"), None);
+        assert_eq!(Body::from_name("pluto"), Some(Body::Pluto));
+        assert_eq!(Body::from_name("Vulcan"), None);
     }
 
     #[test]

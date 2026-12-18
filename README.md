@@ -85,7 +85,7 @@ every star.
 ## Features
 
 - **An accurate sky.** Stars within 0.02″ of the IAU's reference software;
-  the Sun, Moon and planets from NASA JPL's DE440; any date from 4713 BC to
+  the Sun, Moon, planets and Pluto from NASA JPL's DE440; any date from 4713 BC to
   AD 9999.
 - **118,000 stars, 88 constellations, 12,000 galaxies, clusters and
   nebulae**, with photographs of thirty-one of the finest laid on the sky.
@@ -128,12 +128,15 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 | M | music on or off |
 | Home, Ctrl+, | starting view, settings |
 | F3, F11, F12, Esc | frame times, fullscreen, screenshot, close or let go |
+| F1, `?`, the Keys key | every shortcut, in one card |
 
 ## Install
 
 There is no release yet. The first one will be on the
 [Releases page](https://github.com/Shreyas-154/Hipparchus/releases) as an
-installer (no administrator rights needed) and a portable zip.
+installer (no administrator rights needed) and a portable zip. They are
+not code-signed, so the first time you run one Windows SmartScreen may say
+it does not recognise the app: choose **More info**, then **Run anyway**.
 
 **Needs**: Windows 10 or 11, 64-bit, and graphics with Direct3D 12 or
 Vulkan; the graphics built into the processor are enough. Settings live in `%APPDATA%\Hipparchus`.
@@ -278,6 +281,9 @@ its licence, including each photograph and every published method used.
 - Hipparchus is free software under the GNU General Public License, version 3
   or later ([LICENSE](LICENSE)). You may use it for anything, study and change
   it, and share it; shared changes stay under the same licence.
+- The Hipparchus name, logo and icon are reserved, not under the GPL: a
+  changed version needs a name and icon of its own. See
+  [CREDITS.md](CREDITS.md#logo).
 
 <br>
 

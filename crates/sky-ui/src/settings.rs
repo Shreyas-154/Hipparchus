@@ -742,7 +742,8 @@ pub static SPECS: &[Spec] = &[
         "Every star brighter than the sky and field allow.",
         Kind::Toggle, bool display.stars),
     spec!(Objects."planets", "Planets",
-        "Mercury, Venus, Mars, Jupiter, Saturn, Uranus and Neptune.",
+        "Mercury, Venus, Mars, Jupiter, Saturn, Uranus and Neptune, and the dwarf planet Pluto, \
+         which takes a large telescope: zoom right in, or search for it and Visit.",
         Kind::Toggle, bool display.planets),
     spec!(Objects."sun_and_moon", "Sun and Moon",
         "Their discs. Off hides them, but the daylight and moonlight they give stay.",

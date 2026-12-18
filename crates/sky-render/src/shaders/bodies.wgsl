@@ -14,6 +14,12 @@
 // depth and colour from the ring profile; the rings are lit from the side
 // the Sun is on, shadowed by the globe, and cast their own shadow on it.
 //
+// A small disc (under CLOSE_RADIUS) is followed from its pixel's offset
+// from the centre instead, through a map from pixels to directions that
+// the CPU works out in double precision with the projection and refraction
+// (renderer.rs, on_screen): directions as single-precision unit vectors are
+// good to about 0.01″, and Pluto's disc is 0.1″ across.
+//
 // Light is physical: the disc's luminance (dimmed and reddened by the air
 // on the CPU) plus the sky in front of it, through the eye's exposure. So
 // the Moon is dazzling at night and pale by day. The glow around the Sun
@@ -43,6 +49,12 @@ struct BodyIn {
     @location(9) caster_3: vec4<f32>,
     // The Sun's angular radius seen from the body, radians.
     @location(10) sun: vec4<f32>,
+    // Where the centre is drawn, in pixels of the target; 1 if it can be,
+    // else 0; pixels per radian there.
+    @location(11) pixel: vec4<f32>,
+    // The true direction's change for a pixel right, and a pixel down.
+    @location(12) per_px_right: vec4<f32>,
+    @location(13) per_px_down: vec4<f32>,
 };
 
 struct BodyOut {
@@ -60,6 +72,10 @@ struct BodyOut {
     @location(9) @interpolate(flat) caster_2: vec4<f32>,
     @location(10) @interpolate(flat) caster_3: vec4<f32>,
     @location(11) @interpolate(flat) sun_radius: f32,
+    // The centre in pixels, and the change of direction per pixel right
+    // (xyz) and down (xyz), packed.
+    @location(12) @interpolate(flat) close_a: vec4<f32>,
+    @location(13) @interpolate(flat) close_b: vec4<f32>,
 };
 
 @group(2) @binding(0) var surface_map: texture_2d<f32>;
@@ -70,6 +86,10 @@ struct BodyOut {
 // squash of refraction; for Saturn, its rings.
 const DISC_REACH: f32 = 1.4;
 const RING_REACH: f32 = 2.45;
+// Discs smaller than this (radians, about 20″) are drawn from pixel
+// offsets; larger ones from each pixel's direction, which follows
+// refraction's squash exactly across a low Sun or Moon.
+const CLOSE_RADIUS: f32 = 1e-4;
 // Light on the night side: earthshine on the Moon, nothing much elsewhere.
 const NIGHT_SIDE: f32 = 0.0004;
 // The span of the ring profile, in Saturn's equatorial radii (mirrors
@@ -96,14 +116,16 @@ fn vs_body(@builtin(vertex_index) vi: u32, b: BodyIn) -> BodyOut {
     out.caster_2 = b.caster_2;
     out.caster_3 = b.caster_3;
     out.sun_radius = b.sun.x;
+    out.close_a = vec4<f32>(b.pixel.xy, b.per_px_right.xy);
+    out.close_b = vec4<f32>(b.per_px_right.z, b.per_px_down.xyz);
 
-    let v = enu_to_view(refract(b.center.xyz));
-    let ndc = project(v);
-    if ndc.z == 0.0 {
+    // Placed where the CPU found it, exactly, with the stereographic
+    // scale there in pixels per radian.
+    if b.pixel.z == 0.0 {
         return out;
     }
-    // Stereographic scale at this point, pixels per radian.
-    let px_per_rad = frame.proj.x * frame.viewport.y / (1.0 - v.z);
+    let ndc = vec2<f32>(b.pixel.x * 2.0 * frame.viewport.z - 1.0, 1.0 - b.pixel.y * 2.0 * frame.viewport.w);
+    let px_per_rad = b.pixel.w;
     let reach = select(DISC_REACH, RING_REACH, b.axis_y.w > 0.0);
     let half_px = max(b.center.w * px_per_rad * reach, 2.0 * frame.proj.w);
     let margin = half_px * 2.0 * frame.viewport.zw;
@@ -177,8 +199,12 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
 
     // The pixel's offset across the disc, in equatorial radii,
     // perpendicular to the line of sight; the line itself runs o + s·c,
-    // s growing away from the observer.
-    let o = (d - c * dot(d, c)) / sin(r);
+    // s growing away from the observer. For a small disc, from the pixel's
+    // offset from the centre.
+    let from_centre = in.pos.xy - in.close_a.xy;
+    let per_right = vec3<f32>(in.close_a.zw, in.close_b.x);
+    let close = (per_right * from_centre.x + in.close_b.yzw * from_centre.y) / sin(r);
+    let o = select((d - c * dot(d, c)) / sin(r), close, r < CLOSE_RADIUS);
     // In the body's axes, scaled so the globe is the unit sphere.
     let scale = vec3<f32>(1.0, 1.0, 1.0 / polar);
     let ob = body_axes(o, ax, ay, az) * scale;

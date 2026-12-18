@@ -196,13 +196,32 @@ fn extent(found: Found, sky: &Sky, bodies: &[BodyView]) -> Option<f64> {
 
 /// A disc fills this share of a close-up's height.
 const CLOSE_UP_DISC: f64 = 0.4;
+/// Zoomed all the way in to a planet smaller than the sky's narrowest
+/// field, its disc fills this share of the view's height.
+const CLOSEST_DISC: f64 = 0.8;
+
+/// The narrowest field zooming in reaches: the sky's ten arcseconds, or,
+/// with a smaller planet selected, as close as its disc filling most of the
+/// view: Pluto's, a tenth of an arcsecond across, then shows its New
+/// Horizons map.
+fn zoom_floor(selected: Option<Selection>, bodies: &[BodyView]) -> f64 {
+    use sky_render::camera::{CLOSEST_FOV_DEG, MIN_FOV_DEG};
+    let sky = MIN_FOV_DEG.to_radians();
+    match selected {
+        Some(Selection::Body(body)) => bodies
+            .iter()
+            .find(|v| v.body() == body)
+            .map_or(sky, |v| (2.0 * v.angular_radius / CLOSEST_DISC).clamp(CLOSEST_FOV_DEG.to_radians(), sky)),
+        _ => sky,
+    }
+}
 /// A star's close-up: itself among its near neighbours.
 const CLOSE_UP_STAR_DEG: f64 = 1.0;
 
 /// The field of view, radians, that shows `found` close up: a disc (with
 /// Saturn's rings) across 40% of the view, a galaxy, cluster, nebula or
 /// constellation filling it, a star among its neighbours, and a planet's
-/// moon at the closest the view goes.
+/// moon at the sky's narrowest field.
 fn close_up(found: Found, sky: &Sky, bodies: &[BodyView]) -> f64 {
     let star = CLOSE_UP_STAR_DEG.to_radians();
     let fov = match found {
@@ -213,7 +232,13 @@ fn close_up(found: Found, sky: &Sky, bodies: &[BodyView]) -> f64 {
             extent(found, sky, bodies).filter(|&e| e > 0.0).map_or(star, |e| 1.4 * e)
         }
     };
-    fov.clamp(sky_render::camera::MIN_FOV_DEG.to_radians(), 120f64.to_radians())
+    // A planet smaller than the sky's narrowest field is framed as the
+    // others are: Pluto across 40% of the view.
+    let closest = match found {
+        Found::Body(_) => sky_render::camera::CLOSEST_FOV_DEG,
+        _ => sky_render::camera::MIN_FOV_DEG,
+    };
+    fov.clamp(closest.to_radians(), 120f64.to_radians())
 }
 
 /// Julian dates outside this range are refused: the calendar code needs
@@ -359,6 +384,9 @@ pub struct ViewState {
     pub glide: Option<Glide>,
     /// The view keeps the selected object in the middle as the sky turns.
     pub tracking: bool,
+    /// The narrowest field zooming in reaches now, radians: see
+    /// `zoom_floor`.
+    pub zoom_floor: f64,
 }
 
 impl ViewState {
@@ -372,6 +400,7 @@ impl ViewState {
             zone,
             glide: None,
             tracking: false,
+            zoom_floor: sky_render::camera::MIN_FOV_DEG.to_radians(),
         };
         view.camera = view.start_camera();
         view
@@ -420,6 +449,7 @@ impl ViewState {
         if self.tracking && self.selected.is_none() {
             self.tracking = false;
         }
+        self.zoom_floor = zoom_floor(self.selected, bodies);
         if let Some(glide) = self.glide {
             match seen(glide.target, sky, frame, bodies) {
                 Some(to) => {
@@ -447,8 +477,12 @@ impl ViewState {
         self.tracking = false;
     }
 
-    /// Zooms by `factor`, during a glide too.
+    /// Zooms by `factor`, during a glide too. Zooming in stops at the
+    /// floor; a field already narrower (the selection has changed since)
+    /// stays until zooming out.
     pub fn zoom(&mut self, factor: f64) {
+        let floor = self.zoom_floor.min(self.camera.fov);
+        let factor = factor.max(floor / self.camera.fov);
         self.camera.zoom(factor);
         if let Some(glide) = &mut self.glide {
             glide.zoom(factor);
@@ -812,14 +846,15 @@ pub(crate) fn phase_name(lit: f64, waxing: bool) -> &'static str {
     }
 }
 
-/// "planet in Gemini", "our star in Sagittarius", "waxing crescent in
-/// Aquarius".
+/// "planet in Gemini", "dwarf planet in Capricornus", "our star in
+/// Sagittarius", "waxing crescent in Aquarius".
 fn body_kind(v: &BodyView, frame: &SkyFrame, data: &SkyData, bodies: &[BodyView]) -> String {
     let place =
         data.constellation_at(v.sighting.geometric.normalize()).map(|c| format!(" in {}", c.name)).unwrap_or_default();
     match v.body() {
         Body::Sun => format!("our star{place}"),
         Body::Moon => format!("{}{place}", moon_phase(v, frame, bodies)),
+        Body::Pluto => format!("dwarf planet{place}"),
         _ => format!("planet{place}"),
     }
 }
@@ -934,9 +969,18 @@ fn place_readouts(observed: Vec3, of_date: (f64, f64), j2000: (f64, f64), f: &Fo
     out
 }
 
+/// What a point of light (a star or a planet) needs, or a `Glow` of a
+/// galaxy, cluster or nebula, with its surface brightness if known.
+#[derive(Clone, Copy)]
+enum Shape {
+    Point,
+    Glow(Option<f64>),
+}
+
 /// The nameplate's plain note: where it is, and how it can be seen from
-/// the user's sky. `extended` objects need about a magnitude more.
-fn visibility(observed: Vec3, magnitude: Option<f64>, extended: bool, sun_alt: Option<f64>, limit: f64) -> String {
+/// the user's sky. A glow needs about a magnitude more than a point, and
+/// one too faint for any eye shows only in photographs.
+fn visibility(observed: Vec3, magnitude: Option<f64>, shape: Shape, sun_alt: Option<f64>, limit: f64) -> String {
     let (alt, az) = altaz_from_enu(observed);
     if alt < 0.0 {
         return "Below the horizon now.".to_string();
@@ -956,11 +1000,18 @@ fn visibility(observed: Vec3, magnitude: Option<f64>, extended: bool, sun_alt: O
             _ => "The sky is too bright to see it now.",
         }
     } else {
-        match Instrument::needed(m, extended, limit) {
+        let needed = match shape {
+            Shape::Point => Instrument::needed(m, false, limit),
+            Shape::Glow(surface) => Instrument::needed_for_glow(m, surface, limit),
+        };
+        match needed {
             Instrument::NakedEye => "Visible to the naked eye from your sky.",
             Instrument::Binoculars => "Visible in binoculars from your sky.",
             Instrument::SmallTelescope => "Needs a small telescope from your sky.",
             Instrument::LargeTelescope => "Needs a large telescope.",
+            Instrument::Photographs => {
+                "Too faint and spread out to see, even in a telescope; it shows only in long-exposure photographs."
+            }
         }
     };
     format!("{place} {how}")
@@ -1004,7 +1055,7 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
                         .with_hover("B−V: blue minus visual magnitude; the higher, the redder"),
                 );
             }
-            let note = visibility(observed, Some(f64::from(star.vmag)), false, sun_alt, limit);
+            let note = visibility(observed, Some(f64::from(star.vmag)), Shape::Point, sun_alt, limit);
             (title, line(&names, &star_kind(star, data), &[]), readouts, note)
         }
         Selection::Body(b) => {
@@ -1027,13 +1078,13 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
                 if diameter >= 60.0 { format!("{:.1}′", diameter / 60.0) } else { format!("{diameter:.1}″") };
             readouts.push(Readout::new("Apparent size", size));
             let note = if b == Body::Sun && altaz_from_enu(v.observed).0 >= 0.0 {
-                let place = visibility(v.observed, None, false, None, limit);
+                let place = visibility(v.observed, None, Shape::Point, None, limit);
                 format!(
                     "{place} Never look at it directly, or through binoculars or a telescope, \
                      without a proper solar filter."
                 )
             } else {
-                visibility(v.observed, v.magnitude_known.then_some(v.magnitude), false, sun_alt, limit)
+                visibility(v.observed, v.magnitude_known.then_some(v.magnitude), Shape::Point, sun_alt, limit)
             };
             (b.name().to_string(), line(&[], &body_kind(v, frame, data, bodies), &[]), readouts, note)
         }
@@ -1063,7 +1114,8 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
                 );
             }
             let magnitude = d.magnitude().map(|_| f64::from(d.visual()));
-            let note = visibility(observed, magnitude, true, sun_alt, limit);
+            let glow = Shape::Glow(d.surface_visual().map(f64::from));
+            let note = visibility(observed, magnitude, glow, sun_alt, limit);
             if view.settings.display.deep_sky_photos
                 && let Some(photo) = sky.photos.iter().find(|p| p.object == d.id)
             {
@@ -1148,7 +1200,7 @@ pub fn moon_nameplate(
     readouts.push(Readout::new("Apparent size", format!("{diameter:.2}″")));
     let sun_alt = bodies.iter().find(|b| b.body() == Body::Sun).map(|b| altaz_from_enu(b.observed).0);
     let limit = view.settings.sky_quality().limit();
-    let mut note = visibility(v.observed, Some(v.seen_magnitude()), false, sun_alt, limit);
+    let mut note = visibility(v.observed, Some(v.seen_magnitude()), Shape::Point, sun_alt, limit);
     if let Some(event) = moon_event(&v, planet) {
         note = format!("{event} {note}");
     }
@@ -1684,6 +1736,45 @@ mod tests {
         assert!(!view.tracking);
     }
 
+    /// Zooming in stops at ten arcseconds, or nearer for a small planet
+    /// selected: Pluto's disc then fills most of the view.
+    #[test]
+    fn zooming_in_goes_as_far_as_a_small_planet_needs() {
+        let (mut sky, _) = small_sky();
+        sky.ephemeris = Some(Spk::parse(include_bytes!("../../../tests/golden/de440_excerpt.bsp")).unwrap());
+        let mut view = ViewState::new(Settings::default());
+        view.clock = Clock::starting_at(2_461_383.875);
+        view.clock.toggle_pause();
+        let frame = view.sky_frame(&sky);
+        let bodies = view.bodies(&sky, &frame);
+        let sky_floor = sky_render::camera::MIN_FOV_DEG.to_radians();
+        view.steer(&sky, &frame, &bodies, Instant::now());
+        view.zoom(1e-6);
+        assert!((view.camera.fov - sky_floor).abs() < 1e-15);
+        // Jupiter is larger than the floor already: it changes nothing.
+        view.selected = Some(Selection::Body(Body::Jupiter));
+        view.steer(&sky, &frame, &bodies, Instant::now());
+        assert_eq!(view.zoom_floor, sky_floor);
+        // Pluto, a tenth of an arcsecond across.
+        view.selected = Some(Selection::Body(Body::Pluto));
+        view.steer(&sky, &frame, &bodies, Instant::now());
+        view.zoom(1e-6);
+        let pluto = bodies.iter().find(|v| v.body() == Body::Pluto).unwrap().angular_radius;
+        assert!((2.0 * pluto / view.camera.fov - CLOSEST_DISC).abs() < 1e-9, "{}", view.camera.fov);
+        assert!(view.camera.fov < 0.2 * ARCSEC && view.camera.fov > 0.08 * ARCSEC);
+        // With nothing selected the field stays, until zooming out.
+        view.selected = None;
+        view.steer(&sky, &frame, &bodies, Instant::now());
+        let held = view.camera.fov;
+        view.zoom(0.5);
+        assert_eq!(view.camera.fov, held);
+        view.zoom(2.0);
+        assert!((view.camera.fov - 2.0 * held).abs() < 1e-18);
+        // Visit frames Pluto as the other planets, across 40% of the view.
+        let visit = close_up(Found::Body(Body::Pluto), &sky, &bodies);
+        assert!((2.0 * pluto / visit - CLOSE_UP_DISC).abs() < 1e-9);
+    }
+
     /// Jupiter's moons from Greenwich on 2026-12-09 at 21:00 UTC, from the
     /// DE440 and moon excerpts the ephemeris tests use.
     #[test]
@@ -1735,7 +1826,7 @@ mod tests {
         assert!(shown.subtitle.contains("Greenwich"));
         let before = shown.times.clone();
         let titles = |s: usize| shown.sections[s].rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>();
-        assert_eq!(titles(0), ["Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"]);
+        assert_eq!(titles(0), ["Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"]);
         // Mercury is lost in the Sun's glare; Jupiter is up late.
         let mercury = &shown.sections[0].rows[1];
         assert!(mercury.hidden && mercury.detail.contains("Sun"), "{mercury:?}");

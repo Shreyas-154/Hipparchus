@@ -52,6 +52,17 @@ pub fn limit_at(sky: &SkyQuality, alt: f64, moon: f64) -> f64 {
     naked_eye_limit(sky.zenith * night_glow(alt.max(0.0)) + moon) + sky.eye
 }
 
+/// The faintest glow anyone sees, in visual magnitudes per square
+/// arcsecond: some three magnitudes fainter than the darkest night sky
+/// (about 22). A telescope makes a glow larger but never brighter, so one
+/// fainter is lost in the sky however it is looked at. Set so that the
+/// faint galaxies observers find in large telescopes (Leo I and Leo II,
+/// about 24.5) stay within reach, and the Sextans and Sagittarius dwarf
+/// galaxies, which only photographs show, do not. The same from any sky:
+/// a catalogue gives a glow's average, and a bright core can still show
+/// from a town, where the magnitude rule already asks more.
+pub const FAINTEST_GLOW: f64 = 25.0;
+
 /// What it takes to see something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Instrument {
@@ -59,6 +70,8 @@ pub enum Instrument {
     Binoculars,
     SmallTelescope,
     LargeTelescope,
+    /// No eye sees it, in any telescope: only long-exposure photographs.
+    Photographs,
 }
 
 impl Instrument {
@@ -72,6 +85,16 @@ impl Instrument {
             m if m <= limit + 4.0 => Instrument::Binoculars,
             m if m <= limit + 8.0 => Instrument::SmallTelescope,
             _ => Instrument::LargeTelescope,
+        }
+    }
+
+    /// For a galaxy, cluster or nebula of magnitude `m` whose glow is
+    /// `surface` (visual magnitudes per square arcsecond), if known: as
+    /// `needed`, unless the glow is too faint for any eye, from any sky.
+    pub fn needed_for_glow(m: f64, surface: Option<f64>, limit: f64) -> Self {
+        match surface {
+            Some(s) if s > FAINTEST_GLOW => Instrument::Photographs,
+            _ => Self::needed(m, true, limit),
         }
     }
 }
@@ -111,5 +134,19 @@ mod tests {
         assert_eq!(Instrument::needed(15.0, false, 6.5), Instrument::LargeTelescope);
         assert!((airmass(std::f64::consts::FRAC_PI_2) - 1.0).abs() < 1e-3);
         assert!(airmass(0.0) > 30.0 && airmass(30f64.to_radians()) < 2.01);
+    }
+
+    #[test]
+    fn some_glows_only_photographs_show() {
+        // Leo II (24.2 in visual light at its centre) is for a telescope;
+        // the Sagittarius dwarf galaxy (25.2), only for photographs, though
+        // its light all told is that of a star of 3.6.
+        assert_eq!(Instrument::needed_for_glow(12.0, Some(24.2), 6.5), Instrument::SmallTelescope);
+        assert_eq!(Instrument::needed_for_glow(3.6, Some(25.2), 6.5), Instrument::Photographs);
+        assert_eq!(Instrument::needed_for_glow(3.6, None, 6.5), Instrument::NakedEye);
+        // The Andromeda Galaxy's average glow is 22.8; its core shows from
+        // a town.
+        assert_eq!(Instrument::needed_for_glow(3.44, Some(22.8), 4.0), Instrument::Binoculars);
+        assert!(Instrument::Photographs > Instrument::LargeTelescope);
     }
 }

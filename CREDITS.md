@@ -112,6 +112,7 @@ for the tests. Built data packs carry these credits in their
 | IAU constellation boundaries (Delporte 1930) | Roman 1987, via CDS VizieR (VI/42); checked against Davenhall and Leggett 1989 (VI/49) | free use with credit | in use |
 | Bayer and Flamsteed designations | Kostjuk 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index, via CDS VizieR (IV/27A) | free use with credit | in use |
 | OpenNGC (release v20260501) | Mattia Verga and contributors, github.com/mattiaverga/OpenNGC | CC BY-SA 4.0; the derived `deepsky.tsv` is under the same licence and carries the credit | in use |
+| Six small galaxies round the Milky Way that OpenNGC leaves out (the Sagittarius, Canis Major, Draco, Ursa Minor and Carina dwarf galaxies, and Leo II) | A. W. McConnachie, *The observed properties of dwarf galaxies in and around the Local Group*, AJ 144, 4 (2012), via CDS VizieR (J/AJ/144/4); their catalogue names checked in SIMBAD (CDS) | free use with credit; the values, as published, are in `data/local_group.tsv`, and `deepsky.tsv` carries the credit | in use |
 | DE440 (`de440s.bsp`, 1849 to 2150) | NASA Jet Propulsion Laboratory; Park, Folkner, Williams and Boggs 2021 | US government work, public | in use |
 | DE441 (13,200 BC to AD 17,191) | NASA Jet Propulsion Laboratory | US government work, public | planned |
 | IERS leap seconds and Earth orientation (Bulletin A) | IERS | free use | in use |
@@ -125,6 +126,7 @@ for the tests. Built data packs carry these credits in their
 | Milky Way glow (`milkyway.png`, from `milkyway_2020_4k.exr`) | NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020 (Ernie Wright), made from Gaia DR2 (ESA/Gaia/DPAC), Tycho-2 and Hipparcos-2; changed by the pipeline: smoothed by one pixel and scaled to a surface brightness | NASA work, public domain; the Gaia DR2 data it is made from are under CC BY-NC 3.0 IGO (credit ESA/Gaia/DPAC); whether that licence reaches the map is asked of ESA | in use |
 | Moon map (`maps/moon.png`, from `lroc_color_poles_4k.tif`) | NASA's Scientific Visualization Studio, CGI Moon Kit; LRO LROC WAC colour | public domain (NASA); credit NASA's Scientific Visualization Studio | in use |
 | Mars map (`maps/mars.png`) | NASA/JPL/USGS Astrogeology Science Center: Viking MDIM 2.1 colorized global mosaic, sampled by the pipeline | public domain | in use |
+| Pluto map (`maps/pluto.png`) | NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute (New Horizons LORRI and MVIC); USGS Astrogeology Science Center, Pluto global mosaic of July 2017 (300 m a pixel), sampled by the pipeline and tinted with Pluto's overall colour | public domain | in use |
 | Jupiter map (`maps/jupiter.png`) | NASA/JPL/Space Science Institute: Cassini, PIA07782 (December 2000) | public domain (NASA) | in use |
 | Saturn map (`maps/saturn.png`) | Solar System Scope (INOVE), based on NASA imagery, solarsystemscope.com/textures | CC BY 4.0 | in use |
 | Saturn's rings (radii, gaps, optical depths, albedos) | NASA's Saturnian Rings Fact Sheet (NSSDCA) | published facts, compiled into `sky-ephem` | in use |
@@ -261,8 +263,14 @@ The app draws it in the theme's text colour, its light parts opaque.
 The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas, as is
 the program's icon made from the logo (`hipparchus.ico` and the window's
 `hipparchus-icon-*.png`, drawn by `tools/pipeline/icon.py`).
-Terms for reusing the logo outside the project are to be set by the
-author.
+The name Hipparchus as the name of this program, the logo, the wordmark
+and the icon are not under the GPL: all rights are reserved. You may show
+them unchanged to refer to Hipparchus itself, as in an article, a review or
+a link to the project. A changed version of the program must not be
+published under the Hipparchus name or with this logo or icon: give it a
+name and an icon of its own. Everything else stays under its own licence,
+the code under the GPL; `tools/pipeline/icon.py` is code like the rest,
+but the design it draws is reserved.
 
 ## Music
 

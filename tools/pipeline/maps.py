@@ -21,6 +21,13 @@ Sources (all free to use and redistribute; credits go in CREDITS.md):
   date; the clouds have drifted since, so the map is centred on the Great
   Red Spot and the app turns it with System II, placing the spot at its
   current longitude.
+- Pluto: the New Horizons LORRI and MVIC global mosaic of July 2017, 300 m
+  a pixel, NASA/JHUAPL/SwRI and the USGS Astrogeology Science Center
+  (public domain). It is grey: the app's map is it tinted with Pluto's
+  overall colour, as the app draws the disc without a map. What New
+  Horizons did not see (most of the south, in winter darkness in 2015) is
+  given Pluto's average brightness; from Earth it is turned away. Read in
+  part, like Mars.
 - Saturn: the globe from Solar System Scope (INOVE), based on NASA imagery,
   CC BY 4.0. Its banding does not depend on longitude. The rings are not a
   picture: the app builds them from published radii and optical depths.
@@ -86,6 +93,24 @@ MARS_CREDIT = "NASA/JPL/USGS Astrogeology Science Center (Viking MDIM 2.1 colori
 MARS_ROWS_PER_BAND = 2
 # The sampled map, as written by this module from the source above.
 MARS_SHA256 = "639864d760592807f6e9982e609a5aaa014667fdf0394bbe94800d4fd462fb01"
+
+PLUTO_URL = "https://planetarymaps.usgs.gov/mosaic/Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif"
+PLUTO_BYTES = 309_806_463
+PLUTO_SIZE = (24_888, 12_444)
+PLUTO_WIDTH = 2048
+PLUTO_CREDIT = ("NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute "
+                "(New Horizons LORRI and MVIC); USGS Astrogeology Science Center (global mosaic, July 2017)")
+PLUTO_ROWS_PER_BAND = 2
+# Pluto's overall colour, as sky-ephem's physical::tint gives it.
+PLUTO_TINT = (1.0, 0.9, 0.78)
+# Sputnik Planitia, the bright west lobe of Pluto's heart: centred near
+# 20° N and 175° E, some 50° of longitude across. Found in the map (its
+# brightest stretch, about 198° E), then checked, so a turned map stops
+# the build.
+SPUTNIK_LATITUDE = 20.0
+SPUTNIK_EXPECTED_EAST = (155.0, 205.0)
+# The sampled map, as written by this module from the source above.
+PLUTO_SHA256 = "e80ee5e2a569f6511eea3defb9d2c9e3b7f3741f2010e4434292a4eacb8fa63d"
 
 # Jupiter's Great Red Spot in the Cassini map: near 22° S, and (System III
 # west) near 50° in December 2000. Found in the image, then checked.
@@ -249,6 +274,88 @@ def mars_sampled(user_agent: str, log) -> "object":
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(row, picks))
     return to_srgb(acc / MARS_ROWS_PER_BAND)
+
+
+def tiff_strips(reader: RangeReader, what: str) -> tuple[list[int], tuple[int, int]]:
+    """Strip offsets and the image size of a classic little-endian TIFF
+    that stores an uncompressed 8-bit grey image one row per strip."""
+    head = reader.read(0, 8)
+    if head[:4] != b"II*\x00":
+        raise SystemExit(f"{what}: not a little-endian TIFF")
+    ifd = struct.unpack("<I", head[4:8])[0]
+    count = struct.unpack("<H", reader.read(ifd, 2))[0]
+    raw = reader.read(ifd + 2, count * 12)
+    tags = {}
+    for i in range(count):
+        tag, typ, n, val = struct.unpack("<HHII", raw[i * 12:(i + 1) * 12])
+        tags[tag] = (typ, n, val)
+    width, height = tags[256][2], tags[257][2]
+    if (tags[258][2], tags[259][2], tags[277][2], tags[278][2]) != (8, 1, 1, 1):
+        raise SystemExit(f"{what}: expected 8-bit, uncompressed, one plane, one row per strip")
+    typ, n, at = tags[273]
+    if typ != 4 or n != height:
+        raise SystemExit(f"{what}: expected one 32-bit strip offset per row")
+    offsets = list(struct.unpack(f"<{n}I", reader.read(at, n * 4)))
+    return offsets, (width, height)
+
+
+def sputnik_east(rgb) -> float:
+    """The east longitude of Sputnik Planitia in a map whose east
+    longitude runs from -180° at the left edge: the brightest stretch of
+    a band round 20° N, smoothed over the plain's width (some 20°)."""
+    import numpy as np
+    h, w, _ = rgb.shape
+    row = int(round((90.0 - SPUTNIK_LATITUDE) / 180.0 * h))
+    band = to_linear(rgb[row - h // 60: row + h // 60]).mean(axis=(0, 2))
+    k = max(3, w // 18)
+    smooth = np.convolve(np.concatenate([band[-k:], band, band[:k]]), np.ones(k) / k, mode="same")[k:-k]
+    x = int(np.argmax(smooth))
+    return ((x + 0.5) / w * 360.0 - 180.0) % 360.0
+
+
+def pluto_sampled(user_agent: str, log) -> "object":
+    """The Pluto mosaic at PLUTO_WIDTH x PLUTO_WIDTH / 2, in this module's
+    layout: each output pixel the mean, in linear light, of the imaged
+    source pixels in its cell (PLUTO_ROWS_PER_BAND rows of it). The source
+    is a linear stretch of reflectance, 0 where nothing was imaged, with
+    0° east at its left edge."""
+    import numpy as np
+    reader = RangeReader(PLUTO_URL, user_agent)
+    if reader.length != PLUTO_BYTES:
+        raise SystemExit(f"Pluto mosaic: {reader.length} bytes, not the expected {PLUTO_BYTES}; check the source")
+    offsets, (width, height) = tiff_strips(reader, "Pluto mosaic")
+    if (width, height) != PLUTO_SIZE:
+        raise SystemExit(f"Pluto mosaic: {width} x {height}; expected {PLUTO_SIZE}")
+    out_w, out_h = PLUTO_WIDTH, PLUTO_WIDTH // 2
+    picks = [(j, min(height - 1, int((j + (k + 0.5) / PLUTO_ROWS_PER_BAND) * height / out_h)))
+             for j in range(out_h) for k in range(PLUTO_ROWS_PER_BAND)]
+    edges = np.round(np.arange(out_w) * width / out_w).astype(np.int64)
+    total = np.zeros((out_h, out_w))
+    count = np.zeros((out_h, out_w))
+    done = [0]
+    lock = threading.Lock()
+
+    def row(job):
+        j, r = job
+        line = np.frombuffer(reader.read(offsets[r], width), dtype=np.uint8).astype(np.float64) / 255.0
+        seen = (line > 0).astype(np.float64)
+        sums, ns = np.add.reduceat(line * seen, edges), np.add.reduceat(seen, edges)
+        with lock:
+            total[j] += sums
+            count[j] += ns
+            done[0] += 1
+            if done[0] % 256 == 0:
+                log(f"Pluto: {done[0]} of {len(picks)} rows read")
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(row, picks))
+    seen = count > 0
+    if seen.mean() < 0.5:
+        raise SystemExit(f"Pluto mosaic: only {seen.mean():.0%} of the map was imaged; check the source")
+    grey = np.where(seen, total / np.maximum(count, 1), (total[seen] / count[seen]).mean())
+    # 0° east from the left edge to -180°: turn by half the width.
+    grey = np.roll(grey, out_w // 2, axis=1)
+    return to_srgb(grey[..., None] * np.array(PLUTO_TINT)[None, None, :])
 
 
 def sha256(data: bytes) -> str:

@@ -538,6 +538,7 @@ fn tag(i: Instrument) -> String {
         Instrument::Binoculars => "Binoculars",
         Instrument::SmallTelescope => "Telescope",
         Instrument::LargeTelescope => "Large telescope",
+        Instrument::Photographs => "Photographs",
     }
     .into()
 }

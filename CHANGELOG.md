@@ -12,6 +12,49 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Pluto up close: its surface from New Horizons (the USGS global mosaic of
+  2017, public domain), tinted with Pluto's colour, turned as the IAU's
+  rotation model says. With a planet selected that is smaller than ten
+  arcseconds, zooming in goes on until its disc fills 80% of the view:
+  for Pluto, a field of about 0.12″. Visit frames Pluto across 40% of the
+  view, as it frames the other planets. Small discs (under 20″) are now
+  drawn from each pixel's offset from their centre, which the CPU places
+  in double precision with the projection and refraction: single
+  precision, good to about 0.01″, smeared a disc this small. The pipeline
+  reads the 310 MB mosaic in part (about 50 MB), as it does Mars's, and
+  checks that Sputnik Planitia lies near 175° E.
+- Six small galaxies round the Milky Way that OpenNGC leaves out: the
+  Canis Major and Sagittarius dwarf galaxies, the nearest to ours, and the
+  Draco, Ursa Minor and Carina dwarfs and Leo II. Their places, sizes and
+  brightness are from McConnachie (2012, AJ 144, 4), kept as published in
+  `data/local_group.tsv`; search finds them by their names and catalogue
+  numbers. Canis Major's nameplate calls it disputed: whether it is a
+  galaxy at all is still argued.
+- Glows too faint for any eye: a galaxy whose surface is fainter than
+  25 visual magnitudes a square arcsecond, three below the darkest night
+  sky, now says "Too faint and spread out to see, even in a telescope; it
+  shows only in long-exposure photographs", and stays out of Tonight. The
+  Sagittarius dwarf galaxy's light all told is that of a star of 3.6, but
+  it is spread over 11°. Of OpenNGC's objects only the Sextans dwarf and a
+  few faint galaxies already beyond a large telescope are affected.
+- A deeper zoom: the narrowest field is ten arcseconds instead of one
+  arcminute, so Mars fills the screen even when it is small and far, and
+  Visit frames it as it frames the other planets. A selected body is
+  always drawn inside its ring, a little brighter than the faintest the
+  field shows, so Pluto can be found once it is chosen.
+- Pluto, the dwarf planet: in search ("dwarf planet in Sagittarius"),
+  the nameplate, Visit, labels and Tonight, which says it takes a large
+  telescope. Its place is DE440's barycentre of Pluto and Charon, already
+  in the shipped `de440s.bsp` (within 0.1″ of Pluto's centre); its
+  magnitude follows the Astronomical Almanac (V(1,0) = -1.01, 0.041 a
+  degree of phase); its radius and pole are the IAU's. About magnitude
+  14.4, it shows at the narrowest fields, where the drawn stars reach
+  14.8. Checked against JPL Horizons at the planets' 20 dates and places.
+- The Keys key in the top strip (and F1 or `?`): every shortcut in a card
+  over the sky, in five groups, with the keys drawn as keycaps. Esc or a
+  click outside closes it. `--open keys` opens it. The search box now
+  narrows, and moves into the gap, when the strip's keys leave less room,
+  instead of covering the Tonight key on narrow windows.
 - "Run the setup again", under You in Settings, Profile: the first-run
   setup from its first step, for anyone who skipped it or wants to answer
   again. Searching the settings for "setup" finds it.

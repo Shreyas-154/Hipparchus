@@ -88,10 +88,11 @@ fn sun_moon_and_planets_match_horizons() {
         // satellite ephemerides, which also refine the orbits of Uranus and
         // Neptune since DE440. They differ by up to 300 km for Jupiter and
         // Saturn (the moons) and 1000 km for Uranus by 2026: a few parts in
-        // ten million, under 0.06″ on the sky. Elsewhere the distances
-        // agree to a millimetre.
+        // ten million, under 0.06″ on the sky. Pluto likewise: DE440 gives
+        // the centre of mass of Pluto and Charon, 2100 km from Pluto's
+        // centre. Elsewhere the distances agree to a millimetre.
         let distance = (v.sighting.distance() - num(17)).abs() / num(17);
-        let giant = matches!(body, Body::Jupiter | Body::Saturn | Body::Uranus | Body::Neptune);
+        let giant = matches!(body, Body::Jupiter | Body::Saturn | Body::Uranus | Body::Neptune | Body::Pluto);
         let allowed = if giant { 5e-7 } else { 1e-8 };
         assert!(distance < allowed, "{what}: distance off by {distance:e} of itself");
         note(1, distance, &what);
@@ -117,7 +118,7 @@ fn sun_moon_and_planets_match_horizons() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 180);
+    assert_eq!(checked, 200);
 
     // Right ascension: one common offset (the equinox), then the rest.
     let mean = ra_offsets.iter().sum::<f64>() / ra_offsets.len() as f64;
@@ -225,7 +226,7 @@ fn surfaces_face_as_horizons_says() {
         checked += 1;
     }
     eprintln!("orientation against Horizons, worst (degrees): {worst:?}");
-    assert_eq!(checked, 80);
+    assert_eq!(checked, 90);
     // Mercury's libration (0.01°), left out of the model, is most of what remains.
     let limits = [0.02, 0.01, 0.02, 0.005];
     for ((err, what), limit) in worst.iter().zip(limits) {

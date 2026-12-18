@@ -9,6 +9,7 @@
 use sky_ui::about::AboutPanel;
 use sky_ui::chrome::{self, Nameplate, STRIP_HEIGHT, Site, StripKeys};
 use sky_ui::egui;
+use sky_ui::keys::KeysPanel;
 use sky_ui::panel::{LocationStatus, PanelContext, PlaceAnswer, SettingsPanel};
 use sky_ui::search::{SearchBox, SearchRow};
 use sky_ui::settings::Settings;
@@ -86,6 +87,8 @@ pub struct Interface {
     pub ctx: egui::Context,
     pub panel: SettingsPanel,
     pub about: AboutPanel,
+    /// The card of every shortcut.
+    pub keys: KeysPanel,
     pub tonight: TonightPanel,
     pub search: SearchBox,
     /// The time bar, and whether its calendar is open.
@@ -123,6 +126,7 @@ impl Interface {
             ctx,
             panel: SettingsPanel::default(),
             about: AboutPanel::default(),
+            keys: KeysPanel::default(),
             tonight: TonightPanel::default(),
             search: SearchBox::default(),
             time: TimeBar::default(),
@@ -194,7 +198,13 @@ impl Interface {
         let output = ctx.run_ui(input, |ui| {
             let mark = self.mark(ui.ctx());
             let red = settings.interface.red;
-            let keys = StripKeys { tonight: self.tonight.open, red, about: self.about.open, settings: self.panel.open };
+            let keys = StripKeys {
+                tonight: self.tonight.open,
+                red,
+                about: self.about.open,
+                keys: self.keys.open,
+                settings: self.panel.open,
+            };
             let strip = chrome::top_strip(ui, mark.as_ref(), keys, &mut self.search, find);
             if strip.toggle_red {
                 settings.interface.red = !red;
@@ -203,6 +213,9 @@ impl Interface {
             if strip.toggle_about {
                 self.about.open = !self.about.open;
                 self.panel.open &= !self.about.open;
+            }
+            if strip.toggle_keys {
+                self.keys.open = !self.keys.open;
             }
             if strip.toggle_settings {
                 self.panel.open = !self.panel.open;
@@ -271,6 +284,10 @@ impl Interface {
             if let Some((text, _)) = &self.notice {
                 let lift = lift + if shown.timeline.is_some() { TIMELINE_HEIGHT + 12.0 } else { 0.0 };
                 chrome::notice(ui, text, lift);
+            }
+            // Every shortcut, over the sky; the setup comes before it.
+            if !self.setup.open {
+                self.keys.show(ui);
             }
             // The first-run setup, over everything.
             if self.setup.open {

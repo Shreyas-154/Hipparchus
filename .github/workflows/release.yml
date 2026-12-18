@@ -100,8 +100,8 @@ jobs:
             "packs = []"
           )
           Set-Content -Path dist/latest.toml -Value $lines -Encoding utf8NoBOM
-      # Code signing through the SignPath Foundation goes here once the
-      # project is accepted; see packaging/windows/README.md.
+      # The installer and zip are not code-signed: the Microsoft Store copy
+      # is signed by the Store. See packaging/windows/README.md.
       - uses: softprops/action-gh-release@v3
         with:
           draft: true
