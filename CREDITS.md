@@ -263,8 +263,14 @@ The app draws it in the theme's text colour, its light parts opaque.
 The Hipparchus logo and wordmark in `assets/brand/` are by Shreyas, as is
 the program's icon made from the logo (`hipparchus.ico` and the window's
 `hipparchus-icon-*.png`, drawn by `tools/pipeline/icon.py`).
-Terms for reusing the logo outside the project are to be set by the
-author.
+The name Hipparchus as the name of this program, the logo, the wordmark
+and the icon are not under the GPL: all rights are reserved. You may show
+them unchanged to refer to Hipparchus itself, as in an article, a review or
+a link to the project. A changed version of the program must not be
+published under the Hipparchus name or with this logo or icon: give it a
+name and an icon of its own. Everything else stays under its own licence,
+the code under the GPL; `tools/pipeline/icon.py` is code like the rest,
+but the design it draws is reserved.
 
 ## Music
 

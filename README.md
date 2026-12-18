@@ -281,6 +281,9 @@ its licence, including each photograph and every published method used.
 - Hipparchus is free software under the GNU General Public License, version 3
   or later ([LICENSE](LICENSE)). You may use it for anything, study and change
   it, and share it; shared changes stay under the same licence.
+- The Hipparchus name, logo and icon are reserved, not under the GPL: a
+  changed version needs a name and icon of its own. See
+  [CREDITS.md](CREDITS.md#logo).
 
 <br>
 
