@@ -94,7 +94,8 @@ licences, in the app's About panel.
   for non-commercial use).
 - Privacy policy: https://hipparchus.app/privacy (PRIVACY.md, as the website
   shows it).
-- Website: https://hipparchus.app. Support: the project's GitHub page.
+- Website: https://hipparchus.app. Support contact: hello@hipparchus.app
+  (forwarded by Cloudflare Email Routing), and the project's GitHub page.
 - Screenshots: at least 1366 × 768. Those in `docs/images/` qualify (hero,
   southern-sky, orion-nebula, jupiter, saturn, tonight, red-night); more can
   be rendered with `hipparchus --screenshot <file> --ui --size 1920x1080`.

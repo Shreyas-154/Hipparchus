@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Hipparchus is a planetarium that runs on your computer. This page says what
 it keeps about you, and what, if anything, it sends.
 
-Last changed: 18 December 2026.
+Last changed: 19 December 2026.
 
 ## In short
 
@@ -69,5 +69,6 @@ The app collects nothing from anyone, children included.
 ## Changes and questions
 
 Any change to this page is made here, with its date. Questions about
-privacy are welcome on the project's page,
-<https://github.com/Shreyas-154/Hipparchus>.
+privacy are welcome by email, at
+[hello@hipparchus.app](mailto:hello@hipparchus.app), or on the project's
+page, <https://github.com/Shreyas-154/Hipparchus>.
