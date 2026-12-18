@@ -478,6 +478,10 @@ follow [Semantic Versioning](https://semver.org/).
   writes the licence and credit into the star file's manifest entry.
 
 ### Changed
+- The installer's publisher link (shown in Windows' list of apps) is
+  https://hipparchus.app. CREDITS.md credits Inno Setup, whose setup and
+  uninstall code is part of every installer, and the Windows SDK tools
+  that build the Store package.
 - THIRD_PARTY.md is now CREDITS.md, "Credits and licences": the same
   list, under a name that says what it is, the people and institutions
   whose work Hipparchus is built on. It records that the Pan-STARRS1

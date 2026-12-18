@@ -51,6 +51,14 @@ in the installer.
 
 Fuzzing only (not shipped): libfuzzer-sys (MIT OR Apache-2.0 OR NCSA).
 
+## Installer
+
+The Windows installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php), by
+Jordan Russell and Martijn Laan, under the Inno Setup License (free to use and
+redistribute, keeping its copyright notice); its setup and uninstall code is part of
+every installer. The Microsoft Store package is built with the Windows SDK's
+MakeAppx and MakePri.
+
 ## Python (data pipeline, not shipped)
 
 The pipeline uses the Python standard library (PSF licence). The
