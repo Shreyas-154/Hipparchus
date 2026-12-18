@@ -19,6 +19,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - name: The tag matches the version in Cargo.toml
+        # The program shows its version in About and the exe's details, and
+        # the update check compares it with the newest release: a v0.2.0
+        # tag must build a program that says 0.2.0.
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $line = Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1
+          $version = $line.Matches[0].Groups[1].Value
+          if ($tag -ne $version) { throw "The tag says $tag but Cargo.toml says $version. Set the version, commit, then tag." }
       - name: Install the toolchain pinned in rust-toolchain.toml
         run: rustup install
       - name: Tests
@@ -30,11 +40,16 @@ jobs:
         run: cargo build --release
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
-      - name: Build the base star data
+          python-version: "3.14"
+      - name: Install the data pipeline's packages
+        run: python -m pip install --disable-pip-version-check -r tools/pipeline/requirements-release.txt
+      - name: Build the data shipped with the app
+        # Every part must be built: fail rather than ship without the
+        # surfaces, the Milky Way, the moons, the photos or the places.
         env:
           HIPPARCHUS_RAW_DIR: build/raw
           HIPPARCHUS_DATA_DIR: build/skydata
+          HIPPARCHUS_REQUIRE_ALL: "1"
         run: python tools/pipeline/skydata.py all
       - name: Portable zip
         shell: pwsh

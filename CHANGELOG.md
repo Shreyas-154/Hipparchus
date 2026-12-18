@@ -415,6 +415,28 @@ follow [Semantic Versioning](https://semver.org/).
   length checks, rejection of impossible values; fuzz targets.
 
 ### Fixed
+- The release would have shipped without the surface maps, the Milky
+  Way, the planets' moons and the photographs: its workflow installed no
+  numpy, Pillow or OpenEXR, and the pipeline skips what needs them. It
+  now installs the pinned versions (`tools/pipeline/requirements-release.txt`,
+  on Python 3.14) and sets `HIPPARCHUS_REQUIRE_ALL`, with which any part
+  of the data that would be left out stops the build instead.
+- A release tag whose version is not the one in `Cargo.toml` stops the
+  release workflow: the program shows its version, and the update check
+  compares it with the newest release, so a v0.1.0 tag building a
+  "0.1.0-dev" program would tell every user that 0.1.0 is out.
+  `packaging/windows/README.md` lists the steps of a release.
+- NASA moved its Scientific Visualization Studio's files: the Moon map's
+  old address now answers with a small JPEG preview (its pinned checksum
+  caught it). The Moon map and the Milky Way are fetched from
+  assets.science.nasa.gov directly.
+- The Gaia stars each photograph is checked against now come from ESA's
+  Gaia archive first, which answers in seconds. VizieR's mirrors stop a
+  sorted request after a minute, which crowded fields such as Omega
+  Centauri and 47 Tucanae need, so a build from scratch refused their
+  photos; VizieR is now asked unsorted, as the fallback. M33's frame,
+  0.74° across from its centre, is checked against Gaia, as when the
+  data were built.
 - Centre, from a field narrower than the Sun, the Moon or a planet,
   left the view inside its disc; it now opens the field to show all of
   it (Saturn with its rings), as it already did for galaxies, nebulae

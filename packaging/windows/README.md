@@ -11,6 +11,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   the portable zip and the installer, and attaches them to a draft GitHub release, with
   `latest.toml` for the update check.
 
+## Making a release
+
+1. Set `version` in the root `Cargo.toml` (for example `0.1.0`, without `-dev`), move the
+   changelog's Unreleased entries under that version, and commit.
+2. Tag that commit `v0.1.0` and push the tag. The workflow stops if the tag and `Cargo.toml`
+   disagree, if the icon cannot be built into the exe, or if any part of the data is missing.
+3. Check the draft release it makes, then publish it. Only then does the update check see it.
+4. Set the version to the next one with `-dev` (`0.2.0-dev`) and commit.
+
 ## The update check
 
 When the user allows it, the app reads

@@ -23,7 +23,7 @@ Requires numpy, Pillow and OpenEXR (the `maps` extra in pyproject.toml).
 
 from __future__ import annotations
 
-SOURCE_URL = "https://svs.gsfc.nasa.gov/vis/a000000/a004800/a004851/milkyway_2020_4k.exr"
+SOURCE_URL = "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/milkyway_2020_4k.exr"
 SOURCE_SHA256 = "2eb802d6e68d170b410f766c7fec07f7518619f6b6708fdc81e9302d93e74fdb"
 CREDIT = "NASA/Goddard Space Flight Center Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC"
 # The linear value given to the reference surface brightness, leaving room

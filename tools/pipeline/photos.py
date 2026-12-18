@@ -63,14 +63,26 @@ MAX_RESCALE = 0.01
 MAX_TURN_DEG = 1.0
 STAR_TOLERANCE_PX = 1.5
 # The stars a frame is checked against: its brightest in Gaia DR3, fetched
-# from VizieR, or failing that the app's own to CHECK_MAG.
+# from ESA's Gaia archive, else from VizieR, or failing both the app's own
+# to CHECK_MAG.
+GAIA_ARCHIVE = "https://gea.esac.esa.int/tap-server/tap/sync"
 GAIA_TABLE = "I/355/gaiadr3"
 GAIA_FAINTEST = 16.0
 GAIA_FAINTEST_WIDE = 13.0
+# In crowded fields (globular clusters, the Milky Way's centre) VizieR may
+# give up sorting every star to G 16; asked again, only to this.
+GAIA_FAINTEST_CROWDED = 13.0
 # Wider frames (radius, degrees) hold enough Hipparcos stars, and VizieR
-# cannot sort Gaia over them in time.
-GAIA_WIDEST = 0.7
+# cannot sort Gaia over them in time. M33's frame, 0.74, is the widest
+# checked against Gaia.
+GAIA_WIDEST = 0.75
 GAIA_ROWS = 200
+# VizieR is asked for every star to the limit, unsorted, at most this
+# many, and the brightest GAIA_ROWS are kept here: its mirrors stop a
+# request whose sorting takes a minute, as it does in crowded fields, but
+# send unsorted stars as they are found. An answer this long was cut
+# short, and the brighter limit is asked for instead.
+GAIA_FETCH_MAX = 5000
 CHECK_MAG = 11.5
 CHECK_STARS = 20
 MIN_STARS = 5
@@ -234,30 +246,59 @@ def bright_stars(stars_bin):
     return (np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 360.0, np.degrees(np.arcsin(np.clip(d[:, 2], -1, 1))), rec["vmag"])
 
 
-def gaia_query(avm: Avm) -> str | None:
-    """The VizieR query for the brightest Gaia DR3 stars over the frame;
-    none for a frame too wide."""
-    import urllib.parse
+def gaia_cone(avm: Avm, faintest: float | None = None) -> tuple[float, float] | None:
+    """The radius (degrees) around the frame and the faintest G its Gaia
+    stars are fetched to (`faintest` if given); none for a frame too wide."""
     radius = 0.5 * math.hypot(avm.dimension[0] * avm.scale[0], avm.dimension[1] * avm.scale[1])
     if radius > GAIA_WIDEST:
         return None
-    limit = GAIA_FAINTEST if radius < 0.3 else GAIA_FAINTEST_WIDE
+    return radius, faintest if faintest is not None else GAIA_FAINTEST if radius < 0.3 else GAIA_FAINTEST_WIDE
+
+
+def gaia_archive_url(avm: Avm) -> str | None:
+    """ESA's Gaia archive, asked in ADQL for the brightest Gaia DR3 stars
+    over the frame, sorted: its index answers even a globular cluster in
+    seconds. None for a frame too wide."""
+    import urllib.parse
+    cone = gaia_cone(avm)
+    if cone is None:
+        return None
+    radius, limit = cone
+    adql = (f"SELECT TOP {GAIA_ROWS} ra, dec, phot_g_mean_mag FROM gaiadr3.gaia_source "
+            f"WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', {avm.ref[0]:.6f}, {avm.ref[1]:.6f}, "
+            f"{radius:.4f})) AND phot_g_mean_mag < {limit} ORDER BY phot_g_mean_mag")
+    return GAIA_ARCHIVE + "?" + urllib.parse.urlencode(
+        {"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "QUERY": adql})
+
+
+def gaia_query(avm: Avm, faintest: float | None = None) -> str | None:
+    """The VizieR query for the brightest Gaia DR3 stars over the frame, to
+    G `faintest` if given; none for a frame too wide."""
+    import urllib.parse
+    cone = gaia_cone(avm, faintest)
+    if cone is None:
+        return None
+    radius, limit = cone
     return "/viz-bin/asu-tsv?" + urllib.parse.urlencode({
         "-source": GAIA_TABLE, "-c": f"{avm.ref[0]:.6f} {avm.ref[1]:+.6f}", "-c.rd": f"{radius:.4f}",
-        "-out": "RA_ICRS,DE_ICRS,Gmag", "-sort": "Gmag", "-out.max": str(GAIA_ROWS), "Gmag": f"<{limit}"})
+        "-out": "RA_ICRS,DE_ICRS,Gmag", "-out.max": str(GAIA_FETCH_MAX), "Gmag": f"<{limit}"})
 
 
 def parse_gaia(text: str):
-    """RA, Dec (degrees) and G magnitude from a VizieR answer to gaia_query."""
+    """RA, Dec (degrees) and G magnitude of the brightest GAIA_ROWS stars in
+    an answer from ESA's Gaia archive (CSV) or VizieR (TSV); an error if the
+    answer was cut short."""
     import numpy as np
     rows, header = [], None
+    archive = text.lstrip().startswith("ra,dec,phot_g_mean_mag")
+    expected = ["ra", "dec", "phot_g_mean_mag"] if archive else ["RA_ICRS", "DE_ICRS", "Gmag"]
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
-        cols = line.split("\t")
+        cols = line.split("," if archive else "\t")
         if header is None:
             header = cols
-            if header[:3] != ["RA_ICRS", "DE_ICRS", "Gmag"]:
+            if header[:3] != expected:
                 raise ValueError("not an answer to the Gaia query")
             continue
         try:
@@ -266,7 +307,10 @@ def parse_gaia(text: str):
             continue  # the units and dashes under the header
     if header is None:
         raise ValueError("not an answer to the Gaia query")
+    if len(rows) >= GAIA_FETCH_MAX:
+        raise ValueError(f"cut short at {len(rows)} stars")
     a = np.array(rows, dtype=np.float64).reshape(-1, 3)
+    a = a[np.argsort(a[:, 2], kind="stable")][:GAIA_ROWS]
     return a[:, 0], a[:, 1], a[:, 2]
 
 

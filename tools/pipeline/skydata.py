@@ -131,6 +131,19 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
+# A release must ship every part of the data. With HIPPARCHUS_REQUIRE_ALL
+# set (the release workflow sets it), a part that would be left out stops
+# the build instead of being skipped.
+REQUIRE_ALL = os.environ.get("HIPPARCHUS_REQUIRE_ALL", "") not in ("", "0")
+
+
+def left_out(msg: str) -> None:
+    """Says a part of the data is left out; fatal when REQUIRE_ALL."""
+    if REQUIRE_ALL:
+        raise SystemExit(f"{msg}\nHIPPARCHUS_REQUIRE_ALL is set: a release needs every part.")
+    log(msg)
+
+
 # ============================================================================
 # fetch
 # ============================================================================
@@ -229,7 +242,7 @@ def fetch_optional(name: str, url: str, dest: Path, **extra) -> None:
     try:
         data = http_get(url)
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        log(f"{name}: download failed ({e}); the app will run without it")
+        left_out(f"{name}: download failed ({e}); the app will run without it")
         return
     write_atomic(dest, data)
     write_source_note(dest, url, data, **extra)
@@ -328,7 +341,7 @@ def fetch_maps() -> None:
     """Surface maps of the Moon and planets (optional: the app draws plain
     discs without them). Needs Pillow and numpy."""
     if not have_imaging():
-        log("maps: Pillow and numpy are not installed; skipping (pip install pillow numpy)")
+        left_out("maps: Pillow and numpy are not installed; skipping (pip install pillow numpy)")
         return
     folder = RAW_DIR / "maps"
     for src in maps.WHOLE:
@@ -365,7 +378,7 @@ def fetch_milky_way() -> None:
     """The Milky Way's glow from NASA's Deep Star Maps 2020 (optional: the
     night sky has no Milky Way without it). Needs numpy, Pillow, OpenEXR."""
     if not have_imaging():
-        log("Milky Way: numpy and Pillow are not installed; skipping")
+        left_out("Milky Way: numpy and Pillow are not installed; skipping")
         return
     dest = RAW_DIR / "milkyway" / Path(urllib.parse.urlsplit(milkyway.SOURCE_URL).path).name
     if dest.exists() and hashlib.sha256(dest.read_bytes()).hexdigest() == milkyway.SOURCE_SHA256:
@@ -384,12 +397,12 @@ def fetch_milky_way() -> None:
 def build_milky_way() -> dict | None:
     src = RAW_DIR / "milkyway" / Path(urllib.parse.urlsplit(milkyway.SOURCE_URL).path).name
     if not src.exists():
-        log("Milky Way: the source is missing (run fetch); the night sky will have no Milky Way")
+        left_out("Milky Way: the source is missing (run fetch); the night sky will have no Milky Way")
         return None
     try:
         rgb = milkyway.build(src)
     except ImportError as e:
-        log(f"Milky Way: {e}; skipping (pip install OpenEXR)")
+        left_out(f"Milky Way: {e}; skipping (pip install OpenEXR)")
         return None
     data = maps.png_bytes(rgb)
     write_atomic(DATA_DIR / "milkyway.png", data)
@@ -423,16 +436,25 @@ def fetch_photos() -> None:
         query, errors = photos.gaia_query(avm), []
         if stars.exists() or query is None:
             continue
-        for mirror in VIZIER_MIRRORS:
+        # ESA's Gaia archive first; then each VizieR mirror, and each again
+        # for the brighter stars only, which it answers sooner in a crowded
+        # field.
+        crowded = photos.gaia_query(avm, photos.GAIA_FAINTEST_CROWDED)
+        tries = [photos.gaia_archive_url(avm)] + [
+            mirror + q for q in dict.fromkeys([query, crowded]) for mirror in VIZIER_MIRRORS]
+        for url in tries:
+            host = urllib.parse.urlsplit(url).netloc
             try:
-                text = http_get(mirror + query, timeout=300).decode("utf-8")
+                text = http_get(url, timeout=300).decode("utf-8")
                 photos.parse_gaia(text)
             except (OSError, ValueError, http.client.HTTPException) as e:
-                errors.append(f"{mirror}: {e}")
+                errors.append(f"{host}: {e}")
                 continue
             write_atomic(stars, text.encode("utf-8"))
-            write_source_note(stars, mirror + query, text.encode("utf-8"), catalogue="Gaia DR3 (I/355/gaiadr3)",
+            write_source_note(stars, url, text.encode("utf-8"), catalogue="Gaia DR3 (gaiadr3.gaia_source, I/355)",
                               citation="Gaia Collaboration, Vallenari et al. 2023, A&A 674, A1")
+            if errors:
+                log(f"photos: {entry.image}: Gaia stars from {host}")
             break
         else:
             log(f"photos: {entry.image}: no Gaia stars ({'; '.join(errors)}); it will be checked against Hipparcos")
@@ -443,7 +465,7 @@ def fetch_moons() -> None:
     from JPL's satellite ephemerides and fitted again (optional: the app
     draws the planets without their moons otherwise). Needs numpy."""
     if not have_imaging():
-        log("moons: numpy is not installed; skipping (pip install numpy)")
+        left_out("moons: numpy is not installed; skipping (pip install numpy)")
         return
     dest = RAW_DIR / "moons" / "moons.bin"
     if dest.exists():
@@ -617,7 +639,7 @@ def build_stars() -> tuple[list[Star], dict]:
 def build_names(known_hip: set[int]) -> dict | None:
     src = RAW_DIR / "names" / "IAU-CSN.txt"
     if not src.exists():
-        log("star names: no source file, skipped")
+        left_out("star names: no source file, skipped")
         return None
     names: dict[int, str] = {}
     for line in src.read_text(encoding="utf-8").splitlines():
@@ -723,7 +745,7 @@ def build_earth_orientation() -> dict | None:
     iers = RAW_DIR / "iers"
     leap_path, eop_path = iers / "Leap_Second.dat", iers / "finals2000A.all"
     if not (leap_path.exists() and eop_path.exists()):
-        log("earth orientation: no source files, skipped (the app falls back to a Delta T model)")
+        left_out("earth orientation: no source files, skipped (the app falls back to a Delta T model)")
         return None
     leaps = parse_leap_seconds(leap_path.read_text(encoding="ascii", errors="replace"))
     rows = parse_finals(eop_path.read_text(encoding="ascii", errors="replace"))
@@ -813,7 +835,7 @@ def generate_nutation(_args=None) -> None:
 def build_ephemeris() -> dict | None:
     src = RAW_DIR / "ephemeris" / EPHEMERIS_FILE
     if not src.exists():
-        log(f"ephemeris: {src} missing; the app will run without the Sun, Moon and planets")
+        left_out(f"ephemeris: {src} missing; the app will run without the Sun, Moon and planets")
         return None
     data = src.read_bytes()
     segments = spk_segments(data)
@@ -856,7 +878,7 @@ def build_maps() -> dict | None:
     """The surface maps in the app's one layout (see maps.py), as PNGs in
     the maps folder of the sky data."""
     if not have_imaging():
-        log("maps: Pillow and numpy are not installed; skipping")
+        left_out("maps: Pillow and numpy are not installed; skipping")
         return None
     folder = RAW_DIR / "maps"
     out = {}
@@ -868,7 +890,7 @@ def build_maps() -> dict | None:
             name, credit, licence, width = src.name, src.credit, src.licence, src.width
             path = folder / Path(urllib.parse.urlsplit(src.url).path).name
         if not path.exists():
-            log(f"maps: {name}: {path} is missing (run fetch); the app will draw a plain disc")
+            left_out(f"maps: {name}: {path} is missing (run fetch); the app will draw a plain disc")
             continue
         rgb = maps.read_rgb(path)
         extra = {}
@@ -889,7 +911,7 @@ def build_maps() -> dict | None:
 def build_moons() -> dict | None:
     src = RAW_DIR / "moons" / "moons.bin"
     if not src.exists():
-        log("moons: raw/moons/moons.bin is missing (run fetch); the app will draw no moons")
+        left_out("moons: raw/moons/moons.bin is missing (run fetch); the app will draw no moons")
         return None
     data = src.read_bytes()
     write_atomic(DATA_DIR / "moons.bin", data)
@@ -901,7 +923,7 @@ def build_moons() -> dict | None:
 
 def build_photos() -> dict | None:
     if not have_imaging():
-        log("photos: Pillow and numpy are not installed; skipping")
+        left_out("photos: Pillow and numpy are not installed; skipping")
         return None
     deepsky_tsv, stars_bin = DATA_DIR / "deepsky.tsv", DATA_DIR / "stars.bin"
     if not deepsky_tsv.exists() or not stars_bin.exists():
@@ -915,7 +937,7 @@ def build_places() -> dict | None:
     folder = RAW_DIR / "places"
     needed = [folder / n for n in (places.CITIES, places.REGIONS, places.COUNTRIES, places.ALTERNATES)]
     if not all(p.exists() for p in needed):
-        log("places: the GeoNames files are missing (run fetch); the app will take coordinates only")
+        left_out("places: the GeoNames files are missing (run fetch); the app will take coordinates only")
         return None
     with zipfile.ZipFile(folder / places.CITIES) as z:
         cities = z.read(places.CITIES_TXT).decode("utf-8")
