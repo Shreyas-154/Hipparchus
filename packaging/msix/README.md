@@ -11,9 +11,10 @@ certificate from us.
 
 - `AppxManifest.xml`: the package's manifest. The identity, publisher and
   version are filled in by `build.ps1`.
+- `listing.md`: the Store page's text, field by field.
 - `build.ps1`: builds `Hipparchus-<version>-x64.msix` from the folder the
   portable zip is made from (`hipparchus.exe`, `skydata\`, `LICENSE`,
-  `README.md`, `CREDITS.md`), with the logos and tiles in
+  `README.md`, `CREDITS.md`, `PRIVACY.md`), with the logos and tiles in
   `assets/brand/msix/` (drawn by `tools/pipeline/icon.py`).
 - The release workflow runs it when the Store identity is set as repository
   variables, and keeps the package as a download of that run.
@@ -40,9 +41,9 @@ are kept in the package's own folder by Windows and removed with it.
 3. The app must stay free, with no purchases or adverts: the star data from
    ESA's Hipparcos catalogue are licensed for non-commercial use only (see
    CREDITS.md).
-4. The listing needs a privacy policy at a public web address (the app can
-   use the location), screenshots (`docs/images/`), a description and the age
-   rating questionnaire.
+4. The listing (`listing.md`) needs a privacy policy at a public web address
+   (`PRIVACY.md`; the app can use the location), screenshots
+   (`docs/images/`), a description and the age rating questionnaire.
 
 ## Each release
 

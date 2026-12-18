@@ -233,8 +233,10 @@ or Settings, Interface): once a day at start it asks github.com which
 version is newest and which star packs are ready, sending only the version
 you have, with no cookies and nothing cached. It downloads and installs
 nothing. Find my location asks Windows, which may consult Microsoft's
-location service; Hipparchus itself sends nothing. Any download added
-later will be started by you and name the server it contacts.
+location service; Hipparchus itself sends nothing. The copy from the
+Microsoft Store has no update check: the Store keeps it up to date. Any
+download added later will be started by you and name the server it
+contacts. The full policy is in [PRIVACY.md](PRIVACY.md).
 
 ## Credits
 

@@ -12,6 +12,12 @@ follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- PRIVACY.md, the privacy policy the Microsoft Store asks for: what the
+  app keeps (its settings, in plain text on the computer), when it asks
+  Windows for the location, and what the update check sends (the version,
+  once a day, only when turned on; never in the Store copy). The release
+  zip, installer and Store package carry it, and the README links it.
+- `packaging/msix/listing.md`: the Store page's text, field by field.
 - A red mouse pointer in red night mode. The red filter covers what the
   app draws, but the pointer was the system's, white. In red mode the
   app now gives egui its own: the arrow, or the text beam over text, in

@@ -58,7 +58,7 @@ jobs:
           New-Item -ItemType Directory -Force dist/Hipparchus | Out-Null
           Copy-Item target/release/hipparchus.exe dist/Hipparchus/
           Copy-Item -Recurse build/skydata dist/Hipparchus/skydata
-          Copy-Item LICENSE, README.md, CREDITS.md dist/Hipparchus/
+          Copy-Item LICENSE, README.md, CREDITS.md, PRIVACY.md dist/Hipparchus/
           Compress-Archive -Path dist/Hipparchus -DestinationPath "dist/Hipparchus-$v-windows-x64-portable.zip"
       - name: Installer
         shell: pwsh

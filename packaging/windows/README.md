@@ -53,7 +53,7 @@ python tools\pipeline\skydata.py all
 mkdir dist\Hipparchus
 copy target\release\hipparchus.exe dist\Hipparchus\
 xcopy /E /I skydata dist\Hipparchus\skydata
-copy LICENSE dist\Hipparchus\ & copy README.md dist\Hipparchus\ & copy CREDITS.md dist\Hipparchus\
+copy LICENSE dist\Hipparchus\ & copy README.md dist\Hipparchus\ & copy CREDITS.md dist\Hipparchus\ & copy PRIVACY.md dist\Hipparchus\
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.1.0 /DSourceDir=%CD%\dist\Hipparchus /DOutputDir=%CD%\dist packaging\windows\hipparchus.iss
 ```
 

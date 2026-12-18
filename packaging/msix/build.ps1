@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Builds the Microsoft Store package (.msix) from the same folder the
-# portable zip is made from: hipparchus.exe, skydata\, LICENSE, README.md
-# and CREDITS.md. The Store signs the package itself when it is submitted.
+# portable zip is made from: hipparchus.exe, skydata\, LICENSE, README.md,
+# CREDITS.md and PRIVACY.md. The Store signs the package itself when it is submitted.
 #
 #   packaging\msix\build.ps1 -IdentityName <Name> -Publisher <CN=...> -PublisherDisplayName <name>
 #   packaging\msix\build.ps1 -Test        (placeholder identity, for checking the package)
