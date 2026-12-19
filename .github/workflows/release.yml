@@ -54,7 +54,7 @@ jobs:
       - name: Portable zip
         shell: pwsh
         run: |
-          $v = "${{ github.ref_name }}"
+          $v = "${{ github.ref_name }}".TrimStart("v")
           New-Item -ItemType Directory -Force dist/Hipparchus | Out-Null
           Copy-Item target/release/hipparchus.exe dist/Hipparchus/
           Copy-Item -Recurse build/skydata dist/Hipparchus/skydata
@@ -100,8 +100,17 @@ jobs:
             "packs = []"
           )
           Set-Content -Path dist/latest.toml -Value $lines -Encoding utf8NoBOM
-      # The installer and zip are not code-signed: the Microsoft Store copy
-      # is signed by the Store. See packaging/windows/README.md.
+      - name: Checksums
+        # The installer and zip are not code-signed (the Microsoft Store copy
+        # is signed by the Store; see packaging/windows/README.md), so their
+        # SHA-256 sums are published beside them, for anyone to check a
+        # download against.
+        shell: pwsh
+        run: |
+          $lines = Get-ChildItem dist/*.exe, dist/*.zip | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          }
+          Set-Content -Path dist/SHA256SUMS.txt -Value $lines -Encoding utf8NoBOM
       - uses: softprops/action-gh-release@v3
         with:
           draft: true
@@ -109,3 +118,4 @@ jobs:
             dist/*.zip
             dist/*.exe
             dist/latest.toml
+            dist/SHA256SUMS.txt
