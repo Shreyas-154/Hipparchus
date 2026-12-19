@@ -11,7 +11,25 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-19
+
+The first release.
+
 ### Added
+- Turn a planet by hand: while a planet or the Moon is followed (Visit or
+  Track) and at least a fifth of the view across, a drag turns its globe
+  instead of moving the sky, a drag across its radius turning it a radian.
+  Turned, it is lit from the front, a little from above left, and its
+  moons' shadows are left off; the nameplate says so, and its **Real
+  view** key (in place of Centre) shows it again as the sky does. The turn
+  ends when following does. `--turn x,y` turns it in a screenshot.
+  **Spin** (`S`, or the nameplate's key) turns it about its own axis, the
+  way it truly turns, once in twenty seconds, wherever a drag has tipped
+  it.
+- Mercury's surface, from MESSENGER's low-incidence global basemap (166 m a pixel;
+  NASA/JHUAPL/Carnegie Institution of Washington and the USGS, public
+  domain), tinted with Mercury's colour and read in part (about 190 MB of
+  4.2 GB). The pipeline's reader of grey mosaics now takes BigTIFF too.
 - Pluto up close: its surface from New Horizons (the USGS global mosaic of
   2017, public domain), tinted with Pluto's colour, turned as the IAU's
   rotation model says. With a planet selected that is smaller than ten
@@ -485,6 +503,11 @@ follow [Semantic Versioning](https://semver.org/).
   length checks, rejection of impossible values; fuzz targets.
 
 ### Fixed
+- A click anywhere while following a planet up close let it go, and the
+  sky carried it out of the view at once (in a hundredth of a second for
+  Pluto). A click on what is followed, or on empty sky, now keeps it; one
+  on another object still selects that, and Esc or the nameplate's close
+  key let go.
 - The release would have shipped without the surface maps, the Milky
   Way, the planets' moons and the photographs: its workflow installed no
   numpy, Pillow or OpenEXR, and the pipeline skips what needs them. It

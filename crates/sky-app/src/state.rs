@@ -12,7 +12,7 @@ use sky_core::astrometry::AU_KM;
 use sky_core::earth::ARCSEC;
 use sky_core::frames::altaz_from_enu;
 use sky_core::time::{DateTime, RotationSource, SECONDS_PER_DAY, now_jd};
-use sky_core::{Atmosphere, Body, Ephemeris, Observer, SkyFrame, Vec3};
+use sky_core::{Atmosphere, Body, Ephemeris, Mat3, Observer, SkyFrame, Vec3};
 use sky_ephem::{BodyView, EPHEMERIS_FILE, MOONS_FILE, Moon, MoonEphemeris, MoonView, Spk, solar_system};
 use sky_plan::Instrument;
 use sky_render::{Camera, Scene, Selection, Toggles};
@@ -196,6 +196,25 @@ fn extent(found: Found, sky: &Sky, bodies: &[BodyView]) -> Option<f64> {
 
 /// A disc fills this share of a close-up's height.
 const CLOSE_UP_DISC: f64 = 0.4;
+/// How fast a spinning planet turns: once in twenty seconds.
+const SPIN_RATE: f64 = std::f64::consts::TAU / 20.0;
+
+/// The rotation by `angle` (radians, counter-clockwise looking down the
+/// axis at the origin) about the unit vector `axis`: Rodrigues' formula.
+fn rotation_about(axis: Vec3, angle: f64) -> Mat3 {
+    let k = axis.normalize();
+    let (s, c) = angle.sin_cos();
+    let t = 1.0 - c;
+    Mat3::from_row_vectors(
+        Vec3::new(t * k.x * k.x + c, t * k.x * k.y - s * k.z, t * k.x * k.z + s * k.y),
+        Vec3::new(t * k.x * k.y + s * k.z, t * k.y * k.y + c, t * k.y * k.z - s * k.x),
+        Vec3::new(t * k.x * k.z - s * k.y, t * k.y * k.z + s * k.x, t * k.z * k.z + c),
+    )
+}
+
+/// A followed planet at least this share of the view's height across
+/// turns under a drag, instead of the sky moving.
+const TURNABLE_SHARE: f64 = 0.2;
 /// Zoomed all the way in to a planet smaller than the sky's narrowest
 /// field, its disc fills this share of the view's height.
 const CLOSEST_DISC: f64 = 0.8;
@@ -387,6 +406,11 @@ pub struct ViewState {
     /// The narrowest field zooming in reaches now, radians: see
     /// `zoom_floor`.
     pub zoom_floor: f64,
+    /// The followed planet, turned by hand to look round it: a rotation in
+    /// view space (x right, y up, z toward the viewer). See `turn_by`.
+    pub turn: Option<(Body, Mat3)>,
+    /// The turned planet spins about its own axis: when it last moved.
+    pub spin: Option<Instant>,
 }
 
 impl ViewState {
@@ -401,6 +425,8 @@ impl ViewState {
             glide: None,
             tracking: false,
             zoom_floor: sky_render::camera::MIN_FOV_DEG.to_radians(),
+            turn: None,
+            spin: None,
         };
         view.camera = view.start_camera();
         view
@@ -450,6 +476,23 @@ impl ViewState {
             self.tracking = false;
         }
         self.zoom_floor = zoom_floor(self.selected, bodies);
+        // A turn belongs to the planet followed; it ends with following.
+        if self.turn.is_some_and(|(b, _)| !self.tracking || self.selected != Some(Selection::Body(b))) {
+            self.turn = None;
+        }
+        if self.turn.is_none() {
+            self.spin = None;
+        }
+        if let (Some(last), Some((body, turn))) = (self.spin, self.turn) {
+            self.spin = Some(now);
+            let seconds = now.saturating_duration_since(last).as_secs_f64().min(0.25);
+            // About its own axis, as it truly turns, wherever the hand has
+            // tipped that axis: its north pole in view space, turned.
+            if let Some(o) = sky_ephem::map_orientation(body, frame.times.tdb) {
+                let pole = turn * (self.camera.enu_to_view() * (frame.icrs_to_enu * o.z));
+                self.turn = Some((body, rotation_about(pole, SPIN_RATE * seconds) * turn));
+            }
+        }
         if let Some(glide) = self.glide {
             match seen(glide.target, sky, frame, bodies) {
                 Some(to) => {
@@ -469,6 +512,60 @@ impl ViewState {
             self.camera = aim::pointed(to, self.camera.fov, self.camera.azimuth);
         }
         false
+    }
+
+    /// A click on the sky picked `picked`, or nothing. It selects what it
+    /// picked, and the view lets go of what it was following. But a click
+    /// on the object being followed, or on empty sky, leaves it followed:
+    /// up close the sky crosses the view in under a second (Pluto's field
+    /// in a hundredth), so letting go would lose the object at once. The
+    /// nameplate's close button and Esc still deselect.
+    pub fn clicked(&mut self, picked: Option<Selection>) {
+        if self.tracking && (picked.is_none() || picked == self.selected) {
+            return;
+        }
+        self.selected = picked;
+        self.take_view();
+    }
+
+    /// The followed planet a drag turns, with its angular radius: one
+    /// followed (not the Sun), and large in the view, at least a fifth of
+    /// its height across. Otherwise a drag moves the sky.
+    pub fn turnable(&self, bodies: &[BodyView]) -> Option<(Body, f64)> {
+        let Some(Selection::Body(body)) = self.selected else { return None };
+        if !self.tracking || self.glide.is_some() || body == Body::Sun {
+            return None;
+        }
+        let v = bodies.iter().find(|v| v.body() == body)?;
+        (2.0 * v.angular_radius >= TURNABLE_SHARE * self.camera.fov).then_some((body, v.angular_radius))
+    }
+
+    /// Turns `body`, of angular radius `radius`, by a drag of (dx, dy)
+    /// pixels in a view `height` pixels tall: the surface under the
+    /// pointer follows it, a drag across its radius turning it a radian.
+    pub fn turn_by(&mut self, body: Body, radius: f64, dx: f64, dy: f64, height: f64) {
+        let radius_px = radius * self.camera.proj_scale() * height / 2.0;
+        let (yaw, pitch) = (dx / radius_px.max(1.0), dy / radius_px.max(1.0));
+        // Rotations of the globe (not of the frame): about the view's y
+        // axis, so its face moves right; about its x axis, so it moves down.
+        let drag = Mat3::rot_x(-pitch) * Mat3::rot_y(-yaw);
+        let before = self.turn.filter(|(b, _)| *b == body).map_or(Mat3::IDENTITY, |(_, r)| r);
+        self.turn = Some((body, drag * before));
+    }
+
+    /// Starts or stops the followed planet spinning about its own axis,
+    /// turned by hand (lit from the front) if it was not. Returns whether it
+    /// spins now.
+    pub fn toggle_spin(&mut self, bodies: &[BodyView], now: Instant) -> bool {
+        if self.spin.take().is_some() {
+            return false;
+        }
+        let Some((body, _)) = self.turnable(bodies) else { return false };
+        if self.turn.is_none_or(|(b, _)| b != body) {
+            self.turn = Some((body, Mat3::IDENTITY));
+        }
+        self.spin = Some(now);
+        true
     }
 
     /// The user has taken the view: any glide and tracking stop.
@@ -589,6 +686,7 @@ impl ViewState {
             selected: self.selected,
             sky_quality: self.settings.sky_quality(),
             name_depth: self.experience().name_depth(),
+            turn: self.turn,
         }
     }
 }
@@ -1124,7 +1222,18 @@ pub fn nameplate(view: &ViewState, sky: &Sky, frame: &SkyFrame, bodies: &[BodyVi
             (title.clone(), line(&deep_sky_names(d, &title), &deep_sky_kind(d, data, !beginner), &[]), readouts, note)
         }
     };
-    Some(Nameplate { title, subtitle, readouts, note, credit, tracking: view.tracking })
+    let turned = view.turn.is_some();
+    let spin = match (view.spin.is_some(), view.turnable(bodies).is_some()) {
+        (true, _) => Some(true),
+        (false, true) => Some(false),
+        _ => None,
+    };
+    let note = if turned {
+        "Turned by hand to look round it, and lit from the front. Real view shows it as the sky does now.".to_string()
+    } else {
+        note
+    };
+    Some(Nameplate { title, subtitle, readouts, note, credit, tracking: view.tracking, turned, spin })
 }
 
 /// What a moon is doing with its planet, as observers say it: crossing in
@@ -1211,6 +1320,8 @@ pub fn moon_nameplate(
         note,
         credit: String::new(),
         tracking: view.tracking,
+        turned: false,
+        spin: None,
     })
 }
 
@@ -1734,6 +1845,93 @@ mod tests {
         let frame = view.sky_frame(&sky);
         assert!(!view.visit(Found::Body(Body::Mars), &sky, &frame, &[], now));
         assert!(!view.tracking);
+    }
+
+    /// A drag turns a followed planet large in the view, the way the drag
+    /// goes; one not followed, or small, leaves the drag to the sky. The
+    /// turn ends with following.
+    #[test]
+    fn a_drag_turns_a_planet_up_close() {
+        let (mut sky, _) = small_sky();
+        sky.ephemeris = Some(Spk::parse(include_bytes!("../../../tests/golden/de440_excerpt.bsp")).unwrap());
+        let mut view = ViewState::new(Settings::default());
+        view.clock = Clock::starting_at(2_461_383.875);
+        view.clock.toggle_pause();
+        let frame = view.sky_frame(&sky);
+        let bodies = view.bodies(&sky, &frame);
+        let now = Instant::now();
+        view.selected = Some(Selection::Body(Body::Jupiter));
+        assert!(view.visit(Found::Body(Body::Jupiter), &sky, &frame, &bodies, now));
+        view.steer(&sky, &frame, &bodies, now + std::time::Duration::from_secs(5));
+        let (body, radius) = view.turnable(&bodies).expect("a visited planet turns");
+        assert_eq!(body, Body::Jupiter);
+        // A drag right by the disc's radius turns it a radian: what faced
+        // us goes right.
+        let height = 1000.0;
+        let radius_px = radius * view.camera.proj_scale() * height / 2.0;
+        view.turn_by(body, radius, radius_px, 0.0, height);
+        let (_, r) = view.turn.unwrap();
+        let front = r * Vec3::new(0.0, 0.0, 1.0);
+        assert!((front.x - 1f64.sin()).abs() < 1e-9 && (front.z - 1f64.cos()).abs() < 1e-9, "{front:?}");
+        // Down by the radius: it goes down.
+        view.turn = None;
+        view.turn_by(body, radius, 0.0, radius_px, height);
+        let front = view.turn.unwrap().1 * Vec3::new(0.0, 0.0, 1.0);
+        assert!(front.y < -0.8 && front.x.abs() < 1e-9, "{front:?}");
+        // Zoomed out, the sky moves instead.
+        view.camera.fov *= 10.0;
+        assert!(view.turnable(&bodies).is_none());
+        // Letting go of it ends the turn.
+        view.tracking = false;
+        view.steer(&sky, &frame, &bodies, now);
+        assert!(view.turn.is_none());
+    }
+
+    /// Spin turns a visited planet about its own axis: its pole stays put
+    /// while the rest goes round, the way it truly turns.
+    #[test]
+    fn a_visited_planet_spins_about_its_axis() {
+        let (mut sky, _) = small_sky();
+        sky.ephemeris = Some(Spk::parse(include_bytes!("../../../tests/golden/de440_excerpt.bsp")).unwrap());
+        let mut view = ViewState::new(Settings::default());
+        view.clock = Clock::starting_at(2_461_383.875);
+        view.clock.toggle_pause();
+        let frame = view.sky_frame(&sky);
+        let bodies = view.bodies(&sky, &frame);
+        let now = Instant::now();
+        view.selected = Some(Selection::Body(Body::Mars));
+        assert!(view.visit(Found::Body(Body::Mars), &sky, &frame, &bodies, now));
+        let start = now + std::time::Duration::from_secs(5);
+        view.steer(&sky, &frame, &bodies, start);
+        assert!(view.toggle_spin(&bodies, start));
+        view.steer(&sky, &frame, &bodies, start + std::time::Duration::from_millis(200));
+        let (_, r) = view.turn.unwrap();
+        let o = sky_ephem::map_orientation(Body::Mars, frame.times.tdb).unwrap();
+        let pole = view.camera.enu_to_view() * (frame.icrs_to_enu * o.z);
+        assert!((r * pole - pole).length() < 1e-9, "the pole stays");
+        let angle = (r.row(0).x + r.row(1).y + r.row(2).z - 1.0) / 2.0;
+        assert!((angle.acos() - SPIN_RATE * 0.2).abs() < 1e-9, "{}", angle.acos());
+        assert!(!view.toggle_spin(&bodies, start));
+        assert!(view.spin.is_none() && view.turn.is_some());
+    }
+
+    /// A stray click while following a planet keeps it; another object
+    /// takes over; without tracking, empty sky deselects.
+    #[test]
+    fn clicks_keep_what_is_followed() {
+        let mut view = ViewState::new(Settings::default());
+        view.selected = Some(Selection::Body(Body::Pluto));
+        view.tracking = true;
+        view.clicked(None);
+        assert_eq!(view.selected, Some(Selection::Body(Body::Pluto)));
+        assert!(view.tracking);
+        view.clicked(Some(Selection::Body(Body::Pluto)));
+        assert!(view.tracking);
+        view.clicked(Some(Selection::Body(Body::Mars)));
+        assert_eq!(view.selected, Some(Selection::Body(Body::Mars)));
+        assert!(!view.tracking);
+        view.clicked(None);
+        assert_eq!(view.selected, None);
     }
 
     /// Zooming in stops at ten arcseconds, or nearer for a small planet

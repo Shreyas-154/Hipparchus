@@ -241,6 +241,10 @@ pub struct Nameplate {
     pub credit: String,
     /// The view keeps it in the middle as the sky turns.
     pub tracking: bool,
+    /// It has been turned by hand to look round it.
+    pub turned: bool,
+    /// Whether it can be set spinning (Some), and whether it spins.
+    pub spin: Option<bool>,
 }
 
 /// What the object nameplate reports back.
@@ -252,6 +256,10 @@ pub struct NameplateResponse {
     pub track: bool,
     /// Go close to it.
     pub visit: bool,
+    /// Undo a turn by hand: show it as the sky does now.
+    pub real_view: bool,
+    /// Start or stop it spinning.
+    pub spin: bool,
     /// Let it go.
     pub close: bool,
 }
@@ -342,13 +350,25 @@ pub fn object_nameplate(ui: &mut Ui, plate: &Nameplate, lift: f32) -> NameplateR
                     }
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        out.centre = widgets::key(ui, "Centre", false).on_hover_text("Turn the view to it").clicked();
+                        if plate.turned {
+                            out.real_view = widgets::key(ui, "Real view", false)
+                                .on_hover_text("Show it as the sky does now, lit by the Sun")
+                                .clicked();
+                        } else {
+                            out.centre =
+                                widgets::key(ui, "Centre", false).on_hover_text("Turn the view to it").clicked();
+                        }
                         out.track = widgets::key(ui, "Track", plate.tracking)
                             .on_hover_text("Keep it in the middle as the sky turns (T)")
                             .clicked();
                         out.visit = widgets::key(ui, "Visit", false)
                             .on_hover_text("Go close: zoom in until it fills the view, and keep it there (V)")
                             .clicked();
+                        if let Some(spinning) = plate.spin {
+                            out.spin = widgets::key(ui, "Spin", spinning)
+                                .on_hover_text("Turn it about its own axis, lit from the front (S)")
+                                .clicked();
+                        }
                     });
                 },
             );
@@ -477,6 +497,8 @@ mod tests {
                      over (CC BY 4.0)"
                 .into(),
             tracking: true,
+            turned: false,
+            spin: Some(true),
         };
         for palette in crate::theme::PALETTES {
             let ctx = egui::Context::default();

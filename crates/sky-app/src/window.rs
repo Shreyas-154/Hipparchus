@@ -315,8 +315,7 @@ impl App {
         let radius = PICK_RADIUS * self.scale();
         let moons = crate::state::moon_views(&self.sky, &frame, &bodies);
         let picked = pick(&self.view.scene(&self.sky, &frame, &bodies, &moons), self.size(), at, radius);
-        self.view.selected = picked;
-        self.view.take_view();
+        self.view.clicked(picked);
         self.last_title = long_ago();
     }
 
@@ -468,6 +467,11 @@ impl App {
             KeyCode::Slash if !ev.repeat => self.interface.search.focus(),
             KeyCode::KeyT if !ev.repeat => self.toggle_tracking(),
             KeyCode::KeyV if !ev.repeat => self.visit(),
+            KeyCode::KeyS if !ev.repeat => {
+                let frame = self.view.sky_frame(&self.sky);
+                let bodies = self.view.bodies(&self.sky, &frame);
+                self.view.toggle_spin(&bodies, Instant::now());
+            }
             KeyCode::Space if !ev.repeat => clock.toggle_pause(),
             KeyCode::BracketRight if !ev.repeat => clock.faster(),
             KeyCode::BracketLeft if !ev.repeat => clock.slower(),
@@ -747,6 +751,13 @@ impl App {
         if actions.visit {
             self.visit();
         }
+        if actions.real_view {
+            self.view.turn = None;
+            self.view.spin = None;
+        }
+        if actions.spin {
+            self.view.toggle_spin(&bodies, now);
+        }
         if actions.deselect {
             self.view.selected = None;
             self.view.tracking = false;
@@ -950,8 +961,17 @@ impl ApplicationHandler for App {
                         drag.moved = true;
                     }
                     if drag.moved {
-                        self.view.take_view();
-                        self.view.camera.drag(dx, dy, height);
+                        // A followed planet large in the view turns under the
+                        // drag; otherwise the sky moves, and following stops.
+                        let frame = self.view.sky_frame(&self.sky);
+                        let bodies = self.view.bodies(&self.sky, &frame);
+                        match self.view.turnable(&bodies) {
+                            Some((body, radius)) => self.view.turn_by(body, radius, dx, dy, height),
+                            None => {
+                                self.view.take_view();
+                                self.view.camera.drag(dx, dy, height);
+                            }
+                        }
                         self.request_redraw();
                     }
                 }
@@ -1001,7 +1021,8 @@ impl ApplicationHandler for App {
             self.ui_repaint =
                 Some(self.ui_repaint.map_or(Instant::now() + UPDATES_POLL, |t| t.min(Instant::now() + UPDATES_POLL)));
         }
-        let animating = self.view.clock.is_fast() || !self.held.is_empty() || self.view.glide.is_some();
+        let animating =
+            self.view.clock.is_fast() || !self.held.is_empty() || self.view.glide.is_some() || self.view.spin.is_some();
         if animating {
             event_loop.set_control_flow(ControlFlow::Poll);
             self.request_redraw();

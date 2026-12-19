@@ -40,8 +40,7 @@ first known star catalogue, discovered the precession of the equinoxes, and
 is credited with the scale of magnitudes that this app still uses to draw
 every star.
 
-> **Status: in development.** Everything shown here works today; there is no
-> release yet.
+> **Version 0.1.0**, the first release, for Windows 10 and 11.
 
 ## Contents
 
@@ -114,12 +113,12 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 
 | Input | Does |
 |---|---|
-| Drag, arrow keys | look around |
+| Drag, arrow keys | look around; dragging a visited planet turns it |
 | Scroll, PgUp, PgDn | zoom |
 | Click | identify a star, planet, galaxy, cluster or nebula |
 | `/`, Ctrl+F | search: arrow keys to choose, Enter to go |
 | Click the place's name | find another place by name |
-| T, V | track the selected object, visit it close up |
+| T, V, S | track the selected object, visit it close up, spin a visited planet |
 | U, L | what's up tonight, the night timeline |
 | Space, `[` `]`, `-` `=`, N, K | pause, slower and faster, a day back and forward, back to now, the time bar |
 | C, B, A, E, G, W, P | constellation figures, boundaries, alt-azimuth grid, equatorial grid, ground, Milky Way, photos |
@@ -132,11 +131,13 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 
 ## Install
 
-There is no release yet. The first one will be on the
-[Releases page](https://github.com/Shreyas-154/Hipparchus/releases) as an
-installer (no administrator rights needed) and a portable zip. They are
-not code-signed, so the first time you run one Windows SmartScreen may say
-it does not recognise the app: choose **More info**, then **Run anyway**.
+Get it from the **Microsoft Store**, as Hipparchus Planetarium: the Store
+installs it and keeps it up to date, with no warnings. Or download it from
+the [Releases page](https://github.com/Shreyas-154/Hipparchus/releases), as
+an installer (no administrator rights needed) or a portable zip. Those two
+are not code-signed, so the first time you run one Windows SmartScreen may
+say it does not recognise the app: choose **More info**, then **Run
+anyway**.
 
 **Needs**: Windows 10 or 11, 64-bit, and graphics with Direct3D 12 or
 Vulkan; the graphics built into the processor are enough. Settings live in `%APPDATA%\Hipparchus`.

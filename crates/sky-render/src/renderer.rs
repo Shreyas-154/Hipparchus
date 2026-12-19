@@ -1068,11 +1068,23 @@ fn body_instances(
         // The map's axes as the body was turned when its light left.
         let when = frame.times.tdb - v.sighting.distance() / sky_core::astrometry::C_AU_PER_DAY;
         let orientation = sky_ephem::map_orientation(body, when);
-        let axes = orientation.map(|o| [o.x, o.y, o.z].map(|a| (frame.icrs_to_enu * a).to_f32())).unwrap_or([
-            [1.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0],
-            [0.0, 0.0, 1.0],
-        ]);
+        // Turned by hand: the turn, made in view space, brought to the
+        // local frame. Lit then from the front, a little from above left,
+        // so the whole face shows with its relief.
+        let to_view = scene.camera.enu_to_view();
+        let turn = scene.turn.filter(|(b, _)| *b == body).map(|(_, r)| to_view.transpose() * r * to_view);
+        let axes = orientation
+            .map(|o| {
+                [o.x, o.y, o.z].map(|a| turn.map_or(frame.icrs_to_enu * a, |t| t * (frame.icrs_to_enu * a)).to_f32())
+            })
+            .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
+        let toward_sun = match turn {
+            Some(_) => {
+                let (right, up) = (to_view.row(0), to_view.row(1));
+                (-v.topocentric + (up - right) * 0.3).normalize()
+            }
+            None => v.toward_sun,
+        };
         // Moons between the planet and the Sun, whose shadows may fall on
         // it: the largest first, in the map's axes, in equatorial radii.
         let radius_km = sky_ephem::physical::equatorial_radius_km(body);
@@ -1081,7 +1093,8 @@ fn body_instances(
             scene.moons.iter().filter(|m| m.moon.planet() == body && m.offset_km.dot(sunward) > 0.0).collect();
         shadows.sort_by(|a, b| b.moon.radius_km().total_cmp(&a.moon.radius_km()));
         let mut casters = [[0.0f32; 4]; CASTERS];
-        if let Some(o) = orientation {
+        // Moons' shadows fall where the real Sun puts them: none when turned.
+        if let Some(o) = orientation.filter(|_| turn.is_none()) {
             for (slot, m) in casters.iter_mut().zip(shadows) {
                 let at = o.to_body(m.offset_km) * (1.0 / radius_km);
                 *slot = [at.x as f32, at.y as f32, at.z as f32, (m.moon.radius_km() / radius_km) as f32];
@@ -1096,7 +1109,7 @@ fn body_instances(
             BodyInstance {
                 center: v.topocentric.to_f32(),
                 radius: v.angular_radius as f32,
-                toward_sun: v.toward_sun.to_f32(),
+                toward_sun: toward_sun.to_f32(),
                 kind,
                 luminance: std::array::from_fn(|c| (colour[c] * per_area * air[c]) as f32),
                 opacity: opacity as f32,

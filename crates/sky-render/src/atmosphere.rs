@@ -604,6 +604,7 @@ mod tests {
                 selected: None,
                 sky_quality: SkyQuality::NATURAL,
                 name_depth: 0.0,
+                turn: None,
             };
             SkyLighting::new().light(&scene, 1.5).exposure
         };

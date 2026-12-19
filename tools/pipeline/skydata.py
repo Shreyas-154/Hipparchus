@@ -364,6 +364,8 @@ def fetch_maps() -> None:
          maps.MARS_SHA256, maps.MARS_CREDIT, maps.MARS_ROWS_PER_BAND),
         ("pluto", maps.PLUTO_URL, "about 50 MB of 310", lambda: maps.pluto_sampled(USER_AGENT, log),
          maps.PLUTO_SHA256, maps.PLUTO_CREDIT, maps.PLUTO_ROWS_PER_BAND),
+        ("mercury", maps.MERCURY_URL, "about 190 MB of 4.2 GB", lambda: maps.mercury_sampled(USER_AGENT, log),
+         maps.MERCURY_SHA256, maps.MERCURY_CREDIT, maps.MERCURY_ROWS_PER_BAND),
     ]
     for name, url, share, read, pinned, credit, rows in sampled:
         dest = folder / f"{name}.png"
@@ -898,10 +900,13 @@ def build_maps() -> dict | None:
         return None
     folder = RAW_DIR / "maps"
     out = {}
-    for src in maps.WHOLE + ["mars", "pluto"]:
+    for src in maps.WHOLE + ["mars", "pluto", "mercury"]:
         if src == "mars":
             name, path, credit, licence, width = ("mars", folder / "mars.png", maps.MARS_CREDIT,
                                                   "public domain (NASA/USGS)", maps.MARS_WIDTH)
+        elif src == "mercury":
+            name, path, credit, licence, width = ("mercury", folder / "mercury.png", maps.MERCURY_CREDIT,
+                                                  "public domain (NASA/USGS)", maps.MERCURY_WIDTH)
         elif src == "pluto":
             name, path, credit, licence, width = ("pluto", folder / "pluto.png", maps.PLUTO_CREDIT,
                                                   "public domain (NASA/USGS)", maps.PLUTO_WIDTH)

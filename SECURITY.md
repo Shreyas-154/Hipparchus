@@ -9,7 +9,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Please report security problems privately, not in a public issue:
 open the repository's **Security** tab and choose **Report a
-vulnerability**. Only the maintainer can see the report.
+vulnerability**, or email
+[hello@hipparchus.app](mailto:hello@hipparchus.app). Only the maintainer
+sees the report.
 
 Include what you found, how to reproduce it, and what you think the
 impact is. You will get a reply within seven days. Once a fix is

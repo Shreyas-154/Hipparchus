@@ -47,6 +47,10 @@ pub struct Actions {
     pub track: bool,
     /// Go close to it.
     pub visit: bool,
+    /// Undo the selected planet's turn by hand.
+    pub real_view: bool,
+    /// Start or stop the followed planet spinning.
+    pub spin: bool,
     /// Let it go.
     pub deselect: bool,
     /// A row of the Tonight panel was chosen: (section, row).
@@ -274,6 +278,8 @@ impl Interface {
                 actions.centre = response.centre;
                 actions.track = response.track;
                 actions.visit = response.visit;
+                actions.real_view = response.real_view;
+                actions.spin = response.spin;
                 actions.deselect = response.close;
             }
             if let Some(news) = self.news.as_ref().filter(|_| !self.setup.open) {
