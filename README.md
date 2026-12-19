@@ -289,7 +289,7 @@ its licence, including each photograph and every published method used.
 <br>
 
 <p align="center">
-  Made by Shreyas, for everyone who has ever looked up.
+  For everyone who has ever looked up.
 </p>
 
 <p align="center">
