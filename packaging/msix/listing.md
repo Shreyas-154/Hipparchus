@@ -22,57 +22,54 @@ tracking.
 
 ## Description
 
-Hipparchus shows the sky from any place on Earth at any moment, and helps you
-plan a real night outside: what is up, how high, how bright, and what your
-own sky will let you see.
+Hipparchus shows the night sky from any place on Earth, at any moment, and
+helps you plan a real night outside: what is up, how high, how bright, and
+what your own sky will let you see.
 
-The sky is worked out, not drawn from pictures. Star positions match the
-International Astronomical Union's reference software to a fiftieth of an
-arcsecond, and the Sun, Moon and planets come from NASA JPL's DE440
-ephemeris from 1850 to 2150, and from their orbits, more roughly, beyond. Daylight, twilight, moonlight, the Milky Way and light pollution
-come from a physical model of the air, so the sky hides the stars as the
-real one does.
+The sky is worked out, not drawn from pictures. The stars sit exactly where
+astronomers' own reference software puts them, and the Sun, Moon and planets
+come from NASA's planetary data. Daylight, twilight, moonlight, the Milky Way
+and the glow of city lights come from a model of the air, so the sky hides
+the stars just as the real one does.
 
-It shows 118,000 stars in their own colours, the 88 constellations with
-their boundaries, and 12,000 galaxies, clusters and nebulae, thirty-one of
-them with photographs from ESO, NSF NOIRLab and ESA/Hubble placed on the
-sky by their own stars. Zoom in on the Moon, Mars, Jupiter and Saturn to see their surfaces,
-Saturn's rings and the moons of the giant planets, each where it really is.
+It shows 118,000 stars in their own colours, all 88 constellations, and over
+12,000 galaxies, star clusters and nebulae, thirty-one of them with real
+photographs from ESO, NSF NOIRLab and ESA/Hubble, placed exactly on the sky.
 
-Tonight lists what is worth seeing from your place and when, and what it
-takes to see it: the eye, binoculars or a telescope. The night timeline
-shows the twilights and the Moon's hours at a glance, and the time bar runs
-the sky forwards or backwards, up to eight years a second, or jumps to any
-date on its calendar.
+Visit a planet and zoom right in: the Moon's craters, Mars's ice caps,
+Jupiter's Great Red Spot, Saturn's rings, Mercury as MESSENGER mapped it and
+Pluto as New Horizons saw it. Drag to turn a planet round and see its far
+side, or set it spinning.
 
-Find your place through Windows' location service, or by name from 237,000
-towns and cities, with no connection needed. Red night mode turns the whole
-screen, mouse pointer included, dim red to keep your eyes adapted to the
-dark at the telescope.
+Tonight lists what is worth seeing from where you are, and when, and whether
+you need just your eyes, binoculars or a telescope. Run time forwards or
+backwards to watch the sky turn, or jump to any date from 4713 BC to AD 9999.
+
+Find your place with Windows' location service, or by name from 237,000
+towns and cities, with no internet needed. Red night mode turns the whole
+screen dim red, to keep your eyes used to the dark.
 
 Hipparchus runs entirely on your computer. There is no account, no
-advertising and no tracking, and it makes no connection of its own. It is
-free software under the GNU General Public License, version 3 or later, and
-About credits every source of its data.
+advertising and no tracking. It is free software under the GNU General
+Public License, and About credits every source of its data.
 
 It is named after Hipparchus of Nicaea, who made the first known star
-catalogue around 129 BC and is credited with the scale of magnitudes this
-app still uses to draw every star.
+catalogue more than 2,100 years ago.
 
 ## Product features
 
-1. Star positions within 0.02″ of the IAU's reference software
-2. The Sun, Moon and planets from NASA JPL's DE440 (1850 to 2150), and from their orbits for any date from 4713 BC to AD 9999
-3. 118,000 stars, 88 constellations and 12,000 galaxies, clusters and nebulae
-4. Photographs of 31 nebulae, galaxies and clusters, placed on the sky
-5. The surfaces of the Moon, Mars, Jupiter and Saturn, Saturn's rings and the giant planets' moons
-6. Daylight, twilight, moonlight, the Milky Way and light pollution from a model of the air
+1. The sky from any place on Earth, at any moment from 4713 BC to AD 9999
+2. Stars, Sun, Moon and planets placed as precisely as astronomers' own software
+3. 118,000 stars, 88 constellations and over 12,000 galaxies, clusters and nebulae
+4. Real photographs of 31 nebulae, galaxies and clusters, placed on the sky
+5. Zoom into the Moon, Mercury, Mars, Jupiter, Saturn and Pluto, and turn them round
+6. Daylight, twilight, moonlight, the Milky Way and light pollution as they really look
 7. Tonight: what to see from your place, when, and with what
-8. A night timeline and a time bar to run the sky forwards or back
-9. Find your place by Windows' location service or by name, offline
-10. Red night mode for the telescope
-11. Search for any star, planet or deep-sky object by name or catalogue number
-12. Runs smoothly on built-in graphics; no account, no adverts, no tracking
+8. Run time forwards or backwards, or jump to any date
+9. Find your place by location or by name, with no internet needed
+10. Red night mode, for using it outside at night
+11. Search for any star, planet, galaxy or constellation by name
+12. No account, no adverts, no tracking
 
 ## Search terms
 
@@ -97,8 +94,9 @@ licences, in the app's About panel.
   shows it).
 - Website: https://hipparchus.app. Support contact: hello@hipparchus.app
   (forwarded by Cloudflare Email Routing), and the project's GitHub page.
-- Screenshots: at least 1366 × 768. Those in `docs/images/` qualify (hero,
-  southern-sky, orion-nebula, jupiter, saturn, tonight, red-night); more can
-  be rendered with `hipparchus --screenshot <file> --ui --size 1920x1080`.
+- Screenshots: at least 1366 × 768; the Store set is 1920 × 1080, rendered with
+  `hipparchus --screenshot <file> --ui --size 1920x1080` (the Milky Way, the
+  Orion Nebula, Jupiter, Pluto, Mars turned by hand, Tonight, search, red
+  night mode).
 - System requirements: Windows 10, version 1809, or later; 64-bit; graphics
   with DirectX 12 or Vulkan (it falls back to drawing in software).
