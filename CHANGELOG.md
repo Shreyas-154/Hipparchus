@@ -11,6 +11,10 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-19
+
+The first release.
+
 ### Added
 - Turn a planet by hand: while a planet or the Moon is followed (Visit or
   Track) and at least a fifth of the view across, a drag turns its globe

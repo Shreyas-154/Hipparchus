@@ -2358,7 +2358,7 @@ dependencies = [
 
 [[package]]
 name = "sky-app"
-version = "0.1.0-dev"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2380,7 +2380,7 @@ dependencies = [
 
 [[package]]
 name = "sky-catalog"
-version = "0.1.0-dev"
+version = "0.1.0"
 dependencies = [
  "png",
  "sky-core",
@@ -2389,11 +2389,11 @@ dependencies = [
 
 [[package]]
 name = "sky-core"
-version = "0.1.0-dev"
+version = "0.1.0"
 
 [[package]]
 name = "sky-ephem"
-version = "0.1.0-dev"
+version = "0.1.0"
 dependencies = [
  "sky-core",
  "thiserror 2.0.21",
@@ -2401,7 +2401,7 @@ dependencies = [
 
 [[package]]
 name = "sky-net"
-version = "0.1.0-dev"
+version = "0.1.0"
 dependencies = [
  "thiserror 2.0.21",
  "toml_edit",
@@ -2410,7 +2410,7 @@ dependencies = [
 
 [[package]]
 name = "sky-plan"
-version = "0.1.0-dev"
+version = "0.1.0"
 dependencies = [
  "sky-catalog",
  "sky-core",
@@ -2419,7 +2419,7 @@ dependencies = [
 
 [[package]]
 name = "sky-render"
-version = "0.1.0-dev"
+version = "0.1.0"
 dependencies = [
  "bytemuck",
  "fontdue",
@@ -2431,7 +2431,7 @@ dependencies = [
 
 [[package]]
 name = "sky-ui"
-version = "0.1.0-dev"
+version = "0.1.0"
 dependencies = [
  "egui",
  "jiff",

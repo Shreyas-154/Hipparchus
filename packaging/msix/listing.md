@@ -11,7 +11,8 @@ section 9: no marketing lines, no exclamation marks.
 
 ## Product name
 
-Hipparchus
+Hipparchus Planetarium (the name reserved in Partner Center, which the
+package's manifest repeats; the app calls itself Hipparchus)
 
 ## Short description
 
