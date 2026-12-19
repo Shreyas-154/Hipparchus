@@ -68,11 +68,11 @@ every star.
   </tr>
   <tr>
     <td><img src="docs/images/jupiter.png" alt="Jupiter up close, with Io crossing its disc and Io's shadow on its clouds"></td>
-    <td><img src="docs/images/saturn.png" alt="Saturn up close, with its rings, the Cassini Division and the rings' shadow on the globe"></td>
+    <td><img src="docs/images/pluto.png" alt="Pluto up close, from New Horizons' map: the bright heart of Sputnik Planitia beside the dark Cthulhu region, with its nameplate"></td>
   </tr>
   <tr>
     <td><b>A telescope's view.</b> Jupiter on 3 December 2026: Io crossing its disc with its shadow beside it, all where JPL's ephemerides put them.</td>
-    <td><b>Saturn and its rings.</b> The rings and the Cassini Division at their true radii, laying their shadow across the globe.</td>
+    <td><b>Pluto up close.</b> A tenth of an arcsecond across from Earth, zoomed in until its New Horizons map shows, the heart of Sputnik Planitia turning into view every 6.4 days.</td>
   </tr>
 </table>
 
@@ -88,8 +88,9 @@ every star.
   AD 9999.
 - **118,000 stars, 88 constellations, 12,000 galaxies, clusters and
   nebulae**, with photographs of thirty-one of the finest laid on the sky.
-- **A telescope's view** of the Moon, Mars, Jupiter and Saturn, with
-  Saturn's rings and the moons of the giant planets.
+- **A telescope's view, and closer**: the Moon, Mercury, Mars, Jupiter,
+  Saturn with its rings, and Pluto as New Horizons saw it. Drag a visited
+  planet to turn it and see its far side, or set it spinning.
 - **A sky made of light.** Daylight, twilight, moonlight, the Milky Way and
   your own light pollution hide the stars as the real sky does.
 - **Search** for anything by name, and a nameplate that says whether your
