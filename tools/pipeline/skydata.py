@@ -279,8 +279,14 @@ def fetch_iers() -> None:
     else:
         raise SystemExit("earth orientation: every source failed:\n  " + "\n  ".join(errors))
 
+    # Not shipped: only `skydata.py nutation` reads these, and its output is
+    # in the repository, so a release does not wait on their server.
     for name, url in IERS_NUTATION_URLS.items():
-        data = http_get(url)
+        try:
+            data = http_get(url)
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            log(f"nutation table {name}: not fetched ({e}); needed only by `skydata.py nutation`")
+            continue
         write_atomic(iers / name, data)
         write_source_note(iers / name, url, data, citation="IERS Conventions (2010), Chapter 5")
         log(f"nutation table {name}: {len(data)} bytes")
@@ -806,6 +812,9 @@ def generate_nutation(_args=None) -> None:
     """Writes sky-core's nutation series from the IERS tables. Run after
     `fetch`; the generated file is committed, so builds need no data."""
     iers = RAW_DIR / "iers"
+    if not (iers / "tab5.3a.txt").exists() or not (iers / "tab5.3b.txt").exists():
+        raise SystemExit("nutation: the IERS tables are not downloaded; run `skydata.py fetch` when "
+                         "iers-conventions.obspm.fr can be reached")
     a = parse_nutation_table((iers / "tab5.3a.txt").read_text(encoding="utf-8", errors="replace"))
     b = parse_nutation_table((iers / "tab5.3b.txt").read_text(encoding="utf-8", errors="replace"))
 
