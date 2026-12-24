@@ -132,7 +132,7 @@ Everything else, in full: [FEATURES.md](FEATURES.md).
 
 ## Install
 
-Get it from the **Microsoft Store**, as Hipparchus Planetarium: the Store
+Get it from the [**Microsoft Store**](https://apps.microsoft.com/detail/9P6TQB3NVT7Z), as Hipparchus Planetarium: the Store
 installs it and keeps it up to date, with no warnings. Or download it from
 the [Releases page](https://github.com/Shreyas-154/Hipparchus/releases), as
 an installer (no administrator rights needed) or a portable zip. Those two
