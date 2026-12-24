@@ -19,7 +19,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <img alt="Licence: GPL-3.0-or-later" src="https://img.shields.io/badge/licence-GPL--3.0--or--later-2f4a7a">
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-2f4a7a">
   <img alt="Works offline" src="https://img.shields.io/badge/works-offline-2f4a7a">
-  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-86b6ff">
+  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-86b6ff">
+</p>
+
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9P6TQB3NVT7Z"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200"></a><br>
+  <sub>or download the installer from <a href="https://github.com/Shreyas-154/Hipparchus/releases/latest">Releases</a></sub>
 </p>
 
 <p align="center">
