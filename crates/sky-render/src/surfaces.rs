@@ -77,14 +77,16 @@ impl Surfaces {
         let mut groups = HashMap::new();
         let mut scales = HashMap::new();
         let limit = device.limits().max_texture_dimension_2d;
-        for (&body, map) in maps {
-            let levels = mip_chain(map, limit);
-            let Some((_, _, base)) = levels.first() else { continue };
+        let maps: Vec<_> = maps.iter().map(|(&body, map)| (body, map)).collect();
+        let only: Vec<&SurfaceMap> = maps.iter().map(|(_, map)| *map).collect();
+        each_mip_chain(&only, limit, |i, levels| {
+            let body = maps[i].0;
+            let Some((_, _, base)) = levels.first() else { return };
             let view = upload(device, queue, body.name(), wgpu::TextureFormat::Rgba8UnormSrgb, &levels);
             let mean = mean_luminance(levels[0].0, levels[0].1, base);
             scales.insert(body, (1.0 / mean.max(1e-3)) as f32);
             groups.insert(body, group(body.name(), &view));
-        }
+        });
         Self { layout, groups, plain, scales }
     }
 
@@ -158,6 +160,23 @@ fn linear_to_srgb(c: f32) -> u8 {
     let c = c.clamp(0.0, 1.0);
     let s = if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
     (s * 255.0 + 0.5) as u8
+}
+
+/// The mip chains of `maps`, each handed to `take` with its index, in
+/// order. They are worked out on all the processor's cores, a batch at a
+/// time, so a modest computer starts quickly without holding every chain
+/// in memory at once.
+pub(crate) fn each_mip_chain(maps: &[&SurfaceMap], limit: u32, mut take: impl FnMut(usize, Vec<(u32, u32, Vec<u8>)>)) {
+    let batch = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8);
+    for (b, chunk) in maps.chunks(batch).enumerate() {
+        let chains: Vec<_> = std::thread::scope(|s| {
+            let running: Vec<_> = chunk.iter().map(|&map| s.spawn(move || mip_chain(map, limit))).collect();
+            running.into_iter().map(|r| r.join().unwrap_or_default()).collect()
+        });
+        for (i, chain) in chains.into_iter().enumerate() {
+            take(b * batch + i, chain);
+        }
+    }
 }
 
 /// A map and its mip levels down to 1 × 1, each level the average in linear

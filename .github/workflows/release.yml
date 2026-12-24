@@ -110,7 +110,8 @@ jobs:
           $lines = Get-ChildItem dist/*.exe, dist/*.zip | Sort-Object Name | ForEach-Object {
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           }
-          Set-Content -Path dist/SHA256SUMS.txt -Value $lines -Encoding utf8NoBOM
+          # Unix line endings, so `sha256sum -c` reads it as well as PowerShell.
+          [System.IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", ($lines -join "`n") + "`n")
       - uses: softprops/action-gh-release@v3
         with:
           draft: true
