@@ -149,20 +149,6 @@ to check a download against (`Get-FileHash <file>` in PowerShell).
 **Needs**: Windows 10 or 11, 64-bit, and graphics with Direct3D 12 or
 Vulkan; the graphics built into the processor are enough. Settings live in `%APPDATA%\Hipparchus`.
 
-**Star packs** (planned, with the Gaia stars). The stars will come in packs,
-so you install only as many as you want:
-
-| Pack | Stars | Size | How you get it |
-|---|---|---|---|
-| Base | Hipparcos, Tycho-2 and Gaia to magnitude 12, a few million | about 60 MB | inside the installer, always there |
-| Extended | Gaia to magnitude 15, about 30 million | about 600 MB | optional download |
-| Deep | Gaia to magnitude 18, about 300 million | about 6 GB | optional download |
-
-The optional packs download from Settings, or from the Releases page for
-computers offline. Each is checked before it is installed, and only the part
-of the sky on screen is loaded, so even the Deep pack runs on modest
-computers. Until then, Hipparchus draws the 118,000 Hipparcos stars.
-
 ## Build from source
 
 You need [Git](https://git-scm.com/downloads), [Rust](https://rustup.rs)
@@ -241,7 +227,7 @@ Hipparchus has no account, telemetry, analytics or crash reporting, and
 finding a place by name works offline. Its one network connection is the
 update check, which is off until you turn it on (in the first-run setup,
 or Settings, Interface): once a day at start it asks github.com which
-version is newest and which star packs are ready, sending only the version
+version is newest, sending only the version
 you have, with no cookies and nothing cached. It downloads and installs
 nothing. Find my location asks Windows, which may consult Microsoft's
 location service; Hipparchus itself sends nothing. The copy from the
@@ -266,9 +252,11 @@ its licence, including each photograph and every published method used.
   (CC BY 4.0), placed on the sky with ESA's Gaia DR3.
 - **The Sun, Moon, planets and moons**: NASA JPL's DE440 and satellite
   ephemerides; rotation models of the IAU (Archinal and others 2018).
-- **Surfaces**: NASA's Scientific Visualization Studio (the Moon), NASA/JPL/
-  USGS (Mars), NASA/JPL/Space Science Institute (Jupiter) and Solar System
-  Scope (Saturn, CC BY 4.0).
+- **Surfaces**: NASA's Scientific Visualization Studio (the Moon), NASA/
+  Johns Hopkins APL/Carnegie Institution of Washington and USGS (Mercury,
+  from MESSENGER), NASA/JPL/USGS (Mars), NASA/JPL/Space Science Institute
+  (Jupiter), Solar System Scope (Saturn, CC BY 4.0) and NASA/Johns Hopkins
+  APL/Southwest Research Institute and USGS (Pluto, from New Horizons).
 - **The Milky Way**: NASA/Goddard Scientific Visualization Studio, *Deep
   Star Maps 2020*, made from ESA's Gaia data.
 - **Places**: GeoNames (CC BY 4.0).
