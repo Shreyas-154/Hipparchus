@@ -8,9 +8,9 @@
 
 use crate::camera::Projector;
 use crate::scene::{Scene, photo_scale};
-use crate::surfaces::{mip_chain, upload};
+use crate::surfaces::{each_mip_chain, upload};
 use bytemuck::{Pod, Zeroable};
-use sky_catalog::Photo;
+use sky_catalog::{Photo, SurfaceMap};
 use sky_core::Vec3;
 
 /// Cells along each side of a photo's grid. Mirrors GRID in photos.wgsl.
@@ -106,12 +106,13 @@ impl Photos {
         });
         let limit = device.limits().max_texture_dimension_2d;
         let (mut groups, mut placed) = (Vec::new(), Vec::new());
-        for photo in photos {
-            // A photo too large for the GPU starts at a smaller level; the
-            // shader works in the photo's own pixels whatever the level.
-            let levels = mip_chain(&photo.map, limit);
+        let maps: Vec<&SurfaceMap> = photos.iter().map(|p| &p.map).collect();
+        // A photo too large for the GPU starts at a smaller level; the
+        // shader works in the photo's own pixels whatever the level.
+        each_mip_chain(&maps, limit, |i, levels| {
+            let photo = &photos[i];
             if levels.is_empty() {
-                continue;
+                return;
             }
             let view = upload(device, queue, &photo.image, wgpu::TextureFormat::Rgba8UnormSrgb, &levels);
             groups.push(device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -140,7 +141,7 @@ impl Photos {
                 radius,
                 semi_major: semi_major(photo).filter(|a| *a > 0.0).unwrap_or(radius / 2.0),
             });
-        }
+        });
         // A buffer may not be empty: one unused photo stands in.
         let instances = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("photos"),

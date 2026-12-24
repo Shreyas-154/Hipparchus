@@ -19,7 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <img alt="Licence: GPL-3.0-or-later" src="https://img.shields.io/badge/licence-GPL--3.0--or--later-2f4a7a">
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-2f4a7a">
   <img alt="Works offline" src="https://img.shields.io/badge/works-offline-2f4a7a">
-  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-86b6ff">
+  <img alt="Version 0.1.1" src="https://img.shields.io/badge/version-0.1.1-86b6ff">
 </p>
 
 <p align="center">
@@ -45,7 +45,7 @@ first known star catalogue, discovered the precession of the equinoxes, and
 is credited with the scale of magnitudes that this app still uses to draw
 every star.
 
-> **Version 0.1.0**, the first release, for Windows 10 and 11.
+> **Version 0.1.1**, for Windows 10 and 11.
 
 ## Contents
 

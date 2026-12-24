@@ -9,6 +9,7 @@ use crate::interface::{Interface, Shown};
 use crate::location::{self, Locator};
 use crate::music::Music;
 use crate::painter::{Painter, Target, ui_format};
+use crate::startup::Startup;
 use crate::state::{Sky, ViewState, nameplate, search_rows, seen, selection_of, site, time_bar, title};
 use crate::tonight::Planner;
 use crate::updates::Updates;
@@ -23,6 +24,7 @@ use sky_ui::timebar::TimeAction;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -44,6 +46,13 @@ const SAVE_DELAY: Duration = Duration::from_millis(800);
 const LOCATION_POLL: Duration = Duration::from_millis(200);
 /// How often to look for the update check's answer while it runs.
 const UPDATES_POLL: Duration = Duration::from_millis(500);
+/// How often to look whether the graphics are ready, while they start.
+const GRAPHICS_POLL: Duration = Duration::from_millis(30);
+/// The window opens when the sky is ready to draw, or after this long,
+/// so a slow start still shows the window, which can then be closed.
+const SHOW_AFTER: Duration = Duration::from_millis(2500);
+/// After this long, the title says what to do if the graphics never start.
+const STUCK_AFTER: Duration = Duration::from_secs(30);
 
 pub fn run(
     view: ViewState,
@@ -51,9 +60,16 @@ pub fn run(
     interface: Interface,
     config_dir: PathBuf,
     loaded: store::Loaded,
-    gpu_choice: GpuChoice,
+    startup: Startup,
 ) -> Result<()> {
     let event_loop = EventLoop::new().context("cannot start the window system")?;
+    let mut instance = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    // After a start that did not finish, Windows' own interface: the one
+    // its drivers are best tested with, and the one its software
+    // renderer needs.
+    if cfg!(windows) && startup.stepped_down_from.is_some() && std::env::var_os("WGPU_BACKEND").is_none() {
+        instance.backends = wgpu::Backends::DX12;
+    }
     let mut app = App {
         last: view.settings.clone(),
         saved: loaded.settings,
@@ -66,11 +82,14 @@ pub fn run(
             due: loaded.needs_save.then(Instant::now),
         },
         view,
-        sky,
+        sky: Arc::new(sky),
         interface,
         egui: None,
-        instance: wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env()),
-        gpu_choice,
+        instance: wgpu::Instance::new(instance),
+        startup,
+        started: Instant::now(),
+        pending: None,
+        stuck_said: false,
         window: None,
         gpu: None,
         error: None,
@@ -119,6 +138,8 @@ struct Gpu {
     /// The adapter's name and interface ("Some Graphics, Vulkan"), for the
     /// frame-time readout.
     adapter: String,
+    /// The graphics asked for that it is drawing with.
+    choice: GpuChoice,
 }
 
 struct Drag {
@@ -136,7 +157,8 @@ struct Files {
 
 struct App {
     view: ViewState,
-    sky: Sky,
+    /// Shared with the thread that starts the graphics.
+    sky: Arc<Sky>,
     interface: Interface,
     egui: Option<egui_winit::State>,
     /// What the settings files should hold: the settings as read, with
@@ -146,8 +168,15 @@ struct App {
     last: Settings,
     files: Files,
     instance: wgpu::Instance,
-    /// Which graphics adapter to draw with.
-    gpu_choice: GpuChoice,
+    /// This start, and the graphics it uses.
+    startup: Startup,
+    /// When the window was asked for.
+    started: Instant,
+    /// The graphics, while a thread of their own starts them: the window
+    /// keeps answering however long that takes.
+    pending: Option<Receiver<Result<Gpu, String>>>,
+    /// Whether the title has said the graphics are slow to start.
+    stuck_said: bool,
     window: Option<Arc<Window>>,
     gpu: Option<Gpu>,
     error: Option<String>,
@@ -191,6 +220,8 @@ impl App {
             .with_title("Hipparchus")
             .with_inner_size(LogicalSize::new(1280.0, 800.0))
             .with_min_inner_size(LogicalSize::new(1024.0, 640.0))
+            // Shown when the sky is ready to draw (see `graphics_ready`).
+            .with_visible(false)
             // Windows draws this one small, in the title bar; other systems
             // use it for the taskbar too.
             .with_window_icon(icon(if cfg!(windows) { ICON_SMALL } else { ICON_LARGE }));
@@ -203,54 +234,67 @@ impl App {
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| format!("cannot open a window: {e}"))?);
         let surface =
             self.instance.create_surface(window.clone()).map_err(|e| format!("cannot draw into the window: {e}"))?;
-        let (adapter, device, queue) =
-            pollster::block_on(open_device(&self.instance, Some(&surface), self.gpu_choice))?;
-        let info = adapter.get_info();
-        eprintln!("rendering on {} ({:?})", info.name, info.backend);
+        // The graphics start on a thread of their own: opening the device,
+        // compiling the shaders and preparing the maps and photos can take
+        // many seconds on a modest computer, and a window that does not
+        // answer for five is marked as not responding.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (instance, sky, choice) = (self.instance.clone(), self.sky.clone(), self.startup.choice);
+        let (size, scale) = (window.inner_size(), window.scale_factor());
+        std::thread::Builder::new()
+            .name("graphics".into())
+            .spawn(move || {
+                let _ = tx.send(start_graphics(&instance, surface, choice, size, scale, &sky));
+            })
+            .map_err(|e| format!("cannot start the graphics: {e}"))?;
+        self.pending = Some(rx);
+        self.started = Instant::now();
+        self.window = Some(window);
+        if self.view.settings.profile.home.find_at_start {
+            self.find_location();
+        }
+        Ok(())
+    }
 
-        let size = window.inner_size();
-        let caps = surface.get_capabilities(&adapter);
-        let mut config = surface
-            .get_default_config(&adapter, size.width.max(1), size.height.max(1))
-            .ok_or("the window surface is not supported by this adapter")?;
-        // Shaders write linear light; an sRGB target applies the transfer curve.
-        if let Some(srgb) = caps.formats.iter().copied().find(|f| f.has_srgb_suffix()) {
-            config.format = srgb;
-        }
-        // The interface blends in sRGB space, through a view of the frame
-        // without the curve, where the GPU allows one.
-        // Red night mode draws into a texture viewed the same two ways.
-        let flags = adapter.get_downlevel_capabilities().flags;
-        let view_formats = flags.contains(wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS)
-            && flags.contains(wgpu::DownlevelFlags::VIEW_FORMATS);
-        let ui_target = ui_format(config.format, view_formats && config.format.has_srgb_suffix());
-        if ui_target != config.format {
-            config.view_formats = vec![ui_target];
-        }
-        config.present_mode = wgpu::PresentMode::AutoVsync;
-        surface.configure(&device, &config);
-
-        let renderer = Renderer::new(
-            &device,
-            &queue,
-            config.format,
-            &self.sky.data,
-            sky_render::Imagery {
-                maps: Some(&self.sky.maps),
-                milky_way: self.sky.milky_way.as_ref(),
-                photos: &self.sky.photos,
-            },
-            window.scale_factor(),
-            sky_ui::fonts::ARCHIVO_80,
-        );
-        if let Some(problem) = &renderer.labels_problem {
-            eprintln!("warning: {problem}");
-        }
-        let painter = Painter::new(&device, ui_target);
-        let night = NightFilter::new(&device, config.format, &[ui_target]);
-        let rescale = Rescale::new(&device, config.format);
-        let (kind, adapter_name) = (info.device_type, format!("{}, {:?}", info.name, info.backend));
-        let max_texture = device.limits().max_texture_dimension_2d as usize;
+    /// Takes the graphics once their thread has started them, and shows
+    /// the window; until then, shows it after a while so a slow start can
+    /// be seen and closed. Returns whether they are still starting.
+    fn graphics_ready(&mut self, event_loop: &ActiveEventLoop) -> bool {
+        let Some(rx) = &self.pending else { return false };
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => {
+                if let Some(window) = &self.window {
+                    let waited = self.started.elapsed();
+                    if waited >= SHOW_AFTER && window.is_visible() == Some(false) {
+                        window.set_title("Hipparchus, getting the sky ready");
+                        window.set_visible(true);
+                    }
+                    if waited >= STUCK_AFTER && !self.stuck_said {
+                        // The next start steps down to safer graphics.
+                        window.set_title(
+                            "Hipparchus is taking long to start: close it and open it again, and it will use safer graphics",
+                        );
+                        self.stuck_said = true;
+                    }
+                }
+                event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + GRAPHICS_POLL));
+                return true;
+            }
+            Err(TryRecvError::Disconnected) => Err("the graphics stopped while starting".into()),
+        };
+        self.pending = None;
+        let gpu = match result {
+            Ok(gpu) => gpu,
+            Err(e) => {
+                self.error = Some(e);
+                event_loop.exit();
+                return false;
+            }
+        };
+        eprintln!("rendering on {} ({:.1} s to start the graphics)", gpu.adapter, self.started.elapsed().as_secs_f64());
+        let Some(window) = self.window.clone() else { return false };
+        let max_texture = gpu.device.limits().max_texture_dimension_2d as usize;
         self.egui = Some(egui_winit::State::new(
             self.interface.ctx.clone(),
             egui::ViewportId::ROOT,
@@ -259,24 +303,34 @@ impl App {
             window.theme(),
             Some(max_texture),
         ));
-        self.gpu = Some(Gpu {
-            surface,
-            device,
-            queue,
-            config,
-            renderer,
-            painter,
-            ui_format: ui_target,
-            night,
-            rescale,
-            kind,
-            adapter: adapter_name,
-        });
-        self.window = Some(window);
-        if self.view.settings.profile.home.find_at_start {
-            self.find_location();
+        let used = gpu.choice;
+        self.gpu = Some(gpu);
+        // The window may have changed size while it was shown and waiting.
+        let size = window.inner_size();
+        self.resize(size.width, size.height);
+        window.set_title("Hipparchus");
+        window.set_visible(true);
+        if self.startup.stepped_down_from.is_some() {
+            // Kept, so later starts use what worked; the user can change it.
+            if let Some(setting) = sky_ui::settings::Graphics::from_key(used.name()) {
+                self.view.settings.interface.graphics = setting;
+                self.last.interface.graphics = setting;
+                self.saved.interface.graphics = setting;
+                self.files.due = Some(Instant::now());
+            }
+            self.notify(format!(
+                "Hipparchus did not finish starting last time, so it now draws with {}. \
+                 To change that: Settings, Interface, Graphics.",
+                graphics_name(used)
+            ));
+        } else if used != self.startup.choice {
+            self.notify(format!(
+                "The graphics chosen in Settings would not start, so Hipparchus draws with {} this time.",
+                graphics_name(used)
+            ));
         }
-        Ok(())
+        self.request_redraw();
+        false
     }
 
     fn request_redraw(&self) {
@@ -566,7 +620,7 @@ impl App {
         let stamp = sky_core::time::DateTime::from_jd(sky_core::time::now_jd()).to_string().replace([' ', ':'], "-");
         let path = dir.join(format!("hipparchus-{stamp}.png"));
         let result = std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display())).and_then(|_| {
-            headless::screenshot(&self.view, &self.sky, self.size(), &path, None, None, self.gpu_choice)
+            headless::screenshot(&self.view, &self.sky, self.size(), &path, None, None, self.startup.choice)
                 .map_err(|e| format!("{e:#}"))
         });
         match result {
@@ -907,6 +961,10 @@ impl App {
             self.frame_times.record(now, now.elapsed());
             window.pre_present_notify();
             g.queue.present(texture);
+            if !self.startup.finished() {
+                self.startup.finish();
+                eprintln!("first frame {:.1} s after the window", self.started.elapsed().as_secs_f64());
+            }
         }
         g.painter.free_textures(&output.textures_delta);
         output.textures_delta.clear();
@@ -1012,6 +1070,9 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.save_if_due();
+        if self.graphics_ready(event_loop) {
+            return;
+        }
         // While Windows looks for the location, check for its answer often.
         if self.locator.busy() {
             self.ui_repaint =
@@ -1041,6 +1102,90 @@ impl ApplicationHandler for App {
         let wake = [Some(self.next_idle_redraw), self.ui_repaint, self.files.due].into_iter().flatten().min();
         event_loop.set_control_flow(ControlFlow::WaitUntil(wake.unwrap_or(self.next_idle_redraw)));
     }
+}
+
+/// The graphics, in the words a notice uses.
+fn graphics_name(choice: GpuChoice) -> &'static str {
+    match choice {
+        GpuChoice::Auto => "the fastest graphics",
+        GpuChoice::Discrete => "the graphics card",
+        GpuChoice::Integrated => "the built-in graphics",
+        GpuChoice::Software => "software drawing",
+    }
+}
+
+/// Opens the graphics `choice` asks for, or the software renderer if
+/// those will not open, and prepares everything the sky is drawn with.
+/// Runs on a thread of its own.
+fn start_graphics(
+    instance: &wgpu::Instance,
+    surface: wgpu::Surface<'static>,
+    choice: GpuChoice,
+    size: winit::dpi::PhysicalSize<u32>,
+    scale: f64,
+    sky: &Sky,
+) -> Result<Gpu, String> {
+    let (adapter, device, queue, choice) = match pollster::block_on(open_device(instance, Some(&surface), choice)) {
+        Ok((a, d, q)) => (a, d, q, choice),
+        Err(e) if choice != GpuChoice::Software => {
+            eprintln!("graphics: {e}; drawing in software instead");
+            let (a, d, q) = pollster::block_on(open_device(instance, Some(&surface), GpuChoice::Software))
+                .map_err(|e2| format!("{e}; and in software: {e2}"))?;
+            (a, d, q, GpuChoice::Software)
+        }
+        Err(e) => return Err(e),
+    };
+    let info = adapter.get_info();
+    let caps = surface.get_capabilities(&adapter);
+    let mut config = surface
+        .get_default_config(&adapter, size.width.max(1), size.height.max(1))
+        .ok_or("the window surface is not supported by this adapter")?;
+    // Shaders write linear light; an sRGB target applies the transfer curve.
+    if let Some(srgb) = caps.formats.iter().copied().find(|f| f.has_srgb_suffix()) {
+        config.format = srgb;
+    }
+    // The interface blends in sRGB space, through a view of the frame
+    // without the curve, where the GPU allows one.
+    // Red night mode draws into a texture viewed the same two ways.
+    let flags = adapter.get_downlevel_capabilities().flags;
+    let view_formats = flags.contains(wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS)
+        && flags.contains(wgpu::DownlevelFlags::VIEW_FORMATS);
+    let ui_target = ui_format(config.format, view_formats && config.format.has_srgb_suffix());
+    if ui_target != config.format {
+        config.view_formats = vec![ui_target];
+    }
+    config.present_mode = wgpu::PresentMode::AutoVsync;
+    surface.configure(&device, &config);
+
+    let renderer = Renderer::new(
+        &device,
+        &queue,
+        config.format,
+        &sky.data,
+        sky_render::Imagery { maps: Some(&sky.maps), milky_way: sky.milky_way.as_ref(), photos: &sky.photos },
+        scale,
+        sky_ui::fonts::ARCHIVO_80,
+    );
+    if let Some(problem) = &renderer.labels_problem {
+        eprintln!("warning: {problem}");
+    }
+    let painter = Painter::new(&device, ui_target);
+    let night = NightFilter::new(&device, config.format, &[ui_target]);
+    let rescale = Rescale::new(&device, config.format);
+    Ok(Gpu {
+        surface,
+        device,
+        queue,
+        config,
+        renderer,
+        painter,
+        ui_format: ui_target,
+        night,
+        rescale,
+        kind: info.device_type,
+        adapter: format!("{}, {:?}", info.name, info.backend),
+        choice,
+    })
 }
 
 /// Opens a web address from the interface in the browser. Only https

@@ -11,6 +11,23 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-24
+
+### Fixed
+
+- On some laptops the window stayed white and Windows called it not
+  responding while the app started. The graphics now start on a thread of
+  their own, so the window always answers, and it opens when the sky is
+  ready to draw (or after a few seconds, titled "getting the sky ready").
+- If a start never gets as far as drawing the sky (a graphics driver that
+  hangs, or the window closed first), the next start uses safer graphics:
+  the built-in graphics through Direct3D 12, then software drawing. It says
+  so, and keeps the choice in Settings, Interface, Graphics.
+- If the graphics chosen in Settings will not open, the app draws in
+  software instead of closing.
+- Starting is quicker: the maps' and photos' smaller sizes are worked out
+  on all the processor's cores.
+
 ## [0.1.0] - 2026-12-24
 
 The first release.

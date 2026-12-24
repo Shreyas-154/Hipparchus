@@ -20,6 +20,7 @@ mod painter;
 mod places;
 mod quality;
 mod settings;
+mod startup;
 mod state;
 mod tonight;
 mod updates;
@@ -298,6 +299,7 @@ fn run() -> Result<()> {
     }
 
     let data_dir = args.data_dir.clone().unwrap_or_else(settings::data_dir);
+    let loading = std::time::Instant::now();
     let sky = Sky::load(&data_dir).with_context(|| {
         format!(
             "could not load the star data from {}\n\
@@ -309,6 +311,7 @@ fn run() -> Result<()> {
     for w in &sky.data.warnings {
         eprintln!("warning: {w}");
     }
+    eprintln!("sky data read in {:.1} s", loading.elapsed().as_secs_f64());
 
     let mut view = ViewState::new(loaded.settings.clone());
     if let Some(query) = &args.place {
@@ -397,7 +400,17 @@ fn run() -> Result<()> {
             eprintln!("wrote {}", path.display());
             Ok(())
         }
-        None => window::run(view, sky, interface, config_dir, loaded, gpu),
+        None => {
+            let start = startup::Startup::begin(&config_dir, gpu, args.gpu.is_some());
+            if let Some(failed) = start.stepped_down_from {
+                eprintln!(
+                    "the last start with {} graphics did not finish; using {}",
+                    failed.name(),
+                    start.choice.name()
+                );
+            }
+            window::run(view, sky, interface, config_dir, loaded, start)
+        }
     }
 }
 
